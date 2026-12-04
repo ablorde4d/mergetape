@@ -101,13 +101,15 @@ describe('v0.2 leak test, end to end', () => {
     expect(r.text).toContain('canarytix-77');
   });
 
-  it.each(['minimal', 'standard', 'full'])('%s: no spend without --show-spend; with it, a dollar figure', async (share) => {
+  it.each(['minimal', 'standard', 'full'])('%s: no spend without --show-spend; with it, the bill', async (share) => {
     const { run } = await setup();
     const off = await run(share);
     expect(off.stdout).not.toMatch(/spend/i);
-    expect(off.html).not.toMatch(/\$\d/);
+    expect(off.html).not.toContain('card-spend');
+    expect(off.html).not.toContain('STUDIO BILL');
     const on = await run(share, ['--show-spend']);
-    expect(on.html).toMatch(/\$\d/);
+    expect(on.html).toContain('card-spend');
+    expect(on.html).toContain('would have cost $4.');
   });
 
   it('--opus-title is shown even at minimal; --no-artists names the archetype', async () => {

@@ -320,7 +320,7 @@ export function buildCards(s: Shareable, opts: CardOptions): Card[] {
       id: 'back-cover', label: 'THE TRACKLIST', command: '$ mergetape --tracklist',
       big: `MERGETAPE '${String(s.year).slice(-2)}`, caption: `${opts.displayName}, feat. your agents`,
       lines: tracks.map((t, i) => ({ accent: String(i + 1).padStart(2, '0'), text: t })),
-      footer: `${plural(tracks.length, 'track')} · made with mergetape`,
+      footer: plural(tracks.length, 'track'),
     });
   }
   return drafts.map((d) => {

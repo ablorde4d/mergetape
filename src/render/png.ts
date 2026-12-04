@@ -1,59 +1,137 @@
 import { readFile } from 'node:fs/promises';
 import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
-import type { Card } from '../cards.js';
-import { CARD_COLORS } from './html.js';
+import type { Card, CardLine } from '../cards.js';
+import { THEME, vinylDataUri } from './theme.js';
 
 export type PngSize = 'square' | 'story';
 const DIMENSIONS: Record<PngSize, { width: number; height: number }> = {
   square: { width: 1080, height: 1080 },
   story: { width: 1080, height: 1920 },
 };
-const PADDING = 96;
 
-type Font = { name: string; data: Buffer; weight: 400 | 700; style: 'normal' };
+/** Type sizes per format: the story uses the same layout with more air. */
+const SCALE: Record<PngSize, { pad: number; label: number; command: number; bigMax: number; caption: number; line: number; footer: number; gap: number }> = {
+  square: { pad: 72, label: 24, command: 22, bigMax: 230, caption: 38, line: 26, footer: 21, gap: 22 },
+  story: { pad: 88, label: 28, command: 26, bigMax: 280, caption: 46, line: 32, footer: 24, gap: 40 },
+};
+
+const SERIF = 'Source Serif 4';
+const MONO = 'JetBrains Mono';
+/** Arrows and other symbols outside the bundled Latin subsets fall back to Inter. */
+const FALLBACK = 'Inter';
+
+type Font = { name: string; data: Buffer; weight: 400 | 600 | 700; style: 'normal' | 'italic' };
 let fonts: Promise<Font[]> | null = null;
 function loadFonts(): Promise<Font[]> {
   // assets/ sits two levels up from both src/render and dist/render.
+  const file = (name: string) => readFile(new URL(`../../assets/${name}`, import.meta.url));
   fonts ??= Promise.all([
-    readFile(new URL('../../assets/Inter-Regular.ttf', import.meta.url)),
-    readFile(new URL('../../assets/Inter-Bold.ttf', import.meta.url)),
-  ]).then(([regular, bold]) => [
-    { name: 'Inter', data: regular, weight: 400, style: 'normal' },
-    { name: 'Inter', data: bold, weight: 700, style: 'normal' },
+    file('SourceSerif4-Regular.woff'), file('SourceSerif4-Italic.woff'), file('SourceSerif4-Semibold.woff'),
+    file('JetBrainsMono-Regular.woff'), file('JetBrainsMono-Bold.woff'), file('Inter-Regular.ttf'),
+  ]).then(([serif, serifItalic, serifSemi, mono, monoBold, inter]) => [
+    { name: SERIF, data: serif, weight: 400, style: 'normal' },
+    { name: SERIF, data: serifItalic, weight: 400, style: 'italic' },
+    { name: SERIF, data: serifSemi, weight: 600, style: 'normal' },
+    { name: MONO, data: mono, weight: 400, style: 'normal' },
+    { name: MONO, data: monoBold, weight: 700, style: 'normal' },
+    { name: FALLBACK, data: inter, weight: 400, style: 'normal' },
   ]);
   return fonts;
 }
 
-type Node = { type: string; props: { style?: Record<string, unknown>; children?: (Node | string)[] | Node | string } };
-const el = (type: string, style: Record<string, unknown>, children?: Node['props']['children']): Node => ({
-  type,
-  props: { style, children },
-});
+type Child = Node | string;
+type Node = { type: string; props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; children?: Child[] | Child } };
+const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });
+const row = (style: Record<string, unknown>, children: Child[]) => el('div', { display: 'flex', flexDirection: 'row', ...style }, children);
+const col = (style: Record<string, unknown>, children: Child[]) => el('div', { display: 'flex', flexDirection: 'column', ...style }, children);
 
-/** Largest font size (up to `max`) at which `text` fits on one line of `width`; Inter Bold averages ~0.62em per glyph. */
-function fitSize(text: string, width: number, max: number): number {
-  return Math.max(48, Math.min(max, Math.floor(width / (Math.max(text.length, 1) * 0.62))));
+/** JetBrains Mono glyphs are 0.6em wide; Source Serif semibold averages about 0.62em with spacing. */
+const MONO_EM = 0.6;
+const SERIF_EM = 0.62;
+
+/** Largest size (up to `max`, at least `min`) at which `text` fits one line of `width`. */
+export function fitSize(text: string, width: number, max: number, em = SERIF_EM, min = 44): number {
+  return Math.max(min, Math.min(max, Math.floor(width / (Math.max(text.length, 1) * em))));
 }
 
-/** A share card as PNG, rendered without a browser: object tree → satori (SVG) → resvg (PNG). */
+/** Cuts mono text to the characters that fit `width` at `size`, ending in an ellipsis. */
+export function clip(text: string, width: number, size: number): string {
+  const max = Math.max(4, Math.floor(width / (size * MONO_EM)));
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+}
+
+/** A list line: the accent word in red (feat's scope in green), then the text, then the value at the right. */
+function lineNode(l: CardLine, width: number, size: number): Node {
+  const accent = l.accent ? `${l.accent} ` : '';
+  const valueChars = l.value ? Math.min(l.value.length + 2, Math.floor((width * 0.45) / (size * MONO_EM))) : 0;
+  const textWidth = width - valueChars * size * MONO_EM;
+  const text = clip(`${accent}${l.text}`, textWidth, size).slice(accent.length);
+  const scope = l.accent === 'feat' ? /^\((.*)\)$/.exec(text) : null;
+  const left: Child[] = [];
+  if (l.accent) left.push(el('span', { color: THEME.accent, marginRight: scope ? 0 : size * MONO_EM }, l.accent));
+  if (scope) left.push(el('span', {}, '('), el('span', { color: THEME.scope }, scope[1]!), el('span', {}, ')'));
+  else left.push(el('span', {}, text));
+  return row({ justifyContent: 'space-between', width, fontFamily: MONO, fontSize: size, lineHeight: 1.45, color: THEME.ink }, [
+    row({}, left),
+    ...(l.value ? [el('span', { color: THEME.brown }, clip(l.value, valueChars * size * MONO_EM, size))] : []),
+  ]);
+}
+
+/** The weekly grid as flex rows (satori has no CSS grid): 7 rows of week columns. */
+function gridNode(grid: number[][], width: number): Node {
+  const weeks = grid.length;
+  const gap = 2;
+  const cell = Math.floor((width - gap * (weeks - 1)) / weeks);
+  return col({ gap }, Array.from({ length: 7 }, (_, d) =>
+    row({ gap }, grid.map((w) => el('div', { width: cell, height: cell, backgroundColor: THEME.shades[w[d] ?? 0] }))),
+  ));
+}
+
+/** A card as PNG, rendered without a browser: object tree → satori (SVG) → resvg (PNG). */
 export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
   const { width, height } = DIMENSIONS[size];
-  const { bg, fg } = CARD_COLORS;
-  const inner = width - PADDING * 2;
-  const bigSize = fitSize(card.big, inner, size === 'story' ? 300 : 260);
+  const k = SCALE[size];
+  const inner = width - k.pad * 2;
+  const bigSize = fitSize(card.big, inner, k.bigMax);
+  const lines = card.lines ?? [];
+  const maxLines = size === 'story' ? 12 : card.grid ? 4 : 8;
+  const lineSize = lines.length > 6 && size === 'square' ? Math.round(k.line * 0.85) : k.line;
+  const vinyl = card.id === 'hero' || card.id === 'back-cover';
+  const disc = size === 'story' ? 900 : 760;
+
+  const head: Child[] = [
+    row({ justifyContent: 'space-between', borderBottom: `2px solid ${THEME.rule}`, paddingBottom: 14, fontFamily: MONO, fontSize: k.label, letterSpacing: 3, color: THEME.brown }, [
+      el('span', {}, clip(card.label, inner * 0.68, k.label)),
+      el('span', {}, card.tag),
+    ]),
+    el('div', { display: 'flex', fontFamily: MONO, fontSize: k.command, color: THEME.brown, marginTop: 16 }, clip(card.command, inner, k.command)),
+  ];
+  const body: Child[] = [
+    el('div', { display: 'flex', fontFamily: SERIF, fontWeight: 600, fontSize: bigSize, lineHeight: 1.02, color: THEME.ink, marginTop: k.gap, letterSpacing: -bigSize * 0.02 }, card.big),
+    el('div', { display: 'flex', fontFamily: SERIF, fontStyle: 'italic', fontSize: k.caption, lineHeight: 1.3, color: THEME.ink, marginTop: k.gap * 0.6, maxWidth: inner, flexWrap: 'wrap' }, card.caption),
+  ];
+  if (lines.length) {
+    body.push(col({ marginTop: k.gap, borderTop: `1px solid ${THEME.rule}`, paddingTop: 12 }, lines.slice(0, maxLines).map((l) => lineNode(l, inner, lineSize))));
+  }
+  if (card.grid?.length) body.push(el('div', { display: 'flex', marginTop: k.gap }, [gridNode(card.grid, vinyl ? inner * 0.6 : inner)]));
 
   const tree = el(
     'div',
-    {
-      width, height, display: 'flex', flexDirection: 'column', justifyContent: 'center',
-      padding: PADDING, backgroundColor: bg, color: fg, fontFamily: 'Inter', position: 'relative',
-    },
+    { width, height, display: 'flex', flexDirection: 'column', padding: k.pad, backgroundColor: THEME.paper, color: THEME.ink, position: 'relative', overflow: 'hidden', fontFamily: SERIF },
     [
-      el('div', { fontSize: 34, fontWeight: 700, letterSpacing: 5, marginBottom: 28 }, card.label),
-      el('div', { fontSize: bigSize, fontWeight: 700, lineHeight: 1, letterSpacing: -bigSize * 0.04, flexWrap: 'wrap' }, card.big),
-      el('div', { fontSize: 52, fontWeight: 700, marginTop: 40, lineHeight: 1.2, maxWidth: inner }, card.caption),
-      el('div', { position: 'absolute', left: PADDING, bottom: 72, fontSize: 30, fontWeight: 700, opacity: 0.75 }, 'mergetape'),
+      ...(vinyl ? [{ type: 'img', props: { src: vinylDataUri(disc), width: disc, height: disc, style: { position: 'absolute', right: -disc * 0.42, bottom: -disc * 0.42 } } } as Node] : []),
+      ...head,
+      // The story keeps the square's layout and centres it in the extra height.
+      col({ flexGrow: 1, justifyContent: size === 'story' ? 'center' : 'flex-start', paddingBottom: k.pad }, body),
+      row(
+        // On vinyl cards the footer stops where the disc begins.
+        { position: 'absolute', left: k.pad, right: vinyl ? disc * 0.58 + 24 : k.pad, bottom: k.pad * 0.7, justifyContent: 'space-between', borderTop: `2px solid ${THEME.rule}`, paddingTop: 12, fontFamily: MONO, fontSize: k.footer, color: THEME.brown },
+        [
+          el('span', {}, clip(`mergetape · ${card.footer}`, (vinyl ? width - k.pad - disc * 0.58 - 24 : inner) - 11 * k.footer * MONO_EM, k.footer)),
+          el('span', { color: THEME.accent }, `#${card.hash}`),
+        ],
+      ),
     ],
   );
 

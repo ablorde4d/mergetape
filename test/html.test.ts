@@ -22,6 +22,7 @@ describe('renderHtml', () => {
 
   it('is self-contained', () => {
     expect(html).not.toMatch(/src="http/);
+    expect(html).not.toMatch(/url\(\s*['"]?https?:/);
     expect(html).not.toMatch(/href="http/);
     expect(html).not.toContain('@import');
     expect(html).not.toMatch(/url\(\s*['"]?http/);
@@ -34,9 +35,23 @@ describe('renderHtml', () => {
     expect(html).toMatch(/addEventListener\(['"]click/);
   });
 
-  it('has one section and one progress segment per card', () => {
-    expect(html.match(/<section /g)).toHaveLength(2);
-    expect(html.match(/class="seg"/g)).toHaveLength(2);
+  it('has one section per card plus a break before each side, and one progress segment per slide', () => {
+    expect(html.match(/<section class="card /g)).toHaveLength(2);
+    expect(html.match(/<section class="break"/g)).toHaveLength(1);
+    expect(html).toContain('Side A — you');
+    expect(html.match(/class="seg"/g)).toHaveLength(3);
+  });
+
+  it('uses the A×C tokens and fonts, inlined', () => {
+    expect(html).toContain('--paper: #f3ead8');
+    expect(html).toContain('--accent: #c0502e');
+    expect(html).toMatch(/@font-face \{ font-family: "Source Serif 4"; src: url\(data:font\/woff;base64,/);
+    expect(html).toContain('#abc1234');
+  });
+
+  it('draws the vinyl as SVG on the hero only (and the back cover)', () => {
+    expect(html.match(/<div class="vinyl"/g)).toHaveLength(1);
+    expect(html).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
   });
 
   it('renders a friendly page when there are no cards', () => {
