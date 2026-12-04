@@ -143,6 +143,9 @@ const AGENT_IDS: Record<string, string> = {
   amp: 'Amp',
 };
 
+/** Session agent names that come from the built-in lists rather than free text. */
+export const KNOWN_SESSION_AGENTS: ReadonlySet<string> = new Set([...Object.values(AGENT_IDS), ...KNOWN_AGENTS]);
+
 export function agentDisplayName(id: string): string {
   const key = id.trim().toLowerCase();
   const known = AGENT_IDS[key];

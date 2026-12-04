@@ -6,7 +6,8 @@ export type YearStats = {
   year: number;
   commits: { total: number; solo: number; withAgents: number; agentAuthored: number; unattributedAgent: number };
   agentsCredited: string[];
-  topModels: { model: string; commits: number }[];
+  /** `custom`: the label only came from user `--agent` rules (free text, hidden at `minimal`). */
+  topModels: { model: string; commits: number; custom?: true }[];
   activeDays: number;
   longestStreak: { days: number; start: string; end: string } | null;
   busiestMonth: { month: number; commits: number } | null;
@@ -90,6 +91,7 @@ export function computeStats(input: {
 
   const agents = new Map<string, number>();
   const models = new Map<string, number>();
+  const knownModels = new Set<string>();
   const days = new Map<string, number>();
   const months = new Map<string, number>();
   const languages = new Map<string, number>();
@@ -101,6 +103,8 @@ export function computeStats(input: {
     for (const a of c.agents) bump(agents, a);
 
     for (const m of c.models) bump(models, m);
+    for (const m of c.customModels) bump(models, m);
+    for (const m of c.models) knownModels.add(m);
 
     const date = localDate(c.authoredAt);
     bump(days, date);
@@ -135,7 +139,7 @@ export function computeStats(input: {
         a[0].localeCompare(b[0]),
     )
     .slice(0, TOP)
-    .map(([model, n]) => ({ model, commits: n }));
+    .map(([model, n]) => (knownModels.has(model) ? { model, commits: n } : { model, commits: n, custom: true as const }));
 
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 

@@ -44,7 +44,7 @@ describe('buildCards', () => {
     expect(byId(sensitiveStats())['late-night']).toMatchObject({ caption: 'May 4' });
     expect(c.languages).toMatchObject({ big: 'Python', caption: 'TypeScript' });
     expect(c.areas).toMatchObject({ big: 'customer-x/', caption: 'ACME-CORP-SECRET/' });
-    expect(c['agent-hours']).toMatchObject({ big: '2,401', caption: 'hours across 1,200 sessions · Claude 1,000 · Codex 200' });
+    expect(c['agent-hours']).toMatchObject({ big: '2,401', caption: 'hours across 1,200 sessions · Claude 1,000 · Codex 200 · CANARY-TOOL 3' });
   });
 
   it('drops cards on request', () => {

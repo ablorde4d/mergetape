@@ -9,7 +9,7 @@ function ac(authoredAt: string, over: Partial<AttributedCommit> = {}): Attribute
   n++;
   return {
     kind: 'commit', repo: 'example-app', sha: `sha${n}`, authorName: 'Ada Example', authorEmail: 'ada@example.com',
-    authoredAt, isMerge: false, coAuthors: [], files: [], owner: 'you', mode: 'solo', agents: [], models: [], ...over,
+    authoredAt, isMerge: false, coAuthors: [], files: [], owner: 'you', mode: 'solo', agents: [], models: [], customModels: [], ...over,
   };
 }
 const withClaude = { mode: 'with-agent' as const, agents: ['Claude'], models: ['Claude Opus 5.5'] };
@@ -97,6 +97,23 @@ describe('computeStats', () => {
       { model: 'llama3.3', commits: 1 },
     ]);
     expect(m.agentsCredited).toContain('Claude');
+  });
+
+  it('flags model labels that only came from custom --agent rules', () => {
+    const m = computeStats({
+      year: 2026,
+      commits: [
+        ac('2026-03-01T10:00:00Z', { mode: 'with-agent', agents: ['Llama'], models: [], customModels: ['Local Llama 3'] }),
+        ac('2026-03-02T10:00:00Z', { mode: 'with-agent', agents: ['Claude'], models: ['Claude Opus 5.5'] }),
+        ac('2026-03-03T10:00:00Z', { mode: 'with-agent', agents: ['Claude'], models: ['Claude Opus 5.5'] }),
+      ],
+      sessions: [],
+      caveats: [],
+    });
+    expect(m.topModels).toEqual([
+      { model: 'Claude Opus 5.5', commits: 2 },
+      { model: 'Local Llama 3', commits: 1, custom: true },
+    ]);
   });
 
   it('breaks model ties with session counts', () => {

@@ -81,6 +81,24 @@ describe('attribute', () => {
     expect(c).toMatchObject({ owner: 'you', mode: 'with-agent', agents: ['Llama'] });
   });
 
+  it('keeps model labels from custom --agent rules apart from recognised ones', () => {
+    const [c] = attribute(
+      [
+        commit('x', {
+          coAuthors: [
+            { name: 'Local Llama 3', email: 'llama@models.example' },
+            { name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' },
+          ],
+        }),
+      ],
+      [],
+      me,
+      [parseAgentFlag('Llama=models\\.example')],
+    );
+    expect(c!.models).toEqual(['Claude Opus 5.5']);
+    expect(c!.customModels).toEqual(['Local Llama 3']);
+  });
+
   it('does not count people who look like agents as agents', () => {
     const out = attribute(
       [

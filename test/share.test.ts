@@ -16,7 +16,9 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     const f = filterStats(sensitiveStats(), 'minimal');
     expect(f.commits.total).toBe(15400);
     expect(f.latestNight).toEqual({ localTime: '03:12', date: '2026-05-04' });
-    expect(f.agentSessions).toEqual({ count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200 } });
+    expect(f.agentSessions).toEqual({ count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200, Other: 3 } });
+    expect(f.agentsCredited).toEqual(['Claude', 'Codex']);
+    expect(f.topModels.map((m) => m.model)).toEqual(['Claude Opus 5.5', 'gpt-5-codex', 'llama3.3']);
     expect(f.repos).toBeUndefined();
     expect(f.topAreas).toBeUndefined();
     expect(f.caveats).toBeUndefined();
@@ -32,6 +34,9 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(text).not.toContain('deadbeefcafe');
     expect(text).not.toContain('123456789');
     expect(f.latestNight).toEqual({ localTime: '03:12', date: '2026-05-04', repo: 'private-repo' });
+    expect(f.agentsCredited).toContain('CANARY-AGENT');
+    expect(f.topModels.map((m) => m.model)).toContain('CANARY-MODEL 9');
+    expect(f.agentSessions!.byAgent['CANARY-TOOL']).toBe(3);
   });
 
   it('full: everything', () => {

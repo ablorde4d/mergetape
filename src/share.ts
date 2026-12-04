@@ -1,3 +1,4 @@
+import { KNOWN_AGENTS, KNOWN_SESSION_AGENTS } from './agents.js';
 import type { YearStats } from './stats.js';
 
 export const SHARE_LEVELS = ['minimal', 'standard', 'full'] as const;
@@ -31,6 +32,16 @@ export type Shareable = FilteredStats & { readonly [filtered]: ShareLevel };
 
 const copy = <T>(v: T): T => structuredClone(v);
 
+/** Session counts by agent, with agents outside the built-in list (free text) folded into "Other". */
+function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [agent, n] of Object.entries(byAgent)) {
+    const key = KNOWN_SESSION_AGENTS.has(agent) ? agent : 'Other';
+    out[key] = (out[key] ?? 0) + n;
+  }
+  return out;
+}
+
 /**
  * The privacy chokepoint (design §6, gate G0). Output is built by picking allowed fields,
  * never by deleting forbidden ones, so a field added to YearStats later stays private until allowed here.
@@ -42,18 +53,22 @@ export function filterStats(s: YearStats, level: ShareLevel): Shareable {
     level,
     year: s.year,
     commits: copy(s.commits),
-    agentsCredited: copy(s.agentsCredited),
-    topModels: copy(s.topModels),
+    agentsCredited: s.agentsCredited.filter((a) => KNOWN_AGENTS.has(a)),
+    topModels: copy(s.topModels.filter((m) => !m.custom)),
     activeDays: s.activeDays,
     longestStreak: copy(s.longestStreak),
     busiestMonth: copy(s.busiestMonth),
     latestNight: s.latestNight ? { localTime: s.latestNight.localTime, date: s.latestNight.date } : null,
     topLanguages: copy(s.topLanguages),
     agentSessions: s.agentSessions
-      ? { count: s.agentSessions.count, hours: s.agentSessions.hours, byAgent: copy(s.agentSessions.byAgent) }
+      ? { count: s.agentSessions.count, hours: s.agentSessions.hours, byAgent: knownByAgent(s.agentSessions.byAgent) }
       : null,
   };
   if (level === 'standard') {
+    // Custom agent names and model labels are the user's own free text: shown from `standard` up.
+    out.agentsCredited = copy(s.agentsCredited);
+    out.topModels = copy(s.topModels);
+    if (out.agentSessions && s.agentSessions) out.agentSessions.byAgent = copy(s.agentSessions.byAgent);
     out.repos = copy(s.repos);
     out.topAreas = copy(s.topAreas);
     if (out.latestNight && s.latestNight) out.latestNight.repo = s.latestNight.repo;
