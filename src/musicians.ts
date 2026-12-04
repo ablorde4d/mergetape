@@ -40,6 +40,14 @@ export const MUSICIANS: Musician[] = [
   { id: 'fallback', artist: null, archetype: 'The Session Musician', why: 'Shows up, plays the part, makes the record better.', test: () => 0.01 },
 ];
 
+/** Every rule that fired (the fallback aside), best first, scores to two decimals. */
+export function musicianScores(s: MusicianInput): { id: string; score: number }[] {
+  return MUSICIANS.map((m, i) => ({ id: m.id, score: m.test(s), i }))
+    .filter((x) => x.score > 0 && x.id !== 'fallback')
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .map(({ id, score }) => ({ id, score: Math.round(score * 100) / 100 }));
+}
+
 /** The highest score wins (ties to the earlier rule); the runner-up is the next rule that really fired. */
 export function matchMusician(s: MusicianInput): { id: string; runnerUp: string | null } {
   const scored = MUSICIANS.map((m, i) => ({ id: m.id, score: m.test(s), i }))

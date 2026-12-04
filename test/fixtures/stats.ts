@@ -52,8 +52,19 @@ export function sensitiveStats(): YearStats {
     { agent: 'Claude', sessions: 900, medianMinutes: 42.5, medianPrompts: 7, shares: { plan: 20, build: 35, fix: 25, review: 5, test: 10 }, role: 'build' },
     { agent: 'CANARY-TOOL', sessions: 30, medianMinutes: 12, medianPrompts: 2, shares: { plan: 0, build: 0, fix: 80, review: 0, test: 0 }, role: 'fix' },
   ],
-  magnumOpus: { key: 'ACME-CORP-SECRET-42', commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16 },
+  magnumOpus: {
+    key: 'ACME-CORP-SECRET-42', commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16,
+    weekly: [4, 12, 30, 26, 18, 40, 52, 33, 20, 25, 61, 44, 30, 12, 8, 3],
+  },
   musician: { id: 'duo', runnerUp: 'conductor' },
+  musicianScores: [{ id: 'duo', score: 1.25 }, { id: 'conductor', score: 1.1 }, { id: 'night', score: 1.02 }],
+  monthly: [800, 900, 2100, 1500, 1400, 1300, 1200, 1250, 1350, 1300, 1200, 1100],
+  hourly: [120, 300, 280, 150, 50, 10, 5, 20, 400, 900, 1100, 1200, 800, 900, 1000, 1100, 1050, 900, 700, 600, 800, 1000, 1400, 600],
+  biggestWeek: [
+    { date: '2026-03-07', commits: 30 }, { date: '2026-03-08', commits: 12 }, { date: '2026-03-09', commits: 80 }, { date: '2026-03-10', commits: 120 },
+    { date: '2026-03-11', commits: 60 }, { date: '2026-03-12', commits: 70 }, { date: '2026-03-13', commits: 40 },
+  ],
+  agentCommits: [{ agent: 'Claude', commits: 10_200 }, { agent: 'Codex', commits: 1_300 }, { agent: 'CANARY-AGENT', commits: 86 }],
   spend: { usd: 163_912.44, savedUsd: 1_204_331.9, unpricedModels: 2, priceDate: '2026-12-04' },
   caveats: ['private-repo: history is shallow', 'project /home/u/clientco skipped'],
   };

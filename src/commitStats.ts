@@ -47,6 +47,31 @@ export function biggestDay(commits: AttributedCommit[]): { date: string; commits
   return t && { date: t[0], commits: t[1] };
 }
 
+/** Counted commits per calendar month (local date), January first. */
+export function monthly(commits: AttributedCommit[]): number[] {
+  const out = Array<number>(12).fill(0);
+  for (const c of commits) out[Number(localDate(c.authoredAt).slice(5, 7)) - 1]!++;
+  return out;
+}
+
+/** Commits you wrote yourself per local hour of the day, midnight first. */
+export function hourly(commits: AttributedCommit[]): number[] {
+  const out = Array<number>(24).fill(0);
+  for (const c of ownAuthored(commits)) out[localHour(c.authoredAt)]!++;
+  return out;
+}
+
+const addDays = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** The seven days centred on a day, with each day's commits. */
+export function weekAround(commits: AttributedCommit[], date: string): { date: string; commits: number }[] {
+  const perDay = count(commits, (c) => localDate(c.authoredAt));
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(date, i - 3);
+    return { date: d, commits: perDay.get(d) ?? 0 };
+  });
+}
+
 export function goldenHour(commits: AttributedCommit[]): { hour: number; commits: number } | null {
   const t = top(count(ownAuthored(commits), (c) => localHour(c.authoredAt)));
   return t && { hour: t[0], commits: t[1] };

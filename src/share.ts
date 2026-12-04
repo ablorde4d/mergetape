@@ -36,6 +36,11 @@ type MinimalStats = {
   bandRoles: YearStats['bandRoles'];
   magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key'> & { key?: string } | null;
   musician: YearStats['musician'];
+  musicianScores: YearStats['musicianScores'];
+  monthly: number[];
+  hourly: number[];
+  biggestWeek: YearStats['biggestWeek'];
+  agentCommits: YearStats['agentCommits'];
 };
 
 export type FilteredStats = MinimalStats & {
@@ -146,13 +151,22 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     // Agent names outside the built-in lists are free text: those rows wait for `standard`.
     bandRoles: copy(s.bandRoles.filter((r) => KNOWN_SESSION_AGENTS.has(r.agent))),
     magnumOpus: s.magnumOpus
-      ? { commits: s.magnumOpus.commits, sessions: s.magnumOpus.sessions, first: s.magnumOpus.first, last: s.magnumOpus.last, weeks: s.magnumOpus.weeks }
+      ? {
+          commits: s.magnumOpus.commits, sessions: s.magnumOpus.sessions, first: s.magnumOpus.first, last: s.magnumOpus.last,
+          weeks: s.magnumOpus.weeks, weekly: copy(s.magnumOpus.weekly),
+        }
       : null,
     musician: copy(s.musician),
+    musicianScores: copy(s.musicianScores),
+    monthly: copy(s.monthly),
+    hourly: copy(s.hourly),
+    biggestWeek: copy(s.biggestWeek),
+    agentCommits: copy(s.agentCommits.filter((a) => KNOWN_AGENTS.has(a.agent))),
   };
   if (level === 'standard') {
     // Custom agent names and model labels are the user's own free text: shown from `standard` up.
     out.agentsCredited = copy(s.agentsCredited);
+    out.agentCommits = copy(s.agentCommits);
     out.topModels = copy(s.topModels);
     out.modelDebuts = copy(s.modelDebuts);
     if (out.agentSessions && s.agentSessions) out.agentSessions.byAgent = copy(s.agentSessions.byAgent);

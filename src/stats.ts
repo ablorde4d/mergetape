@@ -1,13 +1,13 @@
 import type { AttributedCommit } from './attribute.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import {
-  biggestDay, genreOf, goldenHour, isRevert, localDate, localTime, minutesPerCommit, modelDebuts, nightOwl, openingClosing,
-  weeklyGrid, type Moment, type Prefix,
+  biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localTime, minutesPerCommit, modelDebuts, monthly, nightOwl,
+  openingClosing, weekAround, weeklyGrid, type Moment, type Prefix,
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
 import { bandRoles, magnumOpus, type BandRole, type MagnumOpus } from './deckStats.js';
-import { matchMusician } from './musicians.js';
+import { matchMusician, musicianScores } from './musicians.js';
 import { daysElapsed, isTopLevel, peakConcurrency, promptStats, span, summedHours } from './sessionStats.js';
 
 export type YearStats = {
@@ -55,6 +55,15 @@ export type YearStats = {
   /** The ticket key is free text: `standard` and up. */
   magnumOpus: MagnumOpus | null;
   musician: { id: string; runnerUp: string | null };
+  /** Every musician rule that fired, best first: the card draws the runners-up as bars. */
+  musicianScores: { id: string; score: number }[];
+  /** Chart data for the cards: counted commits per month, own-authored commits per local hour. */
+  monthly: number[];
+  hourly: number[];
+  /** The seven days centred on the biggest day. */
+  biggestWeek: { date: string; commits: number }[];
+  /** Counted commits each agent was credited on, most first. */
+  agentCommits: { agent: string; commits: number }[];
   caveats: string[];
 };
 
@@ -211,7 +220,7 @@ export function computeStats(input: {
   const genre = genreOf(mine);
   const prefixPct = (p: string) => genre.find((g) => g.prefix === p)?.pct ?? 0;
   const owl = nightOwl(mine);
-  const musician = matchMusician({
+  const musicianInput = {
     agentShare: share(commits.withAgents + commits.agentAuthored),
     peakAgents: topPeak?.peak ?? 0,
     soloShare: share(commits.solo),
@@ -219,7 +228,9 @@ export function computeStats(input: {
     reworkShare: (prefixPct('fix') + prefixPct('refactor') + prefixPct('revert')) / 100,
     nightShare: share(owl?.commits ?? 0),
     activeShare: days.size / daysElapsed(input.year, now),
-  });
+  };
+  const musician = matchMusician(musicianInput);
+  const peakDay = biggestDay(mine);
 
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 
@@ -237,7 +248,7 @@ export function computeStats(input: {
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
     agentSessions: sessionStats(topSessions),
     minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
-    biggestDay: biggestDay(mine),
+    biggestDay: peakDay,
     goldenHour: goldenHour(mine),
     nightOwl: owl,
     weeklyGrid: weeklyGrid(input.year, days),
@@ -256,6 +267,11 @@ export function computeStats(input: {
     bandRoles: bandRoles(input.sessions),
     magnumOpus: magnumOpus(mine, input.sessions),
     musician,
+    musicianScores: musicianScores(musicianInput),
+    monthly: monthly(mine),
+    hourly: hourly(mine),
+    biggestWeek: peakDay ? weekAround(mine, peakDay.date) : [],
+    agentCommits: ranked(agents).map(([agent, n]) => ({ agent, commits: n })),
     caveats: caveatLines(input.caveats, 'full'),
   };
 }

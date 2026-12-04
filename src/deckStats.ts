@@ -94,8 +94,11 @@ export function ticketKeys(text: string, { anyCase = false } = {}): string[] {
   return [...out];
 }
 
-/** `sessions` is null when no session says what branch it was on (or there were no sessions). */
-export type MagnumOpus = { key: string; commits: number; sessions: number | null; first: string; last: string; weeks: number };
+/**
+ * `sessions` is null when no session says what branch it was on (or there were no sessions).
+ * `weekly`: commits plus sessions per week, counted from the first day.
+ */
+export type MagnumOpus = { key: string; commits: number; sessions: number | null; first: string; last: string; weeks: number; weekly: number[] };
 
 /**
  * The ticket with the highest commits + 10 × sessions, from commit subjects and session branches. A
@@ -104,9 +107,11 @@ export type MagnumOpus = { key: string; commits: number; sessions: number | null
  */
 export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEvent[]): MagnumOpus | null {
   const acc = new Map<string, { commits: number; sessions: number; first: string; last: string }>();
+  const dates = new Map<string, string[]>();
   const hit = (key: string, date: string, kind: 'commits' | 'sessions') => {
     const a = acc.get(key) ?? { commits: 0, sessions: 0, first: date, last: date };
     a[kind]++;
+    dates.set(key, [...(dates.get(key) ?? []), date]);
     if (date < a.first) a.first = date;
     if (date > a.last) a.last = date;
     acc.set(key, a);
@@ -123,5 +128,8 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
   if (!best) return null;
   const [key, a] = best;
   const days = (Date.parse(a.last) - Date.parse(a.first)) / 86_400_000 + 1;
-  return { key, ...a, sessions: withBranch.length ? a.sessions : null, weeks: Math.ceil(days / 7) };
+  const weeks = Math.ceil(days / 7);
+  const weekly = Array<number>(weeks).fill(0);
+  for (const d of dates.get(key)!) weekly[Math.floor((Date.parse(d) - Date.parse(a.first)) / (7 * 86_400_000))]!++;
+  return { key, ...a, sessions: withBranch.length ? a.sessions : null, weeks, weekly };
 }

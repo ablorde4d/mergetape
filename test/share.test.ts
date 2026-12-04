@@ -21,7 +21,8 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(f.topModels.map((m) => m.model)).toEqual(['Claude Opus 5.5', 'gpt-5-codex', 'another model']);
     expect(f.repos).toBeUndefined();
     expect(f.bandRoles.map((r) => r.agent)).toEqual(['Claude']);
-    expect(f.magnumOpus).toEqual({ commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16 });
+    expect(f.magnumOpus).toEqual({ commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16, weekly: sensitiveStats().magnumOpus!.weekly });
+    expect(f.agentCommits.map((a) => a.agent)).toEqual(['Claude', 'Codex']);
     expect(f.musician).toEqual({ id: 'duo', runnerUp: 'conductor' });
     expect(f.topAreas).toBeUndefined();
     expect(f.caveats).toBeUndefined();

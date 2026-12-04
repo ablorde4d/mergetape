@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AttributedCommit } from '../src/attribute.js';
 import { bandRoles, classify, magnumOpus, ticketKeys } from '../src/deckStats.js';
 import type { AgentSessionEvent } from '../src/events.js';
-import { MUSICIANS, matchMusician, type MusicianInput } from '../src/musicians.js';
+import { MUSICIANS, matchMusician, musicianScores, type MusicianInput } from '../src/musicians.js';
 import { computeStats } from '../src/stats.js';
 
 let n = 0;
@@ -98,7 +98,9 @@ describe('magnumOpus', () => {
   it('scores commits + 10 × sessions, with dates and weeks', () => {
     const commits = [ac('2026-03-02T10:00:00Z', 'feat: EX-1 a'), ac('2026-03-20T10:00:00Z', 'fix: EX-1 b'), ...Array.from({ length: 15 }, () => ac('2026-05-01T10:00:00Z', 'feat: EX-2'))];
     const sessions = [s('Claude', 30, { gitBranch: 'ada/ex-1-thing', startedAt: '2026-02-27T10:00:00Z' }), s('Claude', 30, { gitBranch: 'ada/EX-1-more' }), s('Claude', 30, { gitBranch: 'main' })];
-    expect(magnumOpus(commits, sessions)).toEqual({ key: 'EX-1', commits: 2, sessions: 2, first: '2026-02-27', last: '2026-03-20', weeks: 4 });
+    expect(magnumOpus(commits, sessions)).toMatchObject({ key: 'EX-1', commits: 2, sessions: 2, first: '2026-02-27', last: '2026-03-20', weeks: 4 });
+    // Commits and sessions per week from the first day: 27 Feb + 1 Mar sessions and the 2 Mar commit, then the 20 Mar commit.
+    expect(magnumOpus(commits, sessions)!.weekly).toEqual([3, 0, 0, 1]);
     expect(magnumOpus([], [])).toBeNull();
   });
 
@@ -133,6 +135,13 @@ describe('musicians', () => {
   ] as const)('%s fires: %j → %s', (id, over, fires) => {
     const rule = MUSICIANS.find((m) => m.id === id)!;
     expect(rule.test({ ...base, ...over }) > 0).toBe(fires);
+  });
+
+  it('scores every rule that fired, best first, for the card', () => {
+    expect(musicianScores({ ...base, agentShare: 0.9, nightShare: 0.3, activeShare: 0.88 })).toEqual([
+      { id: 'duo', score: 1.5 }, { id: 'night', score: 1.2 }, { id: 'steady', score: 1.1 },
+    ]);
+    expect(musicianScores(base)).toEqual([]);
   });
 
   it('the furthest past its threshold wins; a second rule that fired is the runner-up', () => {

@@ -166,4 +166,31 @@ describe('computeStats wiring and git subjects', () => {
     expect(s.genre.map((g) => g.prefix)).toEqual(['fix', 'revert']);
     expect(s.openingClosing!.opening.time).toBe('01:00');
   });
+
+  it('computeStats exposes chart data for the card visuals', () => {
+    const claude = { mode: 'with-agent' as const, agents: ['Claude'] };
+    const s = computeStats({
+      year: 2026,
+      now: new Date('2027-01-05T00:00:00Z'),
+      commits: [
+        ac('2026-01-01T03:00:00+01:00'),
+        ac('2026-03-08T23:00:00-05:00', claude),
+        ac('2026-03-10T01:00:00Z', claude),
+        ac('2026-03-10T11:00:00Z', { mode: 'with-agent', agents: ['Claude', 'Codex'] }),
+        ac('2026-03-12T11:00:00Z'),
+        ac('2026-12-31T22:00:00Z', { mode: 'agent-authored', agents: ['Codex'] }),
+      ],
+      sessions: [],
+      caveats: [],
+    });
+    expect(s.monthly).toEqual([1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    // Own-authored commits by local hour; the agent-authored one carries the agent's clock.
+    expect(s.hourly).toHaveLength(24);
+    expect([s.hourly[1], s.hourly[3], s.hourly[11], s.hourly[23], s.hourly[22]]).toEqual([1, 1, 2, 1, 0]);
+    expect(s.biggestWeek).toEqual([
+      { date: '2026-03-07', commits: 0 }, { date: '2026-03-08', commits: 1 }, { date: '2026-03-09', commits: 0 },
+      { date: '2026-03-10', commits: 2 }, { date: '2026-03-11', commits: 0 }, { date: '2026-03-12', commits: 1 }, { date: '2026-03-13', commits: 0 },
+    ]);
+    expect(s.agentCommits).toEqual([{ agent: 'Claude', commits: 3 }, { agent: 'Codex', commits: 2 }]);
+  });
 });
