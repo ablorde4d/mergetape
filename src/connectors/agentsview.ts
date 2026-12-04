@@ -87,6 +87,10 @@ export function agentsviewConnector(
           outputTokens: r.total_output_tokens,
           model: null,
           project: r.project,
+          topLevel: r.top_level === 1,
+          prompts: r.user_message_count,
+          firstMessage: r.first_message,
+          gitBranch: r.git_branch,
         }));
       }
       const text = await run([
@@ -120,8 +124,9 @@ export function agentsviewConnector(
           continue;
         }
         if (startedAt.slice(0, 4) !== year) continue;
-        // Subagent and automated sessions aren't time you spent with an agent.
-        if (str(row.parent_session_id) || row.is_automated === true) continue;
+        // Subagent and automated sessions aren't time you spent with an agent; they count only toward
+        // the "including subagents" figures.
+        const topLevel = !str(row.parent_session_id) && row.is_automated !== true;
         out.push({
           kind: 'agent_session',
           source: 'agentsview',
@@ -132,6 +137,10 @@ export function agentsviewConnector(
           outputTokens: num(row.total_output_tokens),
           model: topModel(row.model_usage),
           project: str(row.project),
+          topLevel,
+          prompts: num(row.user_message_count),
+          firstMessage: str(row.first_message),
+          gitBranch: str(row.git_branch),
         });
       }
       if (skipped > 0) ctx.caveat(`agentsview: skipped ${plural(skipped, 'unreadable line')}`);

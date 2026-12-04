@@ -9,6 +9,13 @@ export type AgentsviewDbRow = {
   ended_at: string | null;
   total_output_tokens: number | null;
   project: string | null;
+  parent_session_id: string | null;
+  is_automated: number | null;
+  user_message_count: number | null;
+  first_message: string | null;
+  git_branch: string | null;
+  /** 1 for the sessions `agentsview export sessions` returns by default, 0 for the rest. */
+  top_level: 0 | 1;
 };
 
 /** Reads a year of sessions; null means "can't read the archive directly, use the export command". */
@@ -30,21 +37,25 @@ export const REQUIRED_COLUMNS = [
   'is_automated',
   'user_message_count',
   'deleted_at',
+  'first_message',
+  'git_branch',
 ] as const;
 
 /**
- * Matches the sessions `agentsview export sessions` returns by default: top-level (no parent),
- * not automated, not deleted, and more than one prompt from you (agentsview calls single-prompt
- * sessions "one-shot" and leaves them out).
+ * Top-level sessions match what `agentsview export sessions` returns by default: no parent, not
+ * automated, and more than one prompt from you (agentsview calls single-prompt sessions "one-shot"
+ * and leaves them out). The others (subagents, automated and one-shot sessions) come back too,
+ * marked, for the "including subagents" figures. Deleted sessions never do.
  */
 export const SESSIONS_SQL = `
-  SELECT id, agent, started_at, ended_at, total_output_tokens, project
+  SELECT id, agent, started_at, ended_at, total_output_tokens, project,
+    parent_session_id, is_automated, user_message_count, first_message, git_branch,
+    CASE WHEN parent_session_id IS NULL
+          AND COALESCE(is_automated, 0) = 0
+          AND COALESCE(user_message_count, 0) > 1 THEN 1 ELSE 0 END AS top_level
   FROM sessions
   WHERE started_at >= ? AND started_at < ?
-    AND deleted_at IS NULL
-    AND parent_session_id IS NULL
-    AND COALESCE(is_automated, 0) = 0
-    AND COALESCE(user_message_count, 0) > 1`;
+    AND deleted_at IS NULL`;
 
 type SqliteModule = {
   DatabaseSync: new (path: string, opts?: { readOnly?: boolean }) => {

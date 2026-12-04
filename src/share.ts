@@ -27,6 +27,9 @@ type MinimalStats = {
   remixes: number;
   openingClosing: { opening: { date: string; time: string; subject?: string }; closing: { date: string; time: string; subject?: string } } | null;
   modelDebuts: YearStats['modelDebuts'];
+  orchestra: YearStats['orchestra'];
+  studioTime: YearStats['studioTime'];
+  prompts: YearStats['prompts'];
 };
 
 export type FilteredStats = MinimalStats & {
@@ -87,6 +90,9 @@ export function filterStats(s: YearStats, level: ShareLevel): Shareable {
         }
       : null,
     modelDebuts: copy(s.modelDebuts),
+    orchestra: copy(s.orchestra),
+    studioTime: copy(s.studioTime),
+    prompts: copy(s.prompts),
   };
   if (level === 'standard') {
     // Custom agent names and model labels are the user's own free text: shown from `standard` up.

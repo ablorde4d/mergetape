@@ -43,6 +43,9 @@ export function sensitiveStats(): YearStats {
     closing: { date: '2026-12-03', time: '18:40', subject: 'fix: customer-x hotfix' },
   },
   modelDebuts: [{ model: 'Claude Opus 5', date: '2026-02-01' }, { model: 'Claude Opus 5.5', date: '2026-09-01' }],
+  orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } },
+  studioTime: { topHours: 5400.2, allHours: 9100.7 },
+  prompts: { total: 48000, perDay: 142 },
   caveats: ['private-repo: history is shallow', 'project /home/u/clientco skipped'],
   };
 }

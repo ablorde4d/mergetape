@@ -3,7 +3,29 @@ import type { AgentSessionEvent } from '../events.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
-type Acc = { start: string; end: string; tokens: number; sawTokens: boolean; models: Map<string, number>; cwd: string | null };
+type Acc = {
+  start: string;
+  end: string;
+  tokens: number;
+  sawTokens: boolean;
+  models: Map<string, number>;
+  cwd: string | null;
+};
+type Prompts = { count: number; first: string | null; firstAt: string; branch: string | null };
+
+/** The text of a prompt you typed; null for tool results, injected meta rows and command output. */
+function promptText(row: Record<string, unknown>): string | null {
+  if (row.isMeta === true || row.isSidechain === true) return null;
+  const content = obj(row.message)?.content;
+  let text: string | null = null;
+  if (typeof content === 'string') text = content;
+  else if (Array.isArray(content)) {
+    if (content.some((c) => obj(c)?.type === 'tool_result')) return null;
+    text = content.map((c) => str(obj(c)?.text) ?? '').join('');
+  }
+  const t = text?.trim() ?? '';
+  return t && !t.startsWith('<') ? t : null;
+}
 
 /** Claude Code transcripts: ~/.claude/projects/<project>/<sessionId>.jsonl */
 export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Connector => ({
@@ -15,16 +37,30 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     const { files, old } = await changedSince(listed, ctx.year);
 
     const acc = new Map<string, Acc>();
+    const prompts = new Map<string, Prompts>();
     let skipped = 0;
     let unreadable = 0;
     for (const file of files) {
       const r = await read(
         file,
         (row) => {
-          if (row.type !== 'assistant') return;
           const ts = str(row.timestamp);
           const id = str(row.sessionId) ?? basename(file, '.jsonl');
           if (!ts) return;
+          if (row.type === 'user') {
+            const text = promptText(row);
+            if (!text) return;
+            const p = prompts.get(id) ?? { count: 0, first: null, firstAt: ts, branch: null };
+            p.count++;
+            if (p.first === null || ts < p.firstAt) {
+              p.first = text;
+              p.firstAt = ts;
+            }
+            p.branch ??= str(row.gitBranch);
+            prompts.set(id, p);
+            return;
+          }
+          if (row.type !== 'assistant') return;
           const msg = obj(row.message);
           const usage = obj(msg?.usage);
           const out = num(usage?.output_tokens);
@@ -43,7 +79,8 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
           if (model && !model.startsWith('<')) a.models.set(model, (a.models.get(model) ?? 0) + 1);
           a.cwd ??= str(row.cwd);
         },
-        (line) => line.includes('"assistant"'),
+        // Tool results are user rows too, and the bulkiest: skip them unparsed.
+        (line) => line.includes('"assistant"') || (line.includes('"user"') && !line.includes('"tool_result"')),
       ).catch(() => {
         unreadable++;
         return { skipped: 0 };
@@ -68,6 +105,9 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         outputTokens: a.sawTokens ? a.tokens : null,
         model,
         project: a.cwd,
+        prompts: prompts.get(id)?.count ?? 0,
+        firstMessage: prompts.get(id)?.first ?? null,
+        gitBranch: prompts.get(id)?.branch ?? null,
       });
     }
     if (unreadable > 0) ctx.caveat(`Claude Code logs: ${plural(unreadable, 'file')} could not be read`);

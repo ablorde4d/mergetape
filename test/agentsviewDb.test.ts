@@ -18,6 +18,8 @@ type Row = {
   is_automated?: number | null;
   user_message_count?: number | null;
   deleted_at?: string | null;
+  first_message?: string | null;
+  git_branch?: string | null;
 };
 
 function homeWithDb(rows: Row[], columns: readonly string[] = REQUIRED_COLUMNS): string {
@@ -29,7 +31,8 @@ function homeWithDb(rows: Row[], columns: readonly string[] = REQUIRED_COLUMNS):
   for (const r of rows) {
     const full: Record<string, unknown> = {
       agent: 'claude', ended_at: null, total_output_tokens: 10, project: 'example-app',
-      parent_session_id: null, is_automated: 0, user_message_count: 3, deleted_at: null, ...r,
+      parent_session_id: null, is_automated: 0, user_message_count: 3, deleted_at: null,
+      first_message: 'plan the EX-7 work', git_branch: 'ada/EX-7-settings', ...r,
     };
     insert.run(...columns.map((c) => (full[c] ?? null) as string | number | null));
   }
@@ -54,7 +57,21 @@ describe('readAgentsviewDb', () => {
       { id: 'codex-keep', agent: 'codex', started_at: '2026-12-31T23:00:00Z' },
     ]);
     const rows = await readAgentsviewDb(home, 2026);
-    expect(rows!.map((r) => r.id).sort()).toEqual(['codex-keep', 'keep']);
+    expect(rows!.filter((r) => r.top_level === 1).map((r) => r.id).sort()).toEqual(['codex-keep', 'keep']);
+  });
+
+  it('also returns subagent, automated and one-shot sessions, marked as not top-level; never deleted ones', async () => {
+    const home = homeWithDb([
+      { id: 'keep', started_at: '2026-03-01T10:00:00Z' },
+      { id: 'child', started_at: '2026-03-01T10:00:00Z', parent_session_id: 'keep' },
+      { id: 'automated', started_at: '2026-03-01T10:00:00Z', is_automated: 1 },
+      { id: 'one-shot', started_at: '2026-03-01T10:00:00Z', user_message_count: 1 },
+      { id: 'deleted-child', started_at: '2026-03-01T10:00:00Z', parent_session_id: 'keep', deleted_at: '2026-04-01T00:00:00Z' },
+      { id: 'old-child', started_at: '2025-03-01T10:00:00Z', parent_session_id: 'x' },
+    ]);
+    const rows = (await readAgentsviewDb(home, 2026))!;
+    expect(rows.map((r) => [r.id, r.top_level]).sort()).toEqual([['automated', 0], ['child', 0], ['keep', 1], ['one-shot', 0]]);
+    expect(rows.find((r) => r.id === 'keep')).toMatchObject({ user_message_count: 3, first_message: 'plan the EX-7 work', git_branch: 'ada/EX-7-settings' });
   });
 
   it('is null when the archive does not exist', async () => {
@@ -74,7 +91,10 @@ describe('agentsviewConnector with the archive', () => {
     const out = await agentsviewConnector(async () => ((ran = true), null)).collect(ctx(home));
     expect(ran).toBe(false);
     expect(out).toEqual([
-      expect.objectContaining({ source: 'agentsview', agent: 'Codex', sessionId: 'keep', outputTokens: 42, model: null }),
+      expect.objectContaining({
+        source: 'agentsview', agent: 'Codex', sessionId: 'keep', outputTokens: 42, model: null,
+        topLevel: true, prompts: 3, firstMessage: 'plan the EX-7 work', gitBranch: 'ada/EX-7-settings',
+      }),
     ]);
   });
 

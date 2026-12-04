@@ -39,6 +39,16 @@ export type AgentSessionEvent = {
   outputTokens: number | null;
   model: string | null;
   project: string | null;
+  /**
+   * False for subagent, automated and one-shot sessions. They count only toward the "including
+   * subagents" figures; every other session number uses top-level sessions. Missing means true.
+   */
+  topLevel?: boolean;
+  /** Prompts you sent in the session. */
+  prompts?: number | null;
+  /** Raw text of your first prompt and the session's git branch. Never leave the stats module. */
+  firstMessage?: string | null;
+  gitBranch?: string | null;
 };
 
 export type MergetapeEvent = CommitEvent | PullRequestEvent | AgentSessionEvent;

@@ -6,6 +6,7 @@ import {
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
+import { isTopLevel, peakConcurrency, promptStats, span, summedHours } from './sessionStats.js';
 
 export type YearStats = {
   year: number;
@@ -33,11 +34,17 @@ export type YearStats = {
   /** Subjects are free text: `full` only. */
   openingClosing: { opening: Moment; closing: Moment } | null;
   modelDebuts: { model: string; date: string }[];
+  /** Peak concurrent sessions: top-level only, and including subagents and automated sessions. */
+  orchestra: { top: Peak; all: Peak } | null;
+  /** Summed session hours (each capped at 12 h), top-level and including subagents. */
+  studioTime: { topHours: number; allHours: number } | null;
+  /** Prompts you sent in top-level sessions. */
+  prompts: { total: number; perDay: number } | null;
   caveats: string[];
 };
 
-/** A session's open-to-close time counts at most this long, so a session resumed days later isn't counted as days. */
-const MAX_SESSION_HOURS = 12;
+export type Peak = { peak: number; date: string };
+
 const TOP = 5;
 
 
@@ -73,10 +80,8 @@ function streakOf(days: string[]): YearStats['longestStreak'] {
 function activeHours(sessions: AgentSessionEvent[]): number {
   const spans: [number, number][] = [];
   for (const s of sessions) {
-    if (!s.endedAt) continue;
-    const start = Date.parse(s.startedAt);
-    const end = Math.min(Date.parse(s.endedAt), start + MAX_SESSION_HOURS * 3_600_000);
-    if (Number.isFinite(start) && Number.isFinite(end) && end > start) spans.push([start, end]);
+    const sp = span(s);
+    if (sp) spans.push(sp);
   }
   spans.sort((a, b) => a[0] - b[0]);
   let ms = 0;
@@ -116,6 +121,10 @@ export function computeStats(input: {
   now?: Date;
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
+  const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
+  const topSessions = input.sessions.filter(isTopLevel);
+  const topPeak = peakConcurrency(topSessions);
+  const allPeak = peakConcurrency(input.sessions);
   const commits = {
     total: mine.length,
     solo: mine.filter((c) => c.mode === 'solo').length,
@@ -166,7 +175,7 @@ export function computeStats(input: {
   }
 
   const sessionModels = new Map<string, number>();
-  for (const s of input.sessions) if (s.model) bump(sessionModels, modelKey(s.model));
+  for (const s of topSessions) if (s.model) bump(sessionModels, modelKey(s.model));
   const topModels = [...models]
     .sort(
       (a, b) =>
@@ -191,8 +200,8 @@ export function computeStats(input: {
     topLanguages: ranked(languages).slice(0, TOP).map(([language, n]) => ({ language, commits: n })),
     topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
-    agentSessions: sessionStats(input.sessions),
-    minutesPerCommit: minutesPerCommit(input.year, mine.length, input.now ?? new Date(Date.UTC(input.year + 1, 0, 1))),
+    agentSessions: sessionStats(topSessions),
+    minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
     biggestDay: biggestDay(mine),
     goldenHour: goldenHour(mine),
     nightOwl: nightOwl(mine),
@@ -201,6 +210,9 @@ export function computeStats(input: {
     remixes: mine.filter((c) => isRevert(c.subject)).length,
     openingClosing: openingClosing(mine),
     modelDebuts: modelDebuts(mine),
+    orchestra: topPeak && allPeak ? { top: topPeak, all: allPeak } : null,
+    studioTime: input.sessions.length ? { topHours: summedHours(topSessions), allHours: summedHours(input.sessions) } : null,
+    prompts: promptStats(topSessions, input.year, now),
     caveats: caveatLines(input.caveats, 'full'),
   };
 }

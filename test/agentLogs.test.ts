@@ -42,6 +42,9 @@ describe('claudeCodeConnector', () => {
         outputTokens: 600,
         model: 'claude-opus-5-5',
         project: '/work/example-app',
+        prompts: 2,
+        firstMessage: 'Add a settings page',
+        gitBranch: 'ada/EX-3-settings',
       },
     ]);
     expect(caveats).toEqual(['Claude Code logs: skipped 1 unreadable line (a session may still be running)']);
@@ -83,6 +86,9 @@ describe('codexConnector', () => {
         outputTokens: 75,
         model: 'gpt-5-codex',
         project: '/work/example-app',
+        prompts: 1,
+        firstMessage: 'fix the EX-4 export bug',
+        gitBranch: 'ada/EX-4-export',
       },
     ]);
     expect(caveats).toEqual([]);
@@ -109,7 +115,7 @@ describe('agentsviewConnector', () => {
     expect(caveats).toEqual(['agentsview: skipped 1 unreadable line']);
   });
 
-  it('leaves out subagent (child) and automated sessions', async () => {
+  it('marks subagent (child) and automated sessions as not top-level', async () => {
     const rows = [
       { id: 'top', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' },
       { id: 'child', agent: 'claude', started_at: '2026-03-02T10:10:00Z', ended_at: '2026-03-02T10:20:00Z', parent_session_id: 'top' },
@@ -118,7 +124,7 @@ describe('agentsviewConnector', () => {
     ];
     const text = rows.map((r) => JSON.stringify(r)).join('\n');
     const out = await sessions(agentsviewConnector(async () => text).collect(ctx(HOME, [])));
-    expect(out.map((s) => s.sessionId)).toEqual(['top', 'plain']);
+    expect(out.map((s) => [s.sessionId, s.topLevel])).toEqual([['top', true], ['child', false], ['bot', false], ['plain', true]]);
   });
 
   it('returns nothing and no caveat when agentsview is not installed', async () => {

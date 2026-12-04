@@ -25,6 +25,9 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connecto
       let model: string | null = null;
       let tokens: number | null = null;
       let last: string | null = null;
+      let branch: string | null = null;
+      let first: string | null = null;
+      let prompts = 0;
       const r = await read(file, (row) => {
         const ts = str(row.timestamp);
         if (ts) last = ts;
@@ -33,6 +36,10 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connecto
           id = str(payload.id);
           start = str(payload.timestamp) ?? ts;
           cwd = str(payload.cwd);
+          branch = str(obj(payload.git)?.branch);
+        } else if (payload?.type === 'user_message') {
+          prompts++;
+          first ??= str(payload.message);
         } else if (row.type === 'turn_context' && payload) {
           model = str(payload.model) ?? model;
         } else if (payload?.type === 'token_count') {
@@ -57,6 +64,9 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connecto
         outputTokens: tokens,
         model,
         project: cwd,
+        prompts,
+        firstMessage: first,
+        gitBranch: branch,
       });
     }
     if (unreadable > 0) ctx.caveat(`Codex logs: ${plural(unreadable, 'file')} could not be read`);
