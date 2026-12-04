@@ -80,4 +80,36 @@ describe('attribute', () => {
     );
     expect(c).toMatchObject({ owner: 'you', mode: 'with-agent', agents: ['Llama'] });
   });
+
+  it('does not count people who look like agents as agents', () => {
+    const out = attribute(
+      [
+        commit('co', {
+          coAuthors: [
+            { name: 'Claude Martin', email: 'claude.martin@example.com' },
+            { name: 'Jane Doe', email: 'jane@anthropic.com' },
+          ],
+        }),
+        commit('author', { authorName: 'Claude Martin', authorEmail: 'claude.martin@example.com' }),
+        commit('staff', { authorName: 'Jane Doe', authorEmail: 'jane@anthropic.com' }),
+      ],
+      [],
+      me,
+    );
+    const by = Object.fromEntries(out.map((c) => [c.sha, c]));
+    expect(by.co).toMatchObject({ owner: 'you', mode: 'solo', agents: [], models: [] });
+    expect(by.author).toMatchObject({ owner: 'other', mode: 'solo', agents: [] });
+    expect(by.staff).toMatchObject({ owner: 'other', mode: 'solo', agents: [] });
+  });
+
+  it('keeps a custom agent whose name ends in [bot]', () => {
+    const out = attribute(
+      [commit('b', { authorName: 'helper-agent[bot]', authorEmail: '1+helper-agent[bot]@users.noreply.github.com' })],
+      [],
+      me,
+      [parseAgentFlag('Helper=^helper-agent\\[bot\\]$')],
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ mode: 'agent-authored', agents: ['Helper'] });
+  });
 });

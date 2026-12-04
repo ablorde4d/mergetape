@@ -26,7 +26,7 @@ export function attribute(
 
   const out: AttributedCommit[] = [];
   for (const c of commits) {
-    if (c.isMerge || isBot(c.authorName, c.authorEmail)) continue;
+    if (c.isMerge || isBot(c.authorName, c.authorEmail, extraAgents)) continue;
     const authorAgent = agentOf(c.authorName, c.authorEmail, extraAgents);
     const agents = new Set<string>();
     const models = new Set<string>();

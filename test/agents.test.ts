@@ -26,6 +26,26 @@ describe('agentOf', () => {
     expect(agentOf('Bob Sample', 'bob@example.com')).toBeNull();
   });
 
+  it.each([
+    ['Claude Martin', 'claude.martin@example.com'],
+    ['Jane Doe', 'jane@anthropic.com'],
+    ['Claude', 'claude@example.com'],
+    ['Codex Fan', 'codex.fan@example.com'],
+    ['Gemini Person', 'gemini.person@example.com'],
+    ['Copilot', 'pilot@example.com'],
+    ['Amp', 'amp@example.com'],
+    ['Pat Lee', 'pat@ampcode.com'],
+    ['Sam Ray', 'sam@aider.chat'],
+    ['Gemini Lee', 'gemini.lee@google.com'],
+    ['Codex Lee', 'codex.lee@openai.com'],
+  ])('a person named %s <%s> is not an agent', (name, email) => {
+    expect(agentOf(name, email)).toBeNull();
+  });
+
+  it('accepts a name-only match when the email is empty', () => {
+    expect(agentOf('Claude', '')).toBe('Claude');
+  });
+
   it('uses extra rules from --agent', () => {
     expect(agentOf('Llama Bot', 'bot@acme.dev', [parseAgentFlag('Llama=acme\\.dev')])).toBe('Llama');
   });
@@ -77,5 +97,11 @@ describe('isBot', () => {
     ['Bob Sample', 'bob@example.com', false],
   ])('%s → %s', (name, email, bot) => {
     expect(isBot(name, email)).toBe(bot);
+  });
+
+  it('does not drop a custom --agent whose name ends in [bot]', () => {
+    const rule = parseAgentFlag('Helper=^helper-agent\\[bot\\]$');
+    expect(isBot('helper-agent[bot]', '1+helper-agent[bot]@users.noreply.github.com')).toBe(true);
+    expect(isBot('helper-agent[bot]', '1+helper-agent[bot]@users.noreply.github.com', [rule])).toBe(false);
   });
 });

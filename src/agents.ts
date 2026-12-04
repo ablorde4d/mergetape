@@ -1,19 +1,38 @@
 /**
  * The one place agents and models are recognised. Contributors: add a rule here (with a real
  * commit sample in the PR) and flip `verified` once it has been seen in a real repository.
+ *
+ * - `emails`: exact agent addresses. An email match always counts.
+ * - `names`: only count when there is no real email to go by (empty or a GitHub noreply
+ *   address), the same guard `isMe` uses, so a person named "Claude Martin" is not an agent.
+ * - `markers`: name patterns no person would carry (aider's "<you> (aider)" author name); they
+ *   count with any email.
+ * - `unguarded`: user `--agent` rules, matched against name or email with no guard.
  */
-export type AgentRule = { agent: string; emails: RegExp[]; names: RegExp[]; verified: boolean };
+export type AgentRule = {
+  agent: string;
+  emails: RegExp[];
+  names: RegExp[];
+  markers?: RegExp[];
+  verified: boolean;
+  unguarded?: boolean;
+};
 
 export const AGENT_RULES: AgentRule[] = [
-  { agent: 'Claude', emails: [/@anthropic\.com$/i], names: [/^claude\b/i], verified: true },
-  { agent: 'Codex', emails: [/^codex\b.*@openai\.com$/i], names: [/^codex\b/i], verified: false },
+  { agent: 'Claude', emails: [/^noreply@anthropic\.com$/i], names: [/^claude\b/i], verified: true },
+  { agent: 'Codex', emails: [/^codex@openai\.com$/i], names: [/^codex\b/i], verified: false },
   {
     agent: 'Gemini',
-    emails: [/^gemini\b.*@google\.com$/i, /gemini-code-assist\[bot\]@/i],
+    emails: [/^gemini@google\.com$/i, /^(\d+\+)?gemini-code-assist\[bot\]@users\.noreply\.github\.com$/i],
     names: [/^gemini\b/i],
     verified: false,
   },
-  { agent: 'Jules', emails: [/google-labs-jules\[bot\]@/i], names: [/^google-labs-jules\b/i], verified: false },
+  {
+    agent: 'Jules',
+    emails: [/^(\d+\+)?google-labs-jules\[bot\]@users\.noreply\.github\.com$/i],
+    names: [/^google-labs-jules\b/i],
+    verified: false,
+  },
   {
     agent: 'Copilot',
     emails: [/^(\d+\+)?copilot@users\.noreply\.github\.com$/i],
@@ -21,28 +40,46 @@ export const AGENT_RULES: AgentRule[] = [
     verified: true,
   },
   { agent: 'Cursor', emails: [/^cursoragent@cursor\.com$/i], names: [/^cursor agent$/i], verified: false },
-  { agent: 'Aider', emails: [/@aider\.chat$/i], names: [/\(aider\)$/i, /^aider\b/i], verified: false },
+  { agent: 'Aider', emails: [/^noreply@aider\.chat$/i], names: [/^aider\b/i], markers: [/\(aider\)$/i], verified: false },
   {
     agent: 'Devin',
-    emails: [/devin-ai-integration\[bot\]@/i],
+    emails: [/^(\d+\+)?devin-ai-integration\[bot\]@users\.noreply\.github\.com$/i],
     names: [/^devin-ai-integration\b/i],
     verified: false,
   },
-  { agent: 'Amp', emails: [/@ampcode\.com$/i], names: [/^amp$/i], verified: false },
+  { agent: 'Amp', emails: [/^amp@ampcode\.com$/i], names: [/^amp$/i], verified: false },
   { agent: 'OpenCode', emails: [/^opencode@/i], names: [/^opencode$/i], verified: false },
 ];
 
-const matches = (rule: AgentRule, name: string, email: string) =>
-  rule.emails.some((r) => r.test(email)) || rule.names.some((r) => r.test(name));
+/** Agent names that come from AGENT_RULES, as opposed to user `--agent` rules. */
+export const KNOWN_AGENTS: ReadonlySet<string> = new Set(AGENT_RULES.map((r) => r.agent));
+
+const NOREPLY = /@users\.noreply\.github\.com$/i;
+const noRealEmail = (email: string) => email === '' || NOREPLY.test(email);
+
+function matches(rule: AgentRule, name: string, email: string): boolean {
+  if (rule.emails.some((r) => r.test(email))) return true;
+  if (rule.markers?.some((r) => r.test(name))) return true;
+  if (!rule.unguarded && !noRealEmail(email)) return false;
+  return rule.names.some((r) => r.test(name));
+}
+
+function matchingRule(name: string, email: string, extra: AgentRule[]): AgentRule | null {
+  const n = name.trim();
+  const e = email.trim();
+  for (const rule of [...extra, ...AGENT_RULES]) if (matches(rule, n, e)) return rule;
+  return null;
+}
 
 /** The agent behind a commit author or co-author, or null for a person. User rules win. */
 export function agentOf(name: string, email: string, extra: AgentRule[] = []): string | null {
-  const n = name.trim();
-  const e = email.trim();
-  for (const rule of [...extra, ...AGENT_RULES]) {
-    if (matches(rule, n, e)) return rule.agent;
-  }
-  return null;
+  return matchingRule(name, email, extra)?.agent ?? null;
+}
+
+/** True when the author or co-author was recognised by a built-in rule (not a user `--agent` rule). */
+export function isKnownAgent(name: string, email: string, extra: AgentRule[] = []): boolean {
+  const rule = matchingRule(name, email, extra);
+  return rule !== null && AGENT_RULES.includes(rule);
 }
 
 /**
@@ -78,14 +115,14 @@ export function parseAgentFlag(s: string): AgentRule {
   } catch (err) {
     throw new Error(`--agent "${s}": invalid pattern (${(err as Error).message})`);
   }
-  return { agent, emails: [re], names: [re], verified: false };
+  return { agent, emails: [re], names: [re], verified: false, unguarded: true };
 }
 
 const KNOWN_BOTS = [/^github-actions\b/i, /^renovate\b/i, /^dependabot\b/i, /^web-flow$/i];
 
 /** Automation accounts (CI, dependency bots, review bots). Agents are never bots. */
-export function isBot(name: string, email: string): boolean {
-  if (agentOf(name, email) !== null) return false;
+export function isBot(name: string, email: string, extra: AgentRule[] = []): boolean {
+  if (agentOf(name, email, extra) !== null) return false;
   if (/\[bot\]$/i.test(name.trim()) || /\[bot\]@/i.test(email)) return true;
   return KNOWN_BOTS.some((r) => r.test(name.trim()));
 }
