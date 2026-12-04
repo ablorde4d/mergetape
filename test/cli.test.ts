@@ -172,15 +172,22 @@ describe('main', () => {
   it('counts lines locally and times that source on its own', async () => {
     const repo = await fixture();
     const c = capture();
-    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', outDir()], {}, c.io, deps);
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--cards', 'all', '--out', outDir()], {}, c.io, deps);
     expect(c.out).toMatch(/lines: git \(\d+\.\d s\)/);
+  });
+
+  it("doesn't count lines when the lines card isn't shown (the default deck)", async () => {
+    const repo = await fixture();
+    const c = capture();
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', outDir()], {}, c.io, deps);
+    expect(c.out).toMatch(/lines: not shown/);
   });
 
   it('skips the lines card on a blob-less clone with no GitHub, with a generic caveat', async () => {
     const repo = await fixture();
     execFileSync('git', ['config', 'remote.origin.promisor', 'true'], { cwd: repo });
     const c = capture();
-    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', outDir()], {}, c.io, deps);
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--cards', 'all', '--out', outDir()], {}, c.io, deps);
     expect(c.out).toMatch(/lines: skipped/);
     expect(c.out).toMatch(/Lines of code need full file history or GitHub/);
   });

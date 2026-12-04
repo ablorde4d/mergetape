@@ -128,6 +128,7 @@ describe('card copy', () => {
     const back = c['back-cover']!;
     expect(back.lines).toHaveLength(8);
     expect(back.lines![0]).toEqual({ accent: '01', text: '15,400 commits' });
+    expect(back.lines!.at(-1)!.text).toMatch(/^Most like: /);
     const few = cards(sensitiveStats(), 'minimal', { cards: ['hero', 'back-cover'] });
     expect(few.at(-1)!.lines).toEqual([{ accent: '01', text: '15,400 commits' }]);
   });

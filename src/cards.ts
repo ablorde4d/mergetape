@@ -300,7 +300,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   return out;
 }
 
-function selected(opts: CardOptions): Set<CardId> {
+/** The cards a run will show; the CLI also uses it to skip sources no shown card needs. */
+export function selectedCards(opts: Pick<CardOptions, 'cards' | 'drop' | 'showSpend'>): Set<CardId> {
   const sel = opts.cards ?? 'default';
   const ids = new Set<CardId>(sel === 'all' ? CARD_IDS : sel === 'default' ? DEFAULT_CARDS : sel);
   if (opts.showSpend && sel === 'default') ids.add('spend');
@@ -312,10 +313,13 @@ const SIDE_TAG: Record<Side, string> = { A: 'SIDE A', B: 'SIDE B', bonus: 'BONUS
 
 /** The deck, in story order. Every card is omitted when its data is missing, empty or filtered out. */
 export function buildCards(s: Shareable, opts: CardOptions): Card[] {
-  const want = selected(opts);
+  const want = selectedCards(opts);
   const drafts = draftCards(s, opts).filter((d) => want.has(d.id));
   if (want.has('back-cover') && drafts.length > 0) {
-    const tracks = drafts.map((d) => d.track).filter((t): t is string => !!t).slice(0, MAX_TRACKS);
+    const all = drafts.map((d) => ({ id: d.id, track: d.track })).filter((t): t is { id: CardId; track: string } => !!t.track);
+    const finale = all.find((t) => t.id === 'musician');
+    const rest = all.filter((t) => t !== finale);
+    const tracks = (finale ? [...rest.slice(0, MAX_TRACKS - 1), finale] : rest.slice(0, MAX_TRACKS)).map((t) => t.track);
     drafts.push({
       id: 'back-cover', label: 'THE TRACKLIST', command: '$ mergetape --tracklist',
       big: `MERGETAPE '${String(s.year).slice(-2)}`, caption: `${opts.displayName}, feat. your agents`,

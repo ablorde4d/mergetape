@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
-import { buildCards, CARD_IDS, DEFAULT_CARDS, type Card, type CardId, type CardSelection } from './cards.js';
+import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type CardId, type CardSelection } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
 import type { AgentsviewDbReader } from './connectors/agentsviewDb.js';
@@ -355,8 +355,10 @@ export async function main(
       const repo = repoOf.get(c.sha)!;
       candidates.set(repo, [...(candidates.get(repo) ?? []), c.sha]);
     }
+    const shown = selectedCards({ cards: opts.cards, drop: opts.drop, showSpend: opts.showSpend });
     const readLines = async () => {
       const out = gathered<never>();
+      if (!shown.has('lines')) return { ...out, log: ['lines: not shown'], src: null };
       const t0 = Date.now();
       const src = await readLinesOfCode(candidates, opts.year, opts.github ? access : noGithub, ghDeps, (t, d) =>
         out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }),
@@ -366,7 +368,7 @@ export async function main(
     };
     const readB = async () => {
       const out = gathered<never>();
-      const n = opts.github
+      const n = opts.github && shown.has('b-sides')
         ? await readBSides(opts.repos, opts.year, access, ghDeps, (t, d) => out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }))
         : null;
       return { ...out, n };

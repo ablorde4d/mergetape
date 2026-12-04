@@ -81,16 +81,31 @@ export function priceUsage(rows: UsageRow[]): Spend {
 /** Columns of agentsview's usage cache this reader depends on; any missing means "use the logs". */
 export const USAGE_REQUIRED_COLUMNS = [
   'model', 'input_tokens', 'output_tokens', 'cache_creation_tokens', 'cache_creation_1h_tokens', 'cache_read_tokens', 'timestamp_ms', 'token_eligible',
+  'claude_message_id', 'cached_session_id', 'fact_index',
 ] as const;
 
+/**
+ * A resumed or copied Claude session repeats earlier messages in its own transcript, so the cache holds
+ * the same API response more than once (17% of rows on a heavy year). Each response is counted once:
+ * by its Claude message id, else by its own row.
+ */
 const USAGE_SQL = `
-  SELECT model,
-    (COALESCE(input_tokens, 0) + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0)) > ? AS long_prompt,
-    SUM(COALESCE(input_tokens, 0)) AS input, SUM(COALESCE(output_tokens, 0)) AS output,
-    SUM(COALESCE(cache_creation_tokens, 0)) AS cache_write, SUM(COALESCE(cache_creation_1h_tokens, 0)) AS cache_write_1h,
-    SUM(COALESCE(cache_read_tokens, 0)) AS cache_read
-  FROM usage_facts
-  WHERE token_eligible = 1 AND timestamp_ms >= ? AND timestamp_ms < ?
+  WITH facts AS (
+    SELECT model,
+      MAX(COALESCE(input_tokens, 0)) AS input, MAX(COALESCE(output_tokens, 0)) AS output,
+      MAX(COALESCE(cache_creation_tokens, 0)) AS cache_write, MAX(COALESCE(cache_creation_1h_tokens, 0)) AS cache_write_1h,
+      MAX(COALESCE(cache_read_tokens, 0)) AS cache_read
+    FROM usage_facts
+    WHERE token_eligible = 1 AND timestamp_ms >= ? AND timestamp_ms < ?
+    GROUP BY model, CASE
+      WHEN COALESCE(claude_message_id, '') <> '' THEN 'm:' || claude_message_id
+      ELSE 'f:' || cached_session_id || ':' || fact_index
+    END
+  )
+  SELECT model, (input + cache_write + cache_read) > ? AS long_prompt,
+    SUM(input) AS input, SUM(output) AS output, SUM(cache_write) AS cache_write,
+    SUM(cache_write_1h) AS cache_write_1h, SUM(cache_read) AS cache_read
+  FROM facts
   GROUP BY model, long_prompt
   ORDER BY model, long_prompt`;
 
@@ -124,7 +139,7 @@ export async function readUsageCache(home: string, year: number): Promise<UsageR
   try {
     const cols = new Set((db.prepare('PRAGMA table_info(usage_facts)').all() as { name: string }[]).map((c) => c.name));
     if (!USAGE_REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
-    const rows = db.prepare(USAGE_SQL).all(LONG_PROMPT_TOKENS, Date.UTC(year, 0, 1), Date.UTC(year + 1, 0, 1)) as {
+    const rows = db.prepare(USAGE_SQL).all(Date.UTC(year, 0, 1), Date.UTC(year + 1, 0, 1), LONG_PROMPT_TOKENS) as {
       model: string | null; long_prompt: number; input: number; output: number; cache_write: number; cache_write_1h: number; cache_read: number;
     }[];
     return rows.map((r) => ({

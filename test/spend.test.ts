@@ -75,10 +75,10 @@ function homeWithCache(rows: Record<string, unknown>[], name = 'usage-cache-v3-a
   const home = mkdtempSync(join(tmpdir(), 'mergetape-usage-'));
   mkdirSync(join(home, '.agentsview'), { recursive: true });
   const db = new DatabaseSync(join(home, '.agentsview', name));
-  db.exec(`CREATE TABLE usage_facts (${columns.map((c) => `${c} ${c === 'model' ? 'TEXT' : 'INTEGER'}`).join(', ')})`);
+  db.exec(`CREATE TABLE usage_facts (${columns.map((c) => `${c} ${c === 'model' || c === 'claude_message_id' ? 'TEXT' : 'INTEGER'}`).join(', ')})`);
   const insert = db.prepare(`INSERT INTO usage_facts (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})`);
-  for (const r of rows) {
-    const full: Record<string, unknown> = { input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0, cache_creation_1h_tokens: 0, cache_read_tokens: 0, token_eligible: 1, ...r };
+  for (const [i, r] of rows.entries()) {
+    const full: Record<string, unknown> = { input_tokens: 0, output_tokens: 0, cache_creation_tokens: 0, cache_creation_1h_tokens: 0, cache_read_tokens: 0, token_eligible: 1, cached_session_id: 1, fact_index: i, ...r };
     insert.run(...columns.map((c) => (full[c] ?? null) as string | number | null));
   }
   db.close();
@@ -104,11 +104,26 @@ describe('readUsageCache', () => {
     ]);
   });
 
+  it('counts a response repeated in a resumed session once, by its message id', async () => {
+    const at = ms('2026-03-01T00:00:00Z');
+    const home = homeWithCache([
+      { model: 'claude-opus-5-5', output_tokens: 7, cache_read_tokens: 100, claude_message_id: 'msg_a', cached_session_id: 1, fact_index: 0, timestamp_ms: at },
+      { model: 'claude-opus-5-5', output_tokens: 7, cache_read_tokens: 100, claude_message_id: 'msg_a', cached_session_id: 2, fact_index: 0, timestamp_ms: at },
+      { model: 'claude-opus-5-5', output_tokens: 3, claude_message_id: 'msg_b', cached_session_id: 2, fact_index: 1, timestamp_ms: at },
+      { model: 'gpt-6-sol', output_tokens: 2, claude_message_id: '', cached_session_id: 3, fact_index: 0, timestamp_ms: at },
+      { model: 'gpt-6-sol', output_tokens: 2, claude_message_id: '', cached_session_id: 3, fact_index: 1, timestamp_ms: at },
+    ]);
+    expect(await readUsageCache(home, 2026)).toEqual([
+      row('claude-opus-5-5', { output: 10, cacheRead: 100 }),
+      row('gpt-6-sol', { output: 4 }),
+    ]);
+  });
+
   it('picks the newest cache version', async () => {
     const home = homeWithCache([{ model: 'old', input_tokens: 1, timestamp_ms: ms('2026-03-01T00:00:00Z') }], 'usage-cache-v2-aaa.db');
     const db = new DatabaseSync(join(home, '.agentsview', 'usage-cache-v10-bbb.db'));
-    db.exec(`CREATE TABLE usage_facts (${USAGE_REQUIRED_COLUMNS.map((c) => `${c} ${c === 'model' ? 'TEXT' : 'INTEGER'}`).join(', ')})`);
-    db.exec(`INSERT INTO usage_facts (model, input_tokens, output_tokens, cache_creation_tokens, cache_creation_1h_tokens, cache_read_tokens, timestamp_ms, token_eligible) VALUES ('new', 1, 0, 0, 0, 0, ${ms('2026-03-01T00:00:00Z')}, 1)`);
+    db.exec(`CREATE TABLE usage_facts (${USAGE_REQUIRED_COLUMNS.map((c) => `${c} ${c === 'model' || c === 'claude_message_id' ? 'TEXT' : 'INTEGER'}`).join(', ')})`);
+    db.exec(`INSERT INTO usage_facts (model, input_tokens, output_tokens, cache_creation_tokens, cache_creation_1h_tokens, cache_read_tokens, timestamp_ms, token_eligible, claude_message_id, cached_session_id, fact_index) VALUES ('new', 1, 0, 0, 0, 0, ${ms('2026-03-01T00:00:00Z')}, 1, 'msg_new', 1, 0)`);
     db.close();
     expect((await readUsageCache(home, 2026))!.map((r) => r.model)).toEqual(['new']);
   });
