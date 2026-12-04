@@ -37,7 +37,8 @@ type MinimalStats = {
   bSides: number | null;
   spend?: YearStats['spend'];
   bandRoles: YearStats['bandRoles'];
-  magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key'> & { key?: string } | null;
+  magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key' | 'title' | 'project'> & { key?: string; title?: string; project?: string } | null;
+  tickets: Omit<NonNullable<YearStats['tickets']>, 'projects'> & { projects?: NonNullable<YearStats['tickets']>['projects'] } | null;
   musician: YearStats['musician'];
   musicianScores: YearStats['musicianScores'];
   monthly: number[];
@@ -147,6 +148,13 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
           weeks: s.magnumOpus.weeks, weekly: copy(s.magnumOpus.weekly),
         }
       : null,
+    // Ticket counts, shares and medians only; project names wait for `standard`, titles for `full`.
+    tickets: s.tickets
+      ? {
+          completed: s.tickets.completed, withAgents: s.tickets.withAgents, medianDays: s.tickets.medianDays, timed: s.tickets.timed,
+          fromCreated: s.tickets.fromCreated, bugs: s.tickets.bugs, features: s.tickets.features,
+        }
+      : null,
     musician: copy(s.musician),
     musicianScores: copy(s.musicianScores),
     monthly: copy(s.monthly),
@@ -165,7 +173,12 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     out.topAreas = copy(s.topAreas);
     if (out.latestNight && s.latestNight) out.latestNight.repo = s.latestNight.repo;
     out.bandRoles = copy(s.bandRoles);
-    out.magnumOpus = copy(s.magnumOpus);
+    // Picked, not copied: the ticket title is free text and waits for `full`.
+    if (out.magnumOpus && s.magnumOpus) {
+      out.magnumOpus.key = s.magnumOpus.key;
+      if (s.magnumOpus.project) out.magnumOpus.project = s.magnumOpus.project;
+    }
+    if (out.tickets && s.tickets) out.tickets.projects = copy(s.tickets.projects);
   }
   return out as Shareable;
 }

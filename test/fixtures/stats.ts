@@ -3,7 +3,7 @@ import type { YearStats } from '../../src/stats.js';
 /** A full YearStats whose sensitive fields hold canary strings that must never reach a minimal output. */
 export const CANARIES = [
   'ACME-CORP-SECRET', 'customer-x', 'private-repo', '/home/u/clientco', 'deadbeefcafe',
-  'CANARY-MODEL', 'CANARY-AGENT', 'CANARY-TOOL',
+  'CANARY-MODEL', 'CANARY-AGENT', 'CANARY-TOOL', 'CANARY-TICKET-TITLE', 'CANARY-TICKET-PROJECT',
 ];
 
 export function sensitiveStats(): YearStats {
@@ -56,6 +56,11 @@ export function sensitiveStats(): YearStats {
   magnumOpus: {
     key: 'ACME-CORP-SECRET-42', commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16,
     weekly: [4, 12, 30, 26, 18, 40, 52, 33, 20, 25, 61, 44, 30, 12, 8, 3],
+    title: 'CANARY-TICKET-TITLE settings rework', project: 'CANARY-TICKET-PROJECT',
+  },
+  tickets: {
+    completed: 120, withAgents: 84, medianDays: 3.5, timed: 110, fromCreated: 10, bugs: 40, features: 60,
+    projects: [{ name: 'CANARY-TICKET-PROJECT', tickets: 70 }, { name: 'Web', tickets: 50 }],
   },
   musician: { id: 'duo', runnerUp: 'conductor' },
   musicianScores: [{ id: 'duo', score: 1.25 }, { id: 'conductor', score: 1.1 }, { id: 'night', score: 1.02 }],

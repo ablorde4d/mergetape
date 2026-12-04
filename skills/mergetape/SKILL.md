@@ -38,7 +38,8 @@ bots; the CLI credits those itself.
 ## 2. Ask once: at most three questions, in one message
 
 1. "These look like you: [emails]. Any I missed or got wrong?"
-2. "Any other repos, or another laptop where you ran agents?" For another laptop, have them run this
+2. "Any other repos, another laptop where you ran agents, or a tracker (Linear, Jira) you'd like ticket
+   cards from?" For another laptop, have them run this
    there and copy the file back here:
    `npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl`
    (`<machine>` is any short name for that laptop). The file holds no prompts, branch names, paths or
@@ -47,12 +48,29 @@ bots; the CLI credits those itself.
 3. "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It picks the artist
    on your musician card." Never choose a genre for them; skip `--genre` if they don't care.
 
-## 3. Run
+## 3. Tickets (optional, before the run)
+
+Only if the user wants ticket cards. With a Linear or Jira CSV export, pass it with `--tickets`. Without
+one, if you have a Linear, Jira or other tracker MCP server or CLI available, write
+`~/mergetape-<year>/tickets.jsonl` with only the user's tickets completed this year, one per line:
+
+```json
+{"key": "EX-12", "title": "…", "status": "Done", "type": "Story", "labels": ["ui"], "assignee": "<their email>", "createdAt": "2026-11-01", "startedAt": "2026-11-02", "completedAt": "2026-11-05", "project": "Web"}
+```
+
+`key` and `completedAt` are required; dates are ISO 8601. Then pass `--tickets ~/mergetape-<year>/tickets.jsonl`.
+
+Privacy for this step: prefer a CLI whose output you redirect straight into the file without reading it.
+Anything you read, MCP results included, passes through your model provider, so fetch only the fields
+above, and tell the user once: "Your ticket titles will pass through my model provider while I build the
+file." The cards show no ticket titles below `--share full`.
+
+## 4. Run
 
 ```bash
 npx github:ablorde4d/mergetape --repo <path> [--repo <path>] --email <each extra email> \
   [--github-login <login>] [--genre <genre>] [--sessions-file ~/mergetape-sessions-<machine>.jsonl] \
-  [--codex-logs <dir>] --out ~/mergetape-$(date +%Y)
+  [--codex-logs <dir>] [--tickets <file>] --out ~/mergetape-$(date +%Y)
 ```
 
 - Always the `github:` form. mergetape is not on npm; `npx mergetape` would run someone else's package.
@@ -61,7 +79,7 @@ npx github:ablorde4d/mergetape --repo <path> [--repo <path>] --email <each extra
 - Add `--cards all` only if they want every card, and `--show-spend` only if they ask about cost.
 - Keep the default `--share minimal`.
 
-## 4. Check the result
+## 5. Check the result
 
 Read the terminal summary's `Sources:` and `Caveats:` lines, then look at the `cards/*-square.png` images.
 
@@ -75,7 +93,7 @@ Read the terminal summary's `Sources:` and `Caveats:` lines, then look at the `c
 
 Report the headline numbers and any fix in a few lines. Don't rerun without telling them why.
 
-## 5. Help them share
+## 6. Help them share
 
 - **Pick 3 or 4 cards by what's striking in their numbers, not a fixed set.** Always the `hero`; then the
   standouts, such as a huge `orchestra` or `studio-time`, a wild `biggest-day`, or a big `night-owl`

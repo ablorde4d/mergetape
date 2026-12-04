@@ -116,7 +116,11 @@ export function branchTickets(s: AgentSessionEvent): string[] | null {
  * `sessions` is null when no session says what branch it was on (or there were no sessions).
  * `weekly`: commits plus sessions per week, counted from the first day.
  */
-export type MagnumOpus = { key: string; commits: number; sessions: number | null; first: string; last: string; weeks: number; weekly: number[] };
+export type MagnumOpus = {
+  key: string; commits: number; sessions: number | null; first: string; last: string; weeks: number; weekly: number[];
+  /** From a `--tickets` file when the key is in it: the title is free text (`full`), the project shows from `standard`. */
+  title?: string; project?: string;
+};
 
 /**
  * The ticket with the highest commits + 10 × sessions, from commit subjects and session branches. A

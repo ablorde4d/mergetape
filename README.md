@@ -49,7 +49,8 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 - **Runs locally; nothing is uploaded.** No account, no telemetry, and nothing written outside the output
   folder. The only network calls are read-only GitHub API queries (to match agent-authored commits to your
   pull requests, count unmerged pull requests, and read merged-PR files on blob-less clones). Pass
-  `--no-github` for none at all.
+  `--no-github` for none at all. Ticket cards come from a file you export from your tracker; mergetape
+  never asks a tracker for anything.
 - **Safe to share by default (`--share minimal`).** Cards show counts, dates, languages, your display name
   and recognized agent and model names. They never show repo names, folder paths, commit subjects, branch
   names, ticket IDs, emails, pull request titles, teammates or prompts. Opt into more with
@@ -88,8 +89,8 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 - **The musician you're most like:** matched on how you work (see below).
 - **The tracklist:** a back cover with up to eight highlights.
 
-You get up to 10 cards by default, or up to 21 with `--cards all`. Cards with no data are skipped, and
-`--show-spend` adds the studio bill. Each comes as a 1080×1080 square for feeds and a 1080×1920 vertical
+You get up to 10 cards by default, or up to 21 with `--cards all`. Cards with no data are skipped,
+`--show-spend` adds the studio bill, and `--tickets` adds three ticket cards to `--cards all`. Each comes as a 1080×1080 square for feeds and a 1080×1920 vertical
 image for stories.
 
 ## Which musician are you?
@@ -225,6 +226,8 @@ there is not this one.
 | `--sessions-file <file>` | Also count the sessions in a JSON-lines file: a `mergetape export` file from another machine, or your own list; repeatable | |
 | `--codex-logs <dir>` | Also read Codex logs copied from another machine; repeatable | |
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
+| `--tickets <file>` | Add the ticket cards from a Linear or Jira CSV export or a JSON-lines tickets file (see [Tickets](#tickets---tickets)); repeatable | |
+| `--tracker-name <name>` | Your name as your tracker shows it in the assignee column, when it isn't your `--name` or an `--email`; repeatable | |
 
 ### Sessions from another machine (`mergetape export`)
 
@@ -288,6 +291,9 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
 | `b-sides` | B-sides | GitHub | your pull requests created in the year and closed without merging | minimal |
+| `tickets` | Tickets shipped | `--tickets` | your tickets completed in the year (not cancelled, won't-do or duplicate), and the share named by an agent-assisted commit of yours or an agent session's branch | minimal (project names: standard) |
+| `cycle` | From ticket to merge | `--tickets` | median days from started to completed, or from created when a ticket has no start date | minimal |
+| `bug-feature` | Bugs vs. features | `--tickets` | completed tickets labelled or typed bug, defect or incident, against feature, story or enhancement | minimal |
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
@@ -295,11 +301,49 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions: median minutes and prompts, and the share of first prompts that read as plan, build, fix, review or test. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
-| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key from standard; `--opus-title` always |
+| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key, and the ticket's project from `--tickets`, from standard; the ticket's title at full; `--opus-title` always |
 | `musician` ★ | The musician you're most like | your stats | see below | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
 Sessions are capped at 12 hours each, so a session resumed days later doesn't count as days.
+
+### Tickets (`--tickets`)
+
+Export your issues from Linear or Jira as CSV and pass the file; nothing talks to the tracker, and no
+token is needed. Columns are found by header name, ignoring case:
+
+| Field | Headers it looks for |
+|---|---|
+| key (required) | `Issue key`, `Key`, `Identifier`, `ID` |
+| completed (required) | `Completed`, `Completed At`, `Resolved`, `Resolution Date`, `Done` |
+| title | `Title`, `Summary` |
+| status, resolution | `Status`; `Resolution` |
+| labels and type | every `Labels`, `Label`, `Issue Type` or `Type` column (Jira repeats `Labels` once per label) |
+| assignee | `Assignee` |
+| created, started | `Created`, `Created At`; `Started`, `Started At` |
+| project | `Project`, `Project name`, `Team` |
+
+These header names are not yet checked against real Linear or Jira exports: Linear documents its CSV
+only inside the app, and Jira's columns vary by site. If a file has no key or completion column,
+mergetape stops and lists the headers it found. Dates may be ISO 8601 (`2026-11-03`,
+`2026-11-03T14:05:00Z`, `2026-11-03 14:05`) or Jira's `03/Nov/26 2:05 PM`. A date in any other form is
+counted in a caveat and left out, never guessed; a ticket counts in the year its completion date names.
+
+**JSON lines.** Any tracker works through a neutral file with one ticket per line, read when the name ends
+in `.jsonl` or `.ndjson` or the first line starts with `{`:
+
+```json
+{"key": "EX-12", "title": "Settings page", "status": "Done", "type": "Story", "labels": ["ui"], "assignee": "ada@example.com", "createdAt": "2026-11-01", "startedAt": "2026-11-02T09:00:00Z", "completedAt": "2026-11-05T17:30:00Z", "project": "Web"}
+```
+
+`key` and `completedAt` are required; everything else is optional. Dates are ISO 8601, and `labels` is a
+list or a comma-separated string. A coding agent can write this file from whatever tracker it can reach
+(an MCP server, the `jira` or `linear` CLI, or a tracker's API), so mergetape needs no tracker code.
+
+**Yours** means the assignee is your `--name`, any `--email`, or a `--tracker-name`, ignoring case. A file
+with no assignee column (or a JSON line with no `assignee`) is taken to hold only your tickets, and the
+summary says how many were counted that way. A ticket whose status or resolution says cancelled, won't
+do, duplicate, declined, invalid, obsolete or rejected isn't counted as shipped.
 
 ### The musician you're most like
 
@@ -368,10 +412,10 @@ anything else, so no card can show a field its level doesn't allow.
 | Level | Shows |
 |---|---|
 | `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus without its title, the musician |
-| `standard` | minimal, plus repository names, top folders, ticket keys, and agent names and model labels from your own `--agent` rules |
-| `full` | everything, including caveats and, in the terminal, the top 5 folders and file extensions behind "lines written"; for private viewing |
+| `standard` | minimal, plus repository names, top folders, ticket keys, ticket project or team names, and agent names and model labels from your own `--agent` rules |
+| `full` | everything, including the magnum opus ticket's title, caveats and, in the terminal, the top 5 folders and file extensions behind "lines written"; for private viewing |
 
-Below `full`, the outputs never include commit subjects, branch names, prompt text, repository paths,
+Below `full`, the outputs never include commit subjects, ticket titles, branch names, prompt text, repository paths,
 commit hashes, pull request titles, teammates or token counts; `minimal` also leaves out repository names,
 folders and ticket keys. Spend has its own gate: it appears only with `--show-spend`, at any level.
 
@@ -394,6 +438,7 @@ prints the details.
 | Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart. Its transcripts are binary, so no commit matching yet |
 | Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys and commit-message hashes (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
+| Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
 | agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
 
 Nothing is written anywhere except the output folder. There is no telemetry.

@@ -9,6 +9,7 @@ import { languageOf } from './languages.js';
 import { bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
 import { isKnownModelLabel } from './agents.js';
 import { matchMusician, musicianScores, type MusicianInput } from './musicians.js';
+import { ticketStats, type Ticket, type TicketStats } from './tickets.js';
 import { daysElapsed, isTopLevel, peakConcurrency, promptStats, span, summedHours } from './sessionStats.js';
 
 export type YearStats = {
@@ -61,6 +62,8 @@ export type YearStats = {
   bandRoles: BandRole[];
   /** The ticket key is free text: `standard` and up. */
   magnumOpus: MagnumOpus | null;
+  /** From `--tickets` files: your tickets completed in the year. Counts at `minimal`, project names from `standard`. */
+  tickets: TicketStats | null;
   musician: { id: string; runnerUp: string | null };
   /** Every musician rule that fired, best first: the card draws the runners-up as bars. */
   musicianScores: { id: string; score: number }[];
@@ -153,6 +156,8 @@ export function computeStats(input: {
   lines?: { written: number; deleted: number } | null;
   bSides?: number | null;
   spend?: YearStats['spend'];
+  /** Every ticket read from `--tickets` files, and the ones that are yours. */
+  tickets?: { all: Ticket[]; mine: Ticket[] } | null;
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
@@ -256,6 +261,11 @@ export function computeStats(input: {
   };
   const musician = matchMusician(musicianInput);
 
+  const opus = magnumOpus(mine, input.sessions);
+  const opusTicket = opus ? input.tickets?.all.find((t) => t.key === opus.key) : undefined;
+  if (opus && opusTicket?.title) opus.title = opusTicket.title;
+  if (opus && opusTicket?.project) opus.project = opusTicket.project;
+
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 
   return {
@@ -290,7 +300,8 @@ export function computeStats(input: {
     bSides: input.bSides ?? null,
     spend: input.spend ?? null,
     bandRoles: bandRoles(input.sessions),
-    magnumOpus: magnumOpus(mine, input.sessions),
+    magnumOpus: opus,
+    tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
     musician,
     musicianScores: musicianScores(musicianInput),
     monthly: monthly(mine),

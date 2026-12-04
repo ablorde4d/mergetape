@@ -32,6 +32,7 @@ import { renderPng } from './render/png.js';
 import { filterStats, isShareLevel, SHARE_LEVELS, type ShareLevel } from './share.js';
 import { PRICE_DATE, priceUsage, readUsageCache, readUsageFromLogs } from './spend.js';
 import { computeStats, type YearStats } from './stats.js';
+import { isMine, readTickets, TicketsFileError, type Ticket } from './tickets.js';
 
 type Writer = { write(s: string): unknown };
 export type Io = { stdout: Writer; stderr: Writer };
@@ -84,6 +85,10 @@ Usage: npx github:ablorde4d/mergetape [options]
                           file from another machine, or your own list (cloud sessions, other accounts)
                           with one {"agent","id","startedAt","endedAt"} per line; repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
+  --tickets <file>        Add ticket cards from a Linear or Jira CSV export, or a JSON-lines tickets file;
+                          repeatable. Read locally; no tracker tokens
+  --tracker-name <name>   Your name as the tracker shows it as assignee, if not --name or an --email;
+                          repeatable
   --genre <name>          Name your musician match from a genre you know: hiphop, rnb, jazz, classical,
                           rock or electronic (default: a mix)
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
@@ -133,6 +138,8 @@ type Options = {
   extraAgents: AgentRule[];
   codexLogs: string[];
   sessionsFiles: string[];
+  tickets: string[];
+  trackerNames: string[];
   genre: Genre;
   showSpend: boolean;
   help: boolean;
@@ -163,6 +170,8 @@ function parseOptions(argv: string[], cwd: string): Options {
         agent: { type: 'string', multiple: true },
         'codex-logs': { type: 'string', multiple: true },
         'sessions-file': { type: 'string', multiple: true },
+        tickets: { type: 'string', multiple: true },
+        'tracker-name': { type: 'string', multiple: true },
         genre: { type: 'string' },
         'show-spend': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -224,6 +233,8 @@ function parseOptions(argv: string[], cwd: string): Options {
     extraAgents,
     codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)),
     sessionsFiles: (v['sessions-file'] ?? []).map((f) => resolve(cwd, f)),
+    tickets: (v.tickets ?? []).map((f) => resolve(cwd, f)),
+    trackerNames: (v['tracker-name'] ?? []).map((n) => n.trim()).filter(Boolean),
     genre: genres[0] ?? 'mixed',
     showSpend: v['show-spend'] ?? false,
     help: v.help ?? false,
@@ -472,6 +483,18 @@ export async function main(
     const ctx: ConnectorContext = { year: opts.year, repos: opts.repos, identity, home: env.HOME ?? homedir(), env, caveat };
     const log = [`git: ${fmt(commits.length)} commits in ${opts.repos.length} repo${opts.repos.length === 1 ? '' : 's'}`];
 
+    // Tickets files are read first: a file mergetape can't use is a usage error, reported before any slow work.
+    let tickets: { all: Ticket[]; mine: Ticket[] } | null = null;
+    if (opts.tickets.length) {
+      const read = await readTickets(opts.tickets);
+      const who = [...identity.names, ...identity.emails, ...opts.trackerNames];
+      tickets = { all: read.tickets, mine: read.tickets.filter((t) => isMine(t, who)) };
+      caveats.push(...read.caveats);
+      const unassigned = tickets.mine.filter((t) => t.assignee === undefined).length;
+      if (unassigned) caveats.push({ text: `Tickets: ${plural(unassigned, 'ticket')} with no assignee field counted as yours` });
+      log.push(`tickets: ${fmt(tickets.mine.length)} of ${fmt(read.tickets.length)} yours`);
+    }
+
     // 2. GitHub, only when some commit was written by an agent and has no owner yet.
     const lookups = new Map<string, string[]>();
     for (const c of attribute(commits, [], identity, opts.extraAgents)) {
@@ -551,6 +574,7 @@ export async function main(
       lines: totalLines(loc.src, counted),
       bSides: bSides.n,
       spend: spend.spend,
+      tickets,
     });
     const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
     const cards = buildCards(shareable, {
@@ -584,6 +608,10 @@ export async function main(
       if (contributors.folders.length) lines.push(`Lines written by folder: ${list(contributors.folders)}`);
       if (contributors.extensions.length) lines.push(`Lines written by extension: ${list(contributors.extensions)}`);
     }
+    if (stats.tickets) {
+      const t = stats.tickets;
+      lines.push(`${plural(t.completed, 'ticket')} shipped, ${fmt(t.withAgents)} with your agents${t.medianDays === null ? '' : `, ${t.medianDays} days median to done`}`);
+    } else if (tickets) lines.push(`No tickets of yours completed in ${opts.year} in the tickets files; add --tracker-name if the tracker spells your name differently.`);
     if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no pull request owner found)`);
     lines.push(`Sources: ${log.join(' · ')}`);
     lines.push(`Sharing level: ${opts.share}`);
@@ -594,6 +622,10 @@ export async function main(
     io.stdout.write(lines.join('\n') + '\n');
     return 0;
   } catch (err) {
+    if (err instanceof TicketsFileError) {
+      io.stderr.write(`${err.message}\n`);
+      return 2;
+    }
     if (err instanceof NotAGitRepoError) {
       io.stderr.write(`${err.message}\n`);
       return 1;

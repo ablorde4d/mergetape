@@ -7,7 +7,7 @@ import type { Shareable } from './share.js';
 /** Every card, in story order. Side A is you, side B the band; the back cover closes the record. */
 export const CARD_IDS = [
   'hero', 'credits', 'biggest-day', 'golden-hour', 'night-owl', 'streak', 'genre', 'areas', 'lines', 'opening-closing',
-  'remixes', 'b-sides',
+  'remixes', 'b-sides', 'tickets', 'cycle', 'bug-feature',
   'orchestra', 'hours-with', 'studio-time', 'discography', 'prompts', 'band-roles', 'spend',
   'magnum-opus', 'musician', 'back-cover',
 ] as const;
@@ -21,7 +21,7 @@ export const DEFAULT_CARDS: readonly CardId[] = [
 export type Side = 'A' | 'B' | 'bonus';
 const SIDE: Record<CardId, Side> = {
   hero: 'A', credits: 'A', 'biggest-day': 'A', 'golden-hour': 'A', 'night-owl': 'A', streak: 'A', genre: 'A', areas: 'A',
-  lines: 'A', 'opening-closing': 'A', remixes: 'A', 'b-sides': 'A',
+  lines: 'A', 'opening-closing': 'A', remixes: 'A', 'b-sides': 'A', tickets: 'A', cycle: 'A', 'bug-feature': 'A',
   orchestra: 'B', 'hours-with': 'B', 'studio-time': 'B', discography: 'B', prompts: 'B', 'band-roles': 'B', spend: 'B',
   'magnum-opus': 'bonus', musician: 'bonus', 'back-cover': 'bonus',
 };
@@ -294,6 +294,40 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     });
   }
 
+  const t = s.tickets;
+  if (t && t.completed > 0) {
+    out.push({
+      id: 'tickets', label: 'TICKETS SHIPPED', command: '$ mergetape --tickets <export> | grep --assignee=me --done',
+      big: fmt(t.completed), caption: `tickets shipped · ${sharePct(t.withAgents, t.completed)} with your agents`,
+      ...(t.projects?.length ? { lines: t.projects.map((p) => ({ text: p.name, value: plural(p.tickets, 'ticket') })) } : {}),
+      footer: 'done this year; with agents: named by an agent commit or session', track: `${plural(t.completed, 'ticket')} shipped`,
+    });
+  }
+
+  if (t && t.medianDays !== null) {
+    const from = t.fromCreated === 0 ? 'started' : t.fromCreated === t.timed ? 'created' : 'started (or created)';
+    out.push({
+      id: 'cycle', label: 'FROM TICKET TO MERGE', command: '$ mergetape --tickets <export> | median --done-minus-start',
+      big: t.medianDays === 1 ? '1 day' : `${t.medianDays.toLocaleString('en-US')} days`, caption: `median from ${from} to done`,
+      footer: `over ${plural(t.timed, 'ticket')}`, track: `Ticket to merge: ${t.medianDays} days`,
+    });
+  }
+
+  if (t && t.bugs + t.features > 0) {
+    out.push({
+      id: 'bug-feature', label: 'BUGS VS. FEATURES', command: '$ mergetape --tickets <export> | grep -c --label=bug,feature',
+      big: `${fmt(t.bugs)} : ${fmt(t.features)}`, caption: `bugs fixed : features shipped · ${sharePct(t.bugs, t.bugs + t.features)} bugs`,
+      visual: {
+        kind: 'split',
+        parts: [
+          ...(t.bugs ? [{ label: 'bugs', value: t.bugs }] : []),
+          ...(t.features ? [{ label: 'features', value: t.features, faded: true }] : []),
+        ],
+      },
+      footer: 'from ticket labels and types', track: `${plural(t.bugs, 'bug')}, ${plural(t.features, 'feature')}`,
+    });
+  }
+
   if (s.orchestra) {
     const { top, all } = s.orchestra;
     out.push({
@@ -389,7 +423,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'magnum-opus', label: 'YOUR MAGNUM OPUS', command: '$ git log --grep=<ticket> | agentsview sessions --branch=<ticket>',
       big, caption: [title ? plural(m.commits, 'commit') : 'one project', ...rest].filter(Boolean).join(' · '),
-      footer: `${shortDate(m.first)} → ${shortDate(m.last)}`, track: `Magnum opus: ${big}`,
+      ...(m.title ? { lines: [{ accent: m.key ?? 'ticket', text: m.title }] } : {}),
+      footer: `${shortDate(m.first)} → ${shortDate(m.last)}${m.project ? ` · ${m.project}` : ''}`, track: `Magnum opus: ${big}`,
       ...(m.weekly.length > 1 ? { visual: peakBars(m.weekly) } : {}),
     });
   }

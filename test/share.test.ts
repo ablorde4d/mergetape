@@ -29,6 +29,16 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(JSON.stringify(f)).not.toContain('123456789');
   });
 
+  it('tickets: counts at minimal, project names from standard, the opus ticket title only at full', () => {
+    const min = filterStats(sensitiveStats(), 'minimal');
+    expect(min.tickets).toEqual({ completed: 120, withAgents: 84, medianDays: 3.5, timed: 110, fromCreated: 10, bugs: 40, features: 60 });
+    const std = filterStats(sensitiveStats(), 'standard');
+    expect(std.tickets!.projects).toEqual(sensitiveStats().tickets!.projects);
+    expect(std.magnumOpus).toMatchObject({ key: 'ACME-CORP-SECRET-42', project: 'CANARY-TICKET-PROJECT' });
+    expect(JSON.stringify(std)).not.toContain('CANARY-TICKET-TITLE');
+    expect(filterStats(sensitiveStats(), 'full').magnumOpus!.title).toBe('CANARY-TICKET-TITLE settings rework');
+  });
+
   it('minimal: model labels outside the known vendor patterns become "another model"', () => {
     const st = sensitiveStats();
     st.topModels = [
