@@ -89,3 +89,30 @@ export function isBot(name: string, email: string): boolean {
   if (/\[bot\]$/i.test(name.trim()) || /\[bot\]@/i.test(email)) return true;
   return KNOWN_BOTS.some((r) => r.test(name.trim()));
 }
+
+/** agentsview agent ids → display names. Unknown ids are title-cased, never dropped. */
+const AGENT_IDS: Record<string, string> = {
+  claude: 'Claude',
+  'claude-code': 'Claude',
+  codex: 'Codex',
+  gemini: 'Gemini',
+  'gemini-cli': 'Gemini',
+  'antigravity-cli': 'Antigravity',
+  antigravity: 'Antigravity',
+  opencode: 'OpenCode',
+  cursor: 'Cursor',
+  copilot: 'Copilot',
+  aider: 'Aider',
+  amp: 'Amp',
+};
+
+export function agentDisplayName(id: string): string {
+  const key = id.trim().toLowerCase();
+  const known = AGENT_IDS[key];
+  if (known) return known;
+  return key
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((w) => w[0]!.toUpperCase() + w.slice(1))
+    .join(' ');
+}

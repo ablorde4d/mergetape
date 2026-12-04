@@ -1,0 +1,59 @@
+import { join } from 'node:path';
+import type { AgentSessionEvent } from '../events.js';
+import { listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
+import type { Connector } from './types.js';
+
+/** Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl */
+export const codexConnector: Connector = {
+  id: 'codex',
+  async collect(ctx) {
+    const root = join(ctx.home, '.codex', 'sessions');
+    const files: string[] = [];
+    // Folders are named by local date; read the neighbouring years too so sessions near midnight on 31 Dec aren't lost.
+    for (const y of [ctx.year - 1, ctx.year, ctx.year + 1]) {
+      files.push(...(await listFiles(join(root, String(y)), (n) => n.startsWith('rollout-') && n.endsWith('.jsonl'))));
+    }
+    const year = String(ctx.year);
+    const out: AgentSessionEvent[] = [];
+    let skipped = 0;
+    for (const file of files) {
+      let id: string | null = null;
+      let start: string | null = null;
+      let cwd: string | null = null;
+      let model: string | null = null;
+      let tokens: number | null = null;
+      let last: string | null = null;
+      const r = await readJsonl(file, (row) => {
+        const ts = str(row.timestamp);
+        if (ts) last = ts;
+        const payload = obj(row.payload);
+        if (row.type === 'session_meta' && payload) {
+          id = str(payload.id);
+          start = str(payload.timestamp) ?? ts;
+          cwd = str(payload.cwd);
+        } else if (row.type === 'turn_context' && payload) {
+          model = str(payload.model) ?? model;
+        } else if (payload?.type === 'token_count') {
+          const total = obj(obj(payload.info)?.total_token_usage);
+          tokens = num(total?.output_tokens) ?? tokens;
+        }
+      });
+      skipped += r.skipped;
+      const startedAt = start as string | null;
+      if (!id || !startedAt || startedAt.slice(0, 4) !== year) continue;
+      out.push({
+        kind: 'agent_session',
+        source: 'codex',
+        agent: 'Codex',
+        sessionId: id,
+        startedAt,
+        endedAt: last,
+        outputTokens: tokens,
+        model,
+        project: cwd,
+      });
+    }
+    if (skipped > 0) ctx.caveat(`Codex logs: skipped ${plural(skipped, 'unreadable line')} (a session may still be running)`);
+    return out.sort((x, y) => x.startedAt.localeCompare(y.startedAt));
+  },
+};

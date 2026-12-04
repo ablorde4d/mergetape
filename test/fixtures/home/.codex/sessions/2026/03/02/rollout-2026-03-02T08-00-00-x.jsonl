@@ -1,0 +1,5 @@
+{"timestamp":"2026-03-02T08:00:00.000Z","type":"session_meta","payload":{"id":"22222222-aaaa-4bbb-8ccc-000000000001","timestamp":"2026-03-02T08:00:00.000Z","cwd":"/work/example-app","originator":"codex_cli_rs"}}
+{"timestamp":"2026-03-02T08:00:01.000Z","type":"turn_context","payload":{"cwd":"/work/example-app","model":"gpt-5-codex"}}
+{"timestamp":"2026-03-02T08:10:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":500,"output_tokens":40}}}}
+{"timestamp":"2026-03-02T08:20:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":900,"output_tokens":75}}}}
+{"timestamp":"2026-03-02T08:25:00.000Z","type":"event_msg","payload":{"type":"agent_message","message":"Done."}}

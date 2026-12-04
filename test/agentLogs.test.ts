@@ -1,0 +1,132 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { agentsviewConnector } from '../src/connectors/agentsview.js';
+import { claudeCodeConnector } from '../src/connectors/claudeCode.js';
+import { codexConnector } from '../src/connectors/codex.js';
+import { dedupeSessions } from '../src/connectors/dedupe.js';
+import type { ConnectorContext } from '../src/connectors/types.js';
+import type { AgentSessionEvent } from '../src/events.js';
+
+const HOME = fileURLToPath(new URL('./fixtures/home', import.meta.url));
+const AGENTSVIEW = readFileSync(fileURLToPath(new URL('./fixtures/agentsview.ndjson', import.meta.url)), 'utf8');
+
+function ctx(home: string, caveats: string[], year = 2026): ConnectorContext {
+  return {
+    year,
+    repos: [],
+    identity: { names: [], emails: [], githubLogins: [] },
+    home,
+    env: {},
+    caveat: (m) => caveats.push(m),
+  };
+}
+
+const sessions = async (p: Promise<unknown[]>) => (await p) as AgentSessionEvent[];
+
+describe('claudeCodeConnector', () => {
+  it('builds one session from assistant lines, sums tokens and counts skipped lines', async () => {
+    const caveats: string[] = [];
+    const out = await sessions(claudeCodeConnector.collect(ctx(HOME, caveats)));
+    expect(out).toEqual([
+      {
+        kind: 'agent_session',
+        source: 'claude-code',
+        agent: 'Claude',
+        sessionId: '11111111-aaaa-4bbb-8ccc-000000000001',
+        startedAt: '2026-03-02T10:00:00.000Z',
+        endedAt: '2026-03-02T11:00:00.000Z',
+        outputTokens: 600,
+        model: 'claude-opus-5-5',
+        project: '/work/example-app',
+      },
+    ]);
+    expect(caveats).toEqual(['Claude Code logs: skipped 1 unreadable line (a session may still be running)']);
+  });
+
+  it('returns nothing, silently, when there is no log folder', async () => {
+    const caveats: string[] = [];
+    expect(await claudeCodeConnector.collect(ctx('/nonexistent-home', caveats))).toEqual([]);
+    expect(caveats).toEqual([]);
+  });
+
+  it('warns when logs only start partway into the year (30-day retention)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mergetape-home-'));
+    const dir = join(home, '.claude', 'projects', 'p');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, 's.jsonl'),
+      JSON.stringify({ type: 'assistant', timestamp: '2026-11-02T10:00:00.000Z', sessionId: 's', message: { usage: { output_tokens: 1 } } }) + '\n',
+    );
+    const caveats: string[] = [];
+    const out = await claudeCodeConnector.collect(ctx(home, caveats));
+    expect(out).toHaveLength(1);
+    expect(caveats.join(' ')).toMatch(/only from 2026-11-02/);
+  });
+});
+
+describe('codexConnector', () => {
+  it('reads session meta, the last token count and the last timestamp', async () => {
+    const caveats: string[] = [];
+    const out = await sessions(codexConnector.collect(ctx(HOME, caveats)));
+    expect(out).toEqual([
+      {
+        kind: 'agent_session',
+        source: 'codex',
+        agent: 'Codex',
+        sessionId: '22222222-aaaa-4bbb-8ccc-000000000001',
+        startedAt: '2026-03-02T08:00:00.000Z',
+        endedAt: '2026-03-02T08:25:00.000Z',
+        outputTokens: 75,
+        model: 'gpt-5-codex',
+        project: '/work/example-app',
+      },
+    ]);
+    expect(caveats).toEqual([]);
+  });
+});
+
+describe('agentsviewConnector', () => {
+  it('maps rows to sessions, keeps unknown agents, picks the largest model', async () => {
+    const caveats: string[] = [];
+    const calls: string[][] = [];
+    const run = async (args: string[]) => {
+      calls.push(args);
+      return AGENTSVIEW;
+    };
+    const out = await sessions(agentsviewConnector(run).collect(ctx(HOME, caveats)));
+    expect(calls[0]).toEqual(['export', 'sessions', '--date-from', '2026-01-01', '--date-to', '2026-12-31', '--all', '--format', 'ndjson']);
+    expect(out.map((s) => [s.agent, s.model, s.outputTokens])).toEqual([
+      ['Claude', 'claude-opus-5-5', 600],
+      ['Codex', 'gpt-5-codex', 80],
+      ['Antigravity', 'gemini-3-pro', 1000],
+      ['Newtool', null, null],
+    ]);
+    expect(out.every((s) => s.source === 'agentsview')).toBe(true);
+    expect(caveats).toEqual(['agentsview: skipped 1 unreadable line']);
+  });
+
+  it('returns nothing and no caveat when agentsview is not installed', async () => {
+    const caveats: string[] = [];
+    expect(await agentsviewConnector(async () => null).collect(ctx(HOME, caveats))).toEqual([]);
+    expect(caveats).toEqual([]);
+  });
+});
+
+describe('dedupeSessions', () => {
+  const base: AgentSessionEvent = {
+    kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId: 'x',
+    startedAt: '2026-01-01T00:00:00Z', endedAt: null, outputTokens: 1, model: null, project: null,
+  };
+  it('keeps the agentsview copy of a session seen twice', () => {
+    const out = dedupeSessions([base, { ...base, source: 'agentsview', outputTokens: 2 }, { ...base, sessionId: 'y' }]);
+    expect(out).toHaveLength(2);
+    expect(out.find((s) => s.sessionId === 'x')!.source).toBe('agentsview');
+  });
+  it('keeps the first copy when agentsview did not see it', () => {
+    const out = dedupeSessions([base, { ...base, source: 'codex', outputTokens: 9 }]);
+    expect(out).toEqual([base]);
+  });
+});
