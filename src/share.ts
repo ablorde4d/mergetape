@@ -33,6 +33,9 @@ type MinimalStats = {
   lines: YearStats['lines'];
   bSides: number | null;
   spend?: YearStats['spend'];
+  bandRoles: YearStats['bandRoles'];
+  magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key'> & { key?: string } | null;
+  musician: YearStats['musician'];
 };
 
 export type FilteredStats = MinimalStats & {
@@ -102,6 +105,12 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     lines: copy(s.lines),
     bSides: s.bSides,
     ...spendPart,
+    // Agent names outside the built-in lists are free text: those rows wait for `standard`.
+    bandRoles: copy(s.bandRoles.filter((r) => KNOWN_SESSION_AGENTS.has(r.agent))),
+    magnumOpus: s.magnumOpus
+      ? { commits: s.magnumOpus.commits, sessions: s.magnumOpus.sessions, first: s.magnumOpus.first, last: s.magnumOpus.last, weeks: s.magnumOpus.weeks }
+      : null,
+    musician: copy(s.musician),
   };
   if (level === 'standard') {
     // Custom agent names and model labels are the user's own free text: shown from `standard` up.
@@ -111,6 +120,8 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     out.repos = copy(s.repos);
     out.topAreas = copy(s.topAreas);
     if (out.latestNight && s.latestNight) out.latestNight.repo = s.latestNight.repo;
+    out.bandRoles = copy(s.bandRoles);
+    out.magnumOpus = copy(s.magnumOpus);
   }
   return out as Shareable;
 }

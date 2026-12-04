@@ -6,7 +6,9 @@ import {
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
-import { isTopLevel, peakConcurrency, promptStats, span, summedHours } from './sessionStats.js';
+import { bandRoles, magnumOpus, type BandRole, type MagnumOpus } from './deckStats.js';
+import { matchMusician } from './musicians.js';
+import { daysElapsed, isTopLevel, peakConcurrency, promptStats, span, summedHours } from './sessionStats.js';
 
 export type YearStats = {
   year: number;
@@ -45,6 +47,11 @@ export type YearStats = {
   bSides: number | null;
   /** API list-price cost of your agents' tokens. Shown only with --show-spend, at any level. */
   spend: { usd: number; savedUsd: number; unpricedModels: number; priceDate: string } | null;
+  /** Per agent: medians and keyword-class shares only; prompt text never leaves the stats module. */
+  bandRoles: BandRole[];
+  /** The ticket key is free text: `standard` and up. */
+  magnumOpus: MagnumOpus | null;
+  musician: { id: string; runnerUp: string | null };
   caveats: string[];
 };
 
@@ -194,6 +201,21 @@ export function computeStats(input: {
     .slice(0, TOP)
     .map(([model, n]) => (knownModels.has(model) ? { model, commits: n } : { model, commits: n, custom: true as const }));
 
+  const total = mine.length;
+  const share = (n: number) => (total === 0 ? 0 : n / total);
+  const genre = genreOf(mine);
+  const prefixPct = (p: string) => genre.find((g) => g.prefix === p)?.pct ?? 0;
+  const owl = nightOwl(mine);
+  const musician = matchMusician({
+    agentShare: share(commits.withAgents + commits.agentAuthored),
+    peakAgents: topPeak?.peak ?? 0,
+    soloShare: share(commits.solo),
+    commits: total,
+    reworkShare: (prefixPct('fix') + prefixPct('refactor') + prefixPct('revert')) / 100,
+    nightShare: share(owl?.commits ?? 0),
+    activeShare: days.size / daysElapsed(input.year, now),
+  });
+
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 
   return {
@@ -212,9 +234,9 @@ export function computeStats(input: {
     minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
     biggestDay: biggestDay(mine),
     goldenHour: goldenHour(mine),
-    nightOwl: nightOwl(mine),
+    nightOwl: owl,
     weeklyGrid: weeklyGrid(input.year, days),
-    genre: genreOf(mine),
+    genre,
     remixes: mine.filter((c) => isRevert(c.subject)).length,
     openingClosing: openingClosing(mine),
     modelDebuts: modelDebuts(mine),
@@ -224,6 +246,9 @@ export function computeStats(input: {
     lines: input.lines ?? null,
     bSides: input.bSides ?? null,
     spend: input.spend ?? null,
+    bandRoles: bandRoles(input.sessions),
+    magnumOpus: magnumOpus(mine, input.sessions),
+    musician,
     caveats: caveatLines(input.caveats, 'full'),
   };
 }

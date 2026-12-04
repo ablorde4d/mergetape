@@ -1,0 +1,111 @@
+import type { AttributedCommit } from './attribute.js';
+import { localDate } from './commitStats.js';
+import type { AgentSessionEvent } from './events.js';
+import { isTopLevel, span } from './sessionStats.js';
+
+/**
+ * Keyword classes for a session's first prompt. Only the class shares leave this module; the prompt
+ * text never does. Contributors: extend the patterns, keeping word boundaries.
+ */
+export const ROLE_CLASSES = {
+  plan: /\b(plan|planning|design|spec|architect\w*|outline|approach|brainstorm\w*|proposal|roadmap|think through)\b/i,
+  build: /\b(build|implement\w*|add|create|write|make|scaffold|feature|set up|setup|port|migrate)\b/i,
+  fix: /\b(fix|fixes|fixed|fixing|bug|bugs|error|errors|broken|crash\w*|fail\w*|debug\w*|regression)\b/i,
+  review: /\b(review\w*|audit\w*|critique|feedback|look over|pr \d+|pr #\d+)\b/i,
+  test: /\b(tests?|testing|qa|verify|e2e|coverage)\b/i,
+} as const;
+export type RoleClass = keyof typeof ROLE_CLASSES;
+const CLASSES = Object.keys(ROLE_CLASSES) as RoleClass[];
+
+export function classify(text: string): RoleClass[] {
+  return CLASSES.filter((c) => ROLE_CLASSES[c].test(text));
+}
+
+export type BandRole = {
+  agent: string;
+  sessions: number;
+  medianMinutes: number;
+  medianPrompts: number | null;
+  /** Percent of sessions whose first prompt matched each class. */
+  shares: Record<RoleClass, number>;
+  role: RoleClass | 'lead' | 'session player';
+};
+
+const MIN_SESSIONS = 10;
+
+function median(xs: number[]): number | null {
+  if (xs.length === 0) return null;
+  const a = [...xs].sort((x, y) => x - y);
+  const mid = a.length >> 1;
+  return a.length % 2 ? a[mid]! : (a[mid - 1]! + a[mid]!) / 2;
+}
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/**
+ * How you use each agent with at least 10 top-level sessions. The role is the class most first prompts
+ * fall in (ties to the earlier class); an agent with no matches is the "lead" if its median session is
+ * the longest of the band, else a "session player".
+ */
+export function bandRoles(sessions: AgentSessionEvent[]): BandRole[] {
+  const byAgent = new Map<string, AgentSessionEvent[]>();
+  for (const s of sessions.filter(isTopLevel)) byAgent.set(s.agent, [...(byAgent.get(s.agent) ?? []), s]);
+  const rows: BandRole[] = [];
+  for (const [agent, list] of byAgent) {
+    if (list.length < MIN_SESSIONS) continue;
+    const minutes = list.map(span).filter((x): x is [number, number] => x !== null).map(([a, b]) => (b - a) / 60_000);
+    const prompts = list.map((s) => s.prompts).filter((p): p is number => typeof p === 'number');
+    const counts = Object.fromEntries(CLASSES.map((c) => [c, 0])) as Record<RoleClass, number>;
+    for (const s of list) for (const c of classify(s.firstMessage ?? '')) counts[c]++;
+    const shares = Object.fromEntries(CLASSES.map((c) => [c, Math.round((counts[c] / list.length) * 100)])) as Record<RoleClass, number>;
+    const top = CLASSES.reduce<RoleClass | null>((best, c) => (counts[c] > 0 && (!best || counts[c] > counts[best]) ? c : best), null);
+    const med = median(prompts);
+    rows.push({
+      agent,
+      sessions: list.length,
+      medianMinutes: round1(median(minutes) ?? 0),
+      medianPrompts: med === null ? null : round1(med),
+      shares,
+      role: top ?? 'session player',
+    });
+  }
+  const longest = rows.reduce<BandRole | null>((a, r) => (!a || r.medianMinutes > a.medianMinutes ? r : a), null);
+  for (const r of rows) if (r === longest && r.role === 'session player') r.role = 'lead';
+  return rows.sort((a, b) => b.sessions - a.sessions || a.agent.localeCompare(b.agent));
+}
+
+const TICKET = /\b([A-Z][A-Z0-9]+)-(\d+)\b/gi;
+/** Look-alikes that are versions and standards, not tickets. */
+const NOT_TICKETS = new Set(['UTF', 'SHA', 'ISO', 'RFC', 'GPT', 'CVE', 'COVID', 'ES', 'IPV', 'HTTP', 'TLS', 'SSL', 'MD', 'PY', 'H', 'X']);
+
+export function ticketKeys(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(TICKET)) {
+    const project = m[1]!.toUpperCase();
+    if (!NOT_TICKETS.has(project)) out.add(`${project}-${m[2]}`);
+  }
+  return [...out];
+}
+
+export type MagnumOpus = { key: string; commits: number; sessions: number; first: string; last: string; weeks: number };
+
+/** The ticket with the highest commits + 10 × sessions, from commit subjects and session branches. */
+export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEvent[]): MagnumOpus | null {
+  const acc = new Map<string, { commits: number; sessions: number; first: string; last: string }>();
+  const hit = (key: string, date: string, kind: 'commits' | 'sessions') => {
+    const a = acc.get(key) ?? { commits: 0, sessions: 0, first: date, last: date };
+    a[kind]++;
+    if (date < a.first) a.first = date;
+    if (date > a.last) a.last = date;
+    acc.set(key, a);
+  };
+  for (const c of commits) for (const k of ticketKeys(c.subject)) hit(k, localDate(c.authoredAt), 'commits');
+  for (const s of sessions.filter(isTopLevel)) for (const k of ticketKeys(s.gitBranch ?? '')) hit(k, s.startedAt.slice(0, 10), 'sessions');
+  const best = [...acc].sort(
+    (a, b) => b[1].commits + 10 * b[1].sessions - (a[1].commits + 10 * a[1].sessions) || b[1].commits - a[1].commits || a[0].localeCompare(b[0]),
+  )[0];
+  if (!best) return null;
+  const [key, a] = best;
+  const days = (Date.parse(a.last) - Date.parse(a.first)) / 86_400_000 + 1;
+  return { key, ...a, weeks: Math.ceil(days / 7) };
+}
