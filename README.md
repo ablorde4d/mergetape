@@ -24,6 +24,18 @@ builds mergetape from this repo in about 15 seconds and is cached after that. Ke
 mergetape isn't on npm, so a package named `mergetape` there isn't this one. Open
 `mergetape-2026/index.html` for the click-through deck, or grab the PNGs from `mergetape-2026/cards`.
 
+**Or let your coding agent do it.** mergetape ships an agent skill that finds the old emails you've
+committed under, asks you three questions, runs mergetape, checks the cards and drafts your post:
+
+```bash
+git clone --depth 1 https://github.com/ablorde4d/mergetape /tmp/mergetape
+cp -r /tmp/mergetape/skills/mergetape ~/.claude/skills/   # Claude Code
+cp -r /tmp/mergetape/skills/mergetape ~/.agents/skills/   # agents that read ~/.agents/skills (Codex, Gemini CLI, Copilot CLI)
+```
+
+Then ask it to "make my mergetape". Unlike the CLI, whatever your agent reads passes through its model
+provider, so the skill reads only the summary and the default-level cards: numbers, no repo names or prompts.
+
 <div align="center">
 
 <img src="docs/examples/hero-square.png" alt="The single: 15,400 commits, one every 34 minutes, 75% feat. your agents" width="260">
