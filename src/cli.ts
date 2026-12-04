@@ -29,6 +29,7 @@ import { githubAccess, linesContributors, readBSides, readLinesOfCode, readPubli
 import type { Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
+import { findFfmpeg, renderVideo, type VideoDeps } from './render/video.js';
 import { filterStats, isShareLevel, SHARE_LEVELS, type ShareLevel } from './share.js';
 import { PRICE_DATE, priceUsage, readUsageCache, readUsageFromLogs } from './spend.js';
 import { discoverRepos } from './repos.js';
@@ -55,6 +56,8 @@ export type Deps = {
   now?: () => Date;
   /** Sees the built cards before they render; the leak test scans them. */
   onCards?: (cards: Card[]) => void;
+  /** Finds ffmpeg (default: MERGETAPE_FFMPEG, then PATH from the env passed to main), runs it, and draws frames; injectable for tests. */
+  video?: VideoDeps & { find?: (env: Record<string, string | undefined>) => Promise<string | null> };
 };
 
 class UsageError extends Error {}
@@ -95,6 +98,8 @@ Usage: npx github:ablorde4d/mergetape [options]
   --genre <name>          Name your musician match from a genre you know: hiphop, rnb, jazz, classical,
                           rock or electronic (default: a mix)
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
+  --no-video              Don't make the MP4 (made by default when ffmpeg is installed; MERGETAPE_FFMPEG
+                          picks a specific ffmpeg)
   -h, --help              Show this help
 `;
 
@@ -146,6 +151,7 @@ type Options = {
   trackerNames: string[];
   genre: Genre;
   showSpend: boolean;
+  video: boolean;
   help: boolean;
 };
 
@@ -179,6 +185,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         'tracker-name': { type: 'string', multiple: true },
         genre: { type: 'string' },
         'show-spend': { type: 'boolean' },
+        'no-video': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -244,6 +251,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     trackerNames: (v['tracker-name'] ?? []).map((n) => n.trim()).filter(Boolean),
     genre: genres[0] ?? 'mixed',
     showSpend: v['show-spend'] ?? false,
+    video: !v['no-video'],
     help: v.help ?? false,
   };
 }
@@ -367,6 +375,40 @@ async function writeOutputs(out: string, cards: Card[], html: string): Promise<v
   }
   await writeFile(join(out, 'index.html'), html);
   for (const [name, png] of files) await writeFile(join(dir, name), png);
+}
+
+const INSTALL_FFMPEG = 'MP4 skipped: install ffmpeg (brew install ffmpeg / apt install ffmpeg)';
+
+/**
+ * The MP4, after the page and PNGs, from the same cards. It never fails the run: no ffmpeg, or an
+ * encode that fails, is one line in the summary. A run that makes no video removes the one an earlier
+ * run left in the folder, as with card PNGs, so a folder never holds a video at another sharing level.
+ */
+async function writeVideo(
+  out: string,
+  cards: Card[],
+  meta: { displayName: string; year: number },
+  wanted: boolean,
+  env: Record<string, string | undefined>,
+  io: Io,
+  deps: Deps,
+): Promise<string> {
+  const file = join(out, `mergetape-${meta.year}.mp4`);
+  const skip = async (line: string) => {
+    await rm(file, { force: true });
+    return line;
+  };
+  if (!wanted) return skip('MP4: off (--no-video)');
+  if (cards.length === 0) return skip('MP4 skipped: no cards to show');
+  const ffmpeg = await (deps.video?.find ?? findFfmpeg)(env);
+  if (!ffmpeg) return skip(env.MERGETAPE_FFMPEG?.trim() ? 'MP4 skipped: MERGETAPE_FFMPEG is not an executable file' : INSTALL_FFMPEG);
+  io.stderr.write(`Making the MP4 from ${cards.length} ${cards.length === 1 ? 'card' : 'cards'} (this can take a minute)…\n`);
+  try {
+    const made = await renderVideo(cards, meta, file, ffmpeg, deps.video);
+    return `Wrote ${file} (${Math.round(made.seconds)} s, 1080×1920) for Stories and Reels`;
+  } catch {
+    return skip('MP4 skipped: ffmpeg could not encode it (run again with --no-video to skip it)');
+  }
 }
 
 /**
@@ -635,6 +677,7 @@ export async function main(
     deps.onCards?.(cards);
     const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
     await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year }));
+    const video = await writeVideo(out, cards, { displayName, year: opts.year }, opts.video, env, io, deps);
 
     // 5. Summary. It obeys the sharing level too: terminal output gets pasted into chats and issues.
     const full = opts.share === 'full';
@@ -670,6 +713,7 @@ export async function main(
     const notes = caveatLines(caveats, opts.share);
     if (notes.length) lines.push('Caveats:', ...notes.map((m) => `  - ${m}`));
     lines.push(`Wrote ${join(out, 'index.html')} and ${cards.length * 2} PNG cards in ${join(out, 'cards')}`);
+    lines.push(video);
     io.stdout.write(lines.join('\n') + '\n');
     return 0;
   } catch (err) {

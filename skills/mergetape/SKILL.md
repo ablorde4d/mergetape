@@ -140,6 +140,9 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
 - **Pick 3 or 4 cards by what's striking in their numbers, not a fixed set.** Always the `hero`; then the
   standouts, such as a huge `orchestra` or `studio-time`, a wild `biggest-day`, or a big `night-owl`
   share; then `musician` or `back-cover`. Squares for feeds, `-story.png` for stories.
+- **For Stories, Reels or TikTok, offer the MP4.** `mergetape-<year>.mp4` in the minimal folder plays the
+  whole deck in about 3.5 seconds a card. If the summary says "MP4 skipped: install ffmpeg", tell them the
+  one install command it names and offer to rerun; don't install anything yourself.
 - **Draft the post in their voice, in plain words.** Lead with one concrete number, add one honest
   observation about how they worked with their agents, and end with the link
   `github.com/ablorde4d/mergetape`. No hashtag walls, at most one emoji, and no claims the cards don't show.
@@ -162,4 +165,4 @@ click-through deck? Only you can open it until you choose to share it."
   step 6 about the names it contains.
 - Publishing uploads the page to that service, so it needs their yes. Never make it public or share it
   yourself; hand over the link.
-- No publishing tool: skip this step; the folder and PNGs are the deliverable.
+- No publishing tool: skip this step; the folder, PNGs and MP4 are the deliverable.

@@ -4,7 +4,9 @@ import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../src/cards.js';
-import { main } from '../src/cli.js';
+import { main, type Deps } from '../src/cli.js';
+import { countAt } from '../src/render/countUp.js';
+import type { Shot } from '../src/render/video.js';
 import { subjectHash, subjectKey } from '../src/sessionCredit.js';
 import { makeRepo, type FixtureCommit } from './helpers/fixtureRepo.js';
 
@@ -112,14 +114,14 @@ async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {
     now: () => new Date('2026-12-04T00:00:00Z'),
     onCards: (c: Card[]) => (cards = c),
   };
-  const run = async (share: string, extra: string[] = []) => {
+  const run = async (share: string, extra: string[] = [], more: Partial<typeof deps> & { video?: Deps['video'] } = {}) => {
     const out = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-out-')), 'o');
     const c = capture();
     const code = await main(
       ['--repo', repo, '--repo', second, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--out', out, '--tickets', ticketsFile, ...extra],
       { HOME: join(base, 'home'), GITHUB_TOKEN: 't' },
       c.io,
-      deps,
+      { ...deps, ...more },
     );
     expect(code).toBe(0);
     const html = readFileSync(join(out, 'index.html'), 'utf8');
@@ -151,6 +153,38 @@ describe('v0.2 leak test, end to end', () => {
     expect(r.html).toContain('YOUR ALBUMS');
     expect(r.html).toContain('group --by=ticket-project');
     expect(r.html).toContain('project 1');
+  });
+
+  it('minimal: the MP4 frames are drawn from the same cards, and no canary reaches any frame', async () => {
+    const { run } = await setup();
+    const shots: Shot[] = [];
+    const frameText: string[] = [];
+    let encoded = 0;
+    const video: Deps['video'] = {
+      find: async () => '/fake/ffmpeg',
+      draw: async (shot, cards, meta) => {
+        shots.push(shot);
+        // What the frame would show: the shot's card (headline counted to its progress), or the cover's cards and name.
+        const text = shot.kind === 'cover' ? JSON.stringify([cards, meta]) : JSON.stringify([shot.card, countAt(shot.card.big, shot.progress)]);
+        frameText.push(text.toLowerCase());
+        return Buffer.from(String(shots.length));
+      },
+      run: async (_bin, args, cwd) => {
+        encoded++;
+        writeFileSync(join(cwd, args.at(-1)!), 'mp4');
+        return { code: 0, stderr: '' };
+      },
+    };
+    for (const extra of [[], ['--show-spend']]) {
+      const r = await run('minimal', extra, { video });
+      expect(r.stdout).toContain('mergetape-2026.mp4');
+      const all = frameText.join('\n');
+      expect([...ALWAYS_PRIVATE, ...MINIMAL_ONLY, ...STANDARD_OK].filter((x) => all.includes(x))).toEqual([]);
+    }
+    expect(encoded).toBe(2);
+    // Positive control: the frames did include the albums card and the cover.
+    expect(shots.some((s) => s.kind === 'card' && s.card.id === 'projects')).toBe(true);
+    expect(shots.filter((s) => s.kind === 'cover')).toHaveLength(2);
   });
 
   it.each([false, true])('standard (partial clone: %s): ticket ids, names and labels may show, nothing else', async (partial) => {
