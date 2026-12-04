@@ -42,6 +42,8 @@ export type Deps = {
   runGh?: () => Promise<string | null>;
   /** The clock for "the year so far"; injectable for reproducible tests. */
   now?: () => Date;
+  /** Sees the built cards before they render; the leak test scans them. */
+  onCards?: (cards: Card[]) => void;
 };
 
 class UsageError extends Error {}
@@ -407,6 +409,7 @@ export async function main(
       displayName, drop: opts.drop, cards: opts.cards, opusTitle: opts.opusTitle, artists: opts.artists, showSpend: opts.showSpend,
     });
 
+    deps.onCards?.(cards);
     const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
     await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year }));
 

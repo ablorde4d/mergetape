@@ -3,17 +3,22 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Card } from '../src/cards.js';
 import { main } from '../src/cli.js';
 import { makeRepo, type FixtureCommit } from './helpers/fixtureRepo.js';
 
 /**
- * End to end through main(): every v0.2 free-text field gets a canary, and the page and terminal
- * output are scanned at minimal and standard. Ticket ids and custom agent names are allowed from
- * standard; nothing else here is ever shared below full.
+ * End to end through main(): every free-text field gets a canary, and the page, the terminal output
+ * and the built cards are scanned at minimal and standard. Nothing is masked before scanning.
  */
+/** Never shared below full. */
 const ALWAYS_PRIVATE = [
-  'canary-subject', 'canary-branch', 'canary-first-prompt', 'canary-pr-title', 'canary-model-x', 'canary-project', 'canary-path',
+  'canary-subject', 'canary-branch', 'canary-first-prompt', 'canary-pr-title', 'canary-model-x', 'canary-project',
+  'canary-parent', 'canary-repo-dir', 'canary-trunk', 'canary-prfile',
 ];
+/** Shared from standard: repo and folder names, and model labels from co-author lines. */
+const MINIMAL_ONLY = ['canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-area'];
+/** Ticket ids and custom agent names are allowed from standard. */
 const STANDARD_OK = ['canarytix-77', 'canarytoolz'];
 
 function capture() {
@@ -21,22 +26,39 @@ function capture() {
   return { io: { stdout: { write: (s: string) => ((out += s), true) }, stderr: { write: (s: string) => ((out += s), true) } }, get out() { return out; } };
 }
 
-async function setup() {
+const git = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+
+/**
+ * `partial`: the main repo is a blob-less clone, so lines of code come from your merged pull
+ * requests' files on GitHub (with a canary title and file path) instead of local numstat.
+ */
+async function setup({ partial = false } = {}) {
   const base = mkdtempSync(join(tmpdir(), 'mergetape-leak-'));
-  const parent = join(base, 'CANARY-PATH');
+  const parent = join(base, 'CANARY-PARENT');
   mkdirSync(parent);
   const ada = { author: 'Ada Example', email: 'ada@example.com' };
   const commits: FixtureCommit[] = [
     { ...ada, date: '2026-01-02T01:00:00+00:00', message: 'feat: CANARY-SUBJECT opening CANARYTIX-77', files: { 'a.ts': '1\n2\n' } },
     ...Array.from({ length: 6 }, (_, i): FixtureCommit => ({
-      ...ada, date: `2026-03-0${i + 1}T10:00:00+00:00`, message: `fix: CANARYTIX-77 CANARY-SUBJECT ${i}`, files: { [`b${i}.ts`]: 'x\n' },
+      ...ada, date: `2026-03-0${i + 1}T10:00:00+00:00`, message: `fix: CANARYTIX-77 CANARY-SUBJECT ${i}`, files: { [`canary-area/b${i}.ts`]: 'x\n' },
     })),
+    {
+      ...ada, date: '2026-04-01T10:00:00+00:00', message: 'feat: proxy work\n\nCo-Authored-By: Claude (canary-coauthor-model) <noreply@anthropic.com>',
+      files: { 'canary-area/p.ts': '1\n' },
+    },
     { ...ada, date: '2026-12-01T23:00:00+00:00', message: 'Revert "CANARY-SUBJECT closing"\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>', files: { 'c.ts': '1' } },
   ];
   const made = await makeRepo(commits);
-  const repo = join(parent, 'example-app');
+  const repo = join(parent, 'canary-repo-dir');
   renameSync(made, repo);
-  execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:example-org/example-app.git'], { cwd: repo });
+  // A trunk not called main or master puts the repo's name and branch in a caveat's detail (full only).
+  git(repo, ['branch', '-m', 'main', 'canary-trunk']);
+  git(repo, ['remote', 'add', 'origin', 'git@github.com:example-org/canary-remote-repo.git']);
+  if (partial) git(repo, ['config', 'remote.origin.promisor', 'true']);
+
+  // A second repo with no remote and an agent-authored commit: its folder name lands in a caveat's detail.
+  const second = join(base, 'canary-local-dir');
+  renameSync(await makeRepo([{ author: 'Claude', email: 'noreply@anthropic.com', date: '2026-05-01T10:00:00+00:00', message: 'chore: x', files: { 'd.ts': '1' } }]), second);
 
   const rows = Array.from({ length: 24 }, (_, i) => ({
     id: `s${i}`,
@@ -51,15 +73,19 @@ async function setup() {
   }));
   // More sessions on a branch whose "key" no commit names: it must never become the magnum opus.
   rows.push(...Array.from({ length: 30 }, (_, i) => ({ ...rows[1]!, id: `f${i}`, git_branch: 'ada/fix-login-2', parent_session_id: null })));
+  let prFilesRead = 0;
   const fetchImpl = async (_url: unknown, init?: RequestInit) => {
     const { query } = JSON.parse(String(init!.body)) as { query: string };
     if (query.includes('viewer')) return new Response(JSON.stringify({ data: { viewer: { login: 'ada-example' } } }), { status: 200 });
     if (query.includes('search')) {
-      const nodes = query.includes('files(') ? [{ number: 1, title: 'CANARY-PR-TITLE', files: { totalCount: 1, nodes: [{ path: 'canary-path/x.ts', additions: 3, deletions: 1 }] } }] : [];
+      const files = query.includes('files(');
+      if (files) prFilesRead++;
+      const nodes = files ? [{ number: 1, title: 'CANARY-PR-TITLE', files: { totalCount: 1, nodes: [{ path: 'canary-prfile/x.ts', additions: 3, deletions: 1 }] } }] : [];
       return new Response(JSON.stringify({ data: { search: { issueCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes } } }), { status: 200 });
     }
     return new Response(JSON.stringify({ data: { repository: {} } }), { status: 200 });
   };
+  let cards: Card[] = [];
   const deps = {
     fetch: fetchImpl as unknown as typeof fetch,
     runGh: async () => null,
@@ -70,38 +96,47 @@ async function setup() {
       { model: 'canary-model-x', input: 5, output: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, longPrompt: false },
     ],
     now: () => new Date('2026-12-04T00:00:00Z'),
+    onCards: (c: Card[]) => (cards = c),
   };
   const run = async (share: string, extra: string[] = []) => {
     const out = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-out-')), 'o');
     const c = capture();
     const code = await main(
-      ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--out', out, ...extra],
+      ['--repo', repo, '--repo', second, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--out', out, ...extra],
       { HOME: join(base, 'home'), GITHUB_TOKEN: 't' },
       c.io,
       deps,
     );
     expect(code).toBe(0);
     const html = readFileSync(join(out, 'index.html'), 'utf8');
-    return { text: (c.out.replaceAll(out, '<out>').replaceAll(repo, '<repo>') + html).toLowerCase(), html, stdout: c.out };
+    return { text: (c.out + html + JSON.stringify(cards)).toLowerCase(), html, stdout: c.out };
   };
-  return { run };
+  return { run, prFilesRead: () => prFilesRead };
 }
 
 describe('v0.2 leak test, end to end', () => {
-  it('minimal: no subject, branch, ticket, prompt, PR title, model or project canary', async () => {
-    const { run } = await setup();
+  it.each([false, true])('minimal (partial clone: %s): no free-text canary of any kind', async (partial) => {
+    const { run, prFilesRead } = await setup({ partial });
     for (const extra of [[], ['--show-spend']]) {
       const r = await run('minimal', extra);
-      expect([...ALWAYS_PRIVATE, ...STANDARD_OK].filter((x) => r.text.includes(x))).toEqual([]);
+      expect([...ALWAYS_PRIVATE, ...MINIMAL_ONLY, ...STANDARD_OK].filter((x) => r.text.includes(x))).toEqual([]);
     }
+    expect(prFilesRead() > 0).toBe(partial);
   });
 
-  it('standard: ticket ids and custom agent names may show, nothing else', async () => {
-    const { run } = await setup();
+  it.each([false, true])('standard (partial clone: %s): ticket ids, names and labels may show, nothing else', async (partial) => {
+    const { run } = await setup({ partial });
     const r = await run('standard', ['--show-spend']);
     expect(ALWAYS_PRIVATE.filter((x) => r.text.includes(x))).toEqual([]);
     expect(r.text).toContain('canarytix-77');
     expect(r.text).not.toContain('login-2');
+  });
+
+  it.each([false, true])('full (partial clone: %s): the canaries do reach the output, so the scan can see them', async (partial) => {
+    const { run } = await setup({ partial });
+    const r = await run('full');
+    for (const x of ['canary-subject', 'canary-trunk', 'canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model']) expect(r.text).toContain(x);
+    expect(r.text).toContain(partial ? 'canary-prfile/' : 'canary-area/');
   });
 
   it.each(['minimal', 'standard', 'full'])('%s: no spend without --show-spend; with it, the bill', async (share) => {
