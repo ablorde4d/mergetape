@@ -142,10 +142,13 @@ Open a session in your repo and say "make my mergetape" (or ask for your coding 
    `git log` for the emails you committed under this year (skipping agents and bots, which the CLI credits),
    finds the folder your checkouts live in and, with `gh`, the GitHub repos you committed to that aren't
    cloned there (it offers to clone them, and asks first).
-2. **Asks once:** sends at most three questions in one message to confirm those emails, add extra repos or
-   another laptop's sessions, and pick a music genre for your musician card (never choosing one for you).
+2. **Asks once:** sends exactly three questions in one message: confirm those emails (and, if something
+   looks missing, ask about another laptop or uncloned repos), who the cards are for (posting publicly,
+   your team, or just you, which sets `--share minimal`, `standard` or `full`), and a music genre for your
+   musician card (never choosing one for you).
 3. **Runs the CLI:** invokes `npx github:ablorde4d/mergetape` with your flags (unshallowing first if needed)
-   and writes to `~/mergetape-<year>` outside your repo so nothing gets committed by accident.
+   and writes under `~/mergetape-<year>` outside your repo so nothing gets committed by accident. For your
+   team or just you it runs twice: a minimal copy it reads, and your copy at the level you chose.
 4. **Checks the result:** reads the summary's `Sources:` and `Caveats:` lines and inspects the square cards
    for common issues (missing emails, squash merges, missing GitHub login, 30-day Claude Code retention,
    off-machine or cloud logs, or thin cards to `--drop` or rename), then reports any fix before rerunning.
@@ -156,10 +159,14 @@ Open a session in your repo and say "make my mergetape" (or ask for your coding 
    publish the click-through deck privately and hands you the link. Nothing is shared until you share it.
 
 **Privacy vs. running the CLI directly.** The CLI uploads nothing; anything your agent reads passes through
-its model provider, which the skill flags before running. For mergetape's output, it stays at `--share minimal`
-and reads only the summary and PNG cards (counts, dates, languages, your display name and recognized agent or
-model names; no repo names, paths, ticket IDs, emails or prompts), never raw session logs, `~/.agentsview`
-databases or `--share full` output. Run the CLI directly if you want nothing sent to a model provider.
+its model provider, which the skill flags before running. It reads only the summary and PNG cards of a
+`--share minimal` run (counts, dates, languages, your display name, recognized agent or model names and
+public repo names; no private repo names, paths, ticket IDs, emails or prompts), never raw session logs or
+`~/.agentsview` databases. When you want a team or private version, it keeps two copies: the minimal one
+it reads, and yours at `standard` or `full`, which it never opens and shares or publishes only if you ask,
+after warning that it holds names. Discovery and the optional ticket file do pass some names through the
+model provider (GitHub repo names you committed to, ticket titles), and the skill says so first. Run the
+CLI directly if you want nothing sent to a model provider.
 
 ## FAQ
 

@@ -13,10 +13,13 @@ Compute nothing yourself: every number comes from the CLI's output.
 
 The CLI uploads nothing. You are different: whatever you read goes to your model provider. So:
 
-- Read only the CLI's terminal summary and the PNG cards it writes, at the default `--share minimal`.
-- Never open the user's raw session logs, `~/.agentsview` databases, or output made with `--share full`.
-- Say this once, in one line, before the run: "I'll read the summary and the cards, which pass through my
-  model provider; they hold numbers only, no repo names or prompts."
+- Read only the terminal summary and the PNG cards of a `--share minimal` run.
+- Never open the user's raw session logs, `~/.agentsview` databases, or any output made with
+  `--share standard` or `--share full` (the team or private copy in step 4).
+- Say this once, in one line, before the run: "I'll read the summary and the cards of a minimal copy,
+  which pass through my model provider; they hold numbers, agent names and public repo names only, no
+  private repo names or prompts." With a team or private copy, add: "Your [team/private] copy goes to
+  [folder], and I won't open it."
 
 ## 1. Discover (run these; don't ask yet)
 
@@ -50,23 +53,28 @@ no-reply address (`<id>+<login>@users.noreply.github.com`), old laptop hostnames
 (`name@Their-MacBook.local`). Leave out agents (`noreply@anthropic.com`, "Claude", "Codex", "Copilot") and
 bots; the CLI credits those itself.
 
-## 2. Ask once: at most three questions, in one message
+## 2. Ask once: exactly three questions, in one message
 
-1. "These look like you: [emails]. Any I missed or got wrong?"
-2. "Any other repos (I'd read everything under [folder]; [N] GitHub repos you committed to aren't cloned
-   here: shall I clone them?), another laptop where you ran agents, or a tracker (Linear, Jira) you'd like
-   ticket cards from?" For another laptop, have them run this
-   there and copy the file back here:
-   `npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl`
-   (`<machine>` is any short name for that laptop). The file holds no prompts, branch names, paths or
-   commit messages. Don't open it yourself. If they can't run it there, copying `~/.codex/sessions` and
-   `~/.codex/archived_sessions` and passing the folder with `--codex-logs` still works for Codex.
+1. "These look like you: [emails]. Any I missed or got wrong?" Only if discovery suggests gaps (GitHub
+   repos with their commits that aren't cloned here, or agent logs that look thin), append: "And do you
+   have commits on another laptop or in repos outside [scanned folder]?" and, for repos that aren't
+   cloned, "Shall I clone them into a folder you pick?"
+2. "Who's this for: posting publicly, sharing with your team, or just you?" Say in one line what each
+   adds: publicly is the safe default (`--share minimal`); team adds repo, folder and project names and
+   ticket keys (`--share standard`); just you also adds commit subjects and the magnum opus ticket title
+   (`--share full`).
 3. "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It picks the artist
    on your musician card." Never choose a genre for them; skip `--genre` if they don't care.
 
+If they say yes to another laptop, have them run this there and copy the file back here:
+`npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl` (`<machine>` is any
+short name for that laptop). The file holds no prompts, branch names, paths or commit messages. Don't
+open it yourself. If they can't run it there, copying `~/.codex/sessions` and
+`~/.codex/archived_sessions` and passing the folder with `--codex-logs` still works for Codex.
+
 ## 3. Tickets (optional, before the run)
 
-Only if the user wants ticket cards. With a Linear or Jira CSV export, pass it with `--tickets`. Without
+Only if the user asked for ticket cards. With a Linear or Jira CSV export, pass it with `--tickets`. Without
 one, if you have a Linear, Jira or other tracker MCP server or CLI available, write
 `~/mergetape-<year>/tickets.jsonl` with only the user's tickets completed this year, one per line:
 
@@ -86,19 +94,24 @@ file." The cards show no ticket titles below `--share full`.
 ```bash
 npx github:ablorde4d/mergetape --repos <folder> [--repo <path>] --email <each extra email> \
   [--github-login <login>] [--genre <genre>] [--sessions-file ~/mergetape-sessions-<machine>.jsonl] \
-  [--codex-logs <dir>] [--tickets <file>] --out ~/mergetape-$(date +%Y)
+  [--codex-logs <dir>] [--tickets <file>] --share minimal --out ~/mergetape-$(date +%Y)/<copy>
 ```
 
+- **Publicly:** one run, `--share minimal --out ~/mergetape-<year>/public`. That is their version.
+- **Team or just you:** run twice with the same flags. First `--share minimal --out ~/mergetape-<year>/check`:
+  the only output you read, for the check in step 5 and the card picks in step 6. Then
+  `--share standard --out ~/mergetape-<year>/team` (team) or `--share full --out ~/mergetape-<year>/private`
+  (just you), which you never open. Hand the user that folder's path as their version.
 - Always the `github:` form. mergetape is not on npm; `npx mergetape` would run someone else's package.
 - Output goes outside the repo (`~/mergetape-<year>`), so nothing gets committed by accident.
 - If a repo is shallow, run `git fetch --unshallow` in it first.
 - The summary's `repos:` line says how many repositories under the folder had their commits.
 - Add `--cards all` only if they want every card, and `--show-spend` only if they ask about cost.
-- Keep the default `--share minimal`.
+- Never pass `--share standard` or `--share full` to a run whose output you will read.
 
 ## 5. Check the result
 
-Read the terminal summary's `Sources:` and `Caveats:` lines, then look at the `cards/*-square.png` images.
+Read the minimal run's `Sources:` and `Caveats:` lines, then look at its `cards/*-square.png` images.
 
 | What you see | Likely cause | Fix |
 |---|---|---|
@@ -118,8 +131,12 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
 - **Draft the post in their voice, in plain words.** Lead with one concrete number, add one honest
   observation about how they worked with their agents, and end with the link
   `github.com/ablorde4d/mergetape`. No hashtag walls, at most one emoji, and no claims the cards don't show.
-- **For work repos,** suggest they check their employer's policy before posting. Stay at `minimal`, which
-  never shows repo names, ticket IDs, emails or prompts.
+- **For work repos,** suggest they check their employer's policy before posting. Post from the minimal
+  copy, which shows no private repo names, ticket IDs, emails or prompts.
+- **Links and uploads use the minimal copy only.** If you make a private link to the page or upload cards
+  anywhere, use the `public` or `check` folder. Share or publish the team or private copy only when the
+  user explicitly asks, and warn first, in one line, that it contains repo, folder and project names (and,
+  in the private copy, commit subjects and ticket titles).
 - **Never post for them.** Hand over the text and the card file paths.
 
 ## 6. Offer a private link (only if you have a page-publishing tool)
