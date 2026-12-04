@@ -1,0 +1,157 @@
+import type { AttributedCommit } from './attribute.js';
+import type { AgentSessionEvent } from './events.js';
+import { languageOf } from './languages.js';
+
+export type YearStats = {
+  year: number;
+  commits: { total: number; solo: number; withAgents: number; agentAuthored: number; unattributedAgent: number };
+  agentsCredited: string[];
+  topModels: { model: string; commits: number }[];
+  activeDays: number;
+  longestStreak: { days: number; start: string; end: string } | null;
+  busiestMonth: { month: number; commits: number } | null;
+  latestNight: { localTime: string; date: string; repo: string; sha: string } | null;
+  topLanguages: { language: string; commits: number }[];
+  topAreas: { path: string; commits: number }[];
+  repos: { name: string; commits: number }[];
+  agentSessions: { count: number; hours: number; byAgent: Record<string, number>; outputTokens: number | null } | null;
+  caveats: string[];
+};
+
+/** A session's open-to-close time counts at most this long, so a session resumed days later isn't counted as days. */
+const MAX_SESSION_HOURS = 12;
+const TOP = 5;
+
+const localDate = (iso: string) => iso.slice(0, 10);
+const localTime = (iso: string) => iso.slice(11, 16);
+
+function bump(m: Map<string, number>, k: string, by = 1) {
+  m.set(k, (m.get(k) ?? 0) + by);
+}
+
+/** Highest count first, then alphabetical, so the output is stable run to run. */
+function ranked(m: Map<string, number>): [string, number][] {
+  return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}
+
+const modelKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+function streakOf(days: string[]): YearStats['longestStreak'] {
+  if (days.length === 0) return null;
+  const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
+  let best = { days: 1, start: days[0]!, end: days[0]! };
+  let start = days[0]!;
+  let len = 1;
+  for (let i = 1; i < days.length; i++) {
+    if (dayNum(days[i]!) - dayNum(days[i - 1]!) === 1) len++;
+    else {
+      len = 1;
+      start = days[i]!;
+    }
+    if (len > best.days) best = { days: len, start, end: days[i]! };
+  }
+  return best;
+}
+
+function sessionStats(sessions: AgentSessionEvent[]): YearStats['agentSessions'] {
+  if (sessions.length === 0) return null;
+  let ms = 0;
+  let tokens = 0;
+  let sawTokens = false;
+  const byAgent: Record<string, number> = {};
+  for (const s of sessions) {
+    byAgent[s.agent] = (byAgent[s.agent] ?? 0) + 1;
+    if (s.endedAt) {
+      const d = Date.parse(s.endedAt) - Date.parse(s.startedAt);
+      if (Number.isFinite(d) && d > 0) ms += Math.min(d, MAX_SESSION_HOURS * 3_600_000);
+    }
+    if (s.outputTokens !== null) {
+      tokens += s.outputTokens;
+      sawTokens = true;
+    }
+  }
+  return { count: sessions.length, hours: Math.round(ms / 360_000) / 10, byAgent, outputTokens: sawTokens ? tokens : null };
+}
+
+export function computeStats(input: {
+  year: number;
+  commits: AttributedCommit[];
+  sessions: AgentSessionEvent[];
+  caveats: string[];
+}): YearStats {
+  const mine = input.commits.filter((c) => c.owner === 'you');
+  const commits = {
+    total: mine.length,
+    solo: mine.filter((c) => c.mode === 'solo').length,
+    withAgents: mine.filter((c) => c.mode === 'with-agent').length,
+    agentAuthored: mine.filter((c) => c.mode === 'agent-authored').length,
+    unattributedAgent: input.commits.filter((c) => c.owner === 'unattributed').length,
+  };
+
+  const agents = new Map<string, number>();
+  const models = new Map<string, number>();
+  const days = new Map<string, number>();
+  const months = new Map<string, number>();
+  const languages = new Map<string, number>();
+  const areas = new Map<string, number>();
+  const repos = new Map<string, number>();
+  let latestNight: YearStats['latestNight'] = null;
+
+  for (const c of mine) {
+    for (const a of c.agents) bump(agents, a);
+
+    for (const m of c.models) bump(models, m);
+
+    const date = localDate(c.authoredAt);
+    bump(days, date);
+    bump(months, date.slice(5, 7));
+    bump(repos, c.repo);
+
+    const hour = Number(c.authoredAt.slice(11, 13));
+    if (hour >= 0 && hour < 5) {
+      const t = localTime(c.authoredAt);
+      if (!latestNight || t > latestNight.localTime) latestNight = { localTime: t, date, repo: c.repo, sha: c.sha };
+    }
+
+    const langs = new Set<string>();
+    const dirs = new Set<string>();
+    for (const f of c.files) {
+      const l = languageOf(f.path);
+      if (l) langs.add(l);
+      const slash = f.path.indexOf('/');
+      if (slash > 0) dirs.add(f.path.slice(0, slash));
+    }
+    for (const l of langs) bump(languages, l);
+    for (const d of dirs) bump(areas, d);
+  }
+
+  const sessionModels = new Map<string, number>();
+  for (const s of input.sessions) if (s.model) bump(sessionModels, modelKey(s.model));
+  const topModels = [...models]
+    .sort(
+      (a, b) =>
+        b[1] - a[1] ||
+        (sessionModels.get(modelKey(b[0])) ?? 0) - (sessionModels.get(modelKey(a[0])) ?? 0) ||
+        a[0].localeCompare(b[0]),
+    )
+    .slice(0, TOP)
+    .map(([model, n]) => ({ model, commits: n }));
+
+  const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+
+  return {
+    year: input.year,
+    commits,
+    agentsCredited: ranked(agents).map(([a]) => a),
+    topModels,
+    activeDays: days.size,
+    longestStreak: streakOf([...days.keys()].sort()),
+    busiestMonth: busiest ? { month: Number(busiest[0]), commits: busiest[1] } : null,
+    latestNight,
+    topLanguages: ranked(languages).slice(0, TOP).map(([language, n]) => ({ language, commits: n })),
+    topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
+    repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
+    agentSessions: sessionStats(input.sessions),
+    caveats: [...new Set(input.caveats)],
+  };
+}

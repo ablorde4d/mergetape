@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import type { AttributedCommit } from '../src/attribute.js';
+import type { AgentSessionEvent } from '../src/events.js';
+import { languageOf } from '../src/languages.js';
+import { computeStats } from '../src/stats.js';
+
+let n = 0;
+function ac(authoredAt: string, over: Partial<AttributedCommit> = {}): AttributedCommit {
+  n++;
+  return {
+    kind: 'commit', repo: 'example-app', sha: `sha${n}`, authorName: 'Ada Example', authorEmail: 'ada@example.com',
+    authoredAt, isMerge: false, coAuthors: [], files: [], owner: 'you', mode: 'solo', agents: [], models: [], ...over,
+  };
+}
+const withClaude = { mode: 'with-agent' as const, agents: ['Claude'], models: ['Claude Opus 5.5'] };
+
+describe('computeStats', () => {
+  const commits: AttributedCommit[] = [
+    ac('2026-01-30T10:00:00+00:00', { files: [{ path: 'src/a.ts', added: 1, deleted: 0 }] }),
+    ac('2026-01-31T23:50:00+00:00', { ...withClaude, files: [{ path: 'api/x.py', added: 1, deleted: 0 }, { path: 'api/y.py', added: 1, deleted: 0 }] }),
+    ac('2026-02-01T09:00:00-08:00', { ...withClaude }),
+    ac('2026-02-02T08:00:00+00:00', { mode: 'agent-authored', agents: ['Codex'], authorName: 'Codex', authorEmail: 'codex@openai.com' }),
+    ac('2026-02-02T09:00:00+00:00', { files: [{ path: 'web/index.html', added: 1, deleted: 0 }, { path: 'README', added: 1, deleted: 0 }] }),
+    ac('2026-05-04T03:12:00+02:00', { repo: 'example-api', files: [{ path: 'api/z.py', added: 1, deleted: 0 }] }),
+    ac('2026-05-05T01:00:00+00:00', { repo: 'example-api' }),
+    ac('2026-05-20T12:00:00+00:00'),
+    ac('2026-02-10T12:00:00+00:00', { owner: 'other' }),
+    ac('2026-02-11T12:00:00+00:00', { owner: 'unattributed', mode: 'agent-authored', agents: ['Claude'] }),
+  ];
+  const s = computeStats({ year: 2026, commits, sessions: [], caveats: ['note'] });
+
+  it('counts only your commits, splitting by mode', () => {
+    expect(s.commits).toEqual({ total: 8, solo: 5, withAgents: 2, agentAuthored: 1, unattributedAgent: 1 });
+  });
+
+  it('computes days, streak across a month boundary and the busiest month', () => {
+    expect(s.activeDays).toBe(7);
+    expect(s.longestStreak).toEqual({ days: 4, start: '2026-01-30', end: '2026-02-02' });
+    expect(s.busiestMonth).toEqual({ month: 2, commits: 3 });
+  });
+
+  it('finds the latest night by the commit’s own clock, ignoring 23:50', () => {
+    expect(s.latestNight).toEqual({ localTime: '03:12', date: '2026-05-04', repo: 'example-api', sha: commits[5]!.sha });
+  });
+
+  it('counts a language once per commit and ignores unknown extensions', () => {
+    expect(s.topLanguages).toEqual([
+      { language: 'Python', commits: 2 },
+      { language: 'HTML', commits: 1 },
+      { language: 'TypeScript', commits: 1 },
+    ]);
+  });
+
+  it('lists top-level folders and repos', () => {
+    expect(s.topAreas).toEqual([
+      { path: 'api', commits: 2 },
+      { path: 'src', commits: 1 },
+      { path: 'web', commits: 1 },
+    ]);
+    expect(s.repos).toEqual([
+      { name: 'example-app', commits: 6 },
+      { name: 'example-api', commits: 2 },
+    ]);
+  });
+
+  it('credits agents by commit count and passes caveats through', () => {
+    expect(s.agentsCredited).toEqual(['Claude', 'Codex']);
+    expect(s.caveats).toEqual(['note']);
+    expect(s.agentSessions).toBeNull();
+  });
+
+  it('returns nulls, not errors, with zero counted commits', () => {
+    const z = computeStats({ year: 2026, commits: [], sessions: [], caveats: [] });
+    expect(z.commits.total).toBe(0);
+    expect(z.longestStreak).toBeNull();
+    expect(z.busiestMonth).toBeNull();
+    expect(z.latestNight).toBeNull();
+    expect(z.topModels).toEqual([]);
+  });
+
+  it('ranks models by commits', () => {
+    const co = (model: string | null, agent = 'Claude') => ({ mode: 'with-agent' as const, agents: [agent], models: model ? [model] : [] });
+    const m = computeStats({
+      year: 2026,
+      commits: [
+        ac('2026-03-01T10:00:00Z', co('Claude Opus 5.5')),
+        ac('2026-03-02T10:00:00Z', co('Claude Opus 5.5')),
+        ac('2026-03-03T10:00:00Z', co('Claude Opus 5.5')),
+        ac('2026-03-04T10:00:00Z', co('llama3.3', 'Aider')),
+        ac('2026-03-05T10:00:00Z', co(null)),
+      ],
+      sessions: [],
+      caveats: [],
+    });
+    expect(m.topModels).toEqual([
+      { model: 'Claude Opus 5.5', commits: 3 },
+      { model: 'llama3.3', commits: 1 },
+    ]);
+    expect(m.agentsCredited).toContain('Claude');
+  });
+
+  it('breaks model ties with session counts', () => {
+    const co = (model: string) => ({ mode: 'with-agent' as const, agents: ['Claude'], models: [model] });
+    const session = (model: string): AgentSessionEvent => ({
+      kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId: model + Math.random(),
+      startedAt: '2026-03-01T10:00:00Z', endedAt: '2026-03-01T11:30:00Z', outputTokens: 10, model, project: '/x',
+    });
+    const m = computeStats({
+      year: 2026,
+      commits: [ac('2026-03-01T10:00:00Z', co('Claude Alpha 1')), ac('2026-03-02T10:00:00Z', co('Claude Beta 2'))],
+      sessions: [session('claude-beta-2'), session('claude-beta-2'), session('claude-alpha-1')],
+      caveats: [],
+    });
+    expect(m.topModels.map((x) => x.model)).toEqual(['Claude Beta 2', 'Claude Alpha 1']);
+    expect(m.agentSessions).toEqual({ count: 3, hours: 4.5, byAgent: { Claude: 3 }, outputTokens: 30 });
+  });
+
+  it('caps a session left open for days at 12 hours and keeps unknown tokens null', () => {
+    const m = computeStats({
+      year: 2026,
+      commits: [],
+      sessions: [
+        { kind: 'agent_session', source: 'agentsview', agent: 'Newtool', sessionId: 'a', startedAt: '2026-03-01T00:00:00Z', endedAt: '2026-03-04T00:00:00Z', outputTokens: null, model: null, project: null },
+        { kind: 'agent_session', source: 'agentsview', agent: 'Newtool', sessionId: 'b', startedAt: '2026-03-01T00:00:00Z', endedAt: null, outputTokens: null, model: null, project: null },
+      ],
+      caveats: [],
+    });
+    expect(m.agentSessions).toEqual({ count: 2, hours: 12, byAgent: { Newtool: 2 }, outputTokens: null });
+  });
+});
+
+describe('languageOf', () => {
+  it.each([
+    ['src/a.ts', 'TypeScript'],
+    ['a.tsx', 'TypeScript'],
+    ['x/y.py', 'Python'],
+    ['index.html', 'HTML'],
+    ['Dockerfile', 'Dockerfile'],
+    ['README', null],
+    ['weird.zzz', null],
+  ])('%s → %s', (path, lang) => {
+    expect(languageOf(path)).toBe(lang);
+  });
+});
