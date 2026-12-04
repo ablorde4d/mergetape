@@ -1,4 +1,5 @@
 import { isKnownModelLabel, KNOWN_AGENTS, KNOWN_SESSION_AGENTS } from './agents.js';
+import { canonicalModel } from './models.js';
 
 export { isKnownModelLabel };
 import type { ProjectRow } from './projects.js';
@@ -97,12 +98,18 @@ function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
 
 export const ANOTHER_MODEL = 'another model';
 
+/**
+ * A known label as its public name only ("Claude Opus 5.5 @acme-gw" → "Claude Opus 5.5"): the check
+ * reads past prefixes and suffixes, so the raw text may carry free text around a known name.
+ */
+const publicName = (label: string): string => (isKnownModelLabel(label) && canonicalModel(label)) || ANOTHER_MODEL;
+
 /** Unknown labels become "another model", merged into one row; most commits first, then by name. */
 function minimalTopModels(models: YearStats['topModels']): YearStats['topModels'] {
   const merged = new Map<string, number>();
   for (const m of models) {
     if (m.custom) continue;
-    const key = isKnownModelLabel(m.model) ? m.model : ANOTHER_MODEL;
+    const key = publicName(m.model);
     merged.set(key, (merged.get(key) ?? 0) + m.commits);
   }
   return [...merged].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([model, commits]) => ({ model, commits }));
@@ -114,7 +121,7 @@ function minimalTopModels(models: YearStats['topModels']): YearStats['topModels'
  */
 function minimalDebuts(debuts: YearStats['modelDebuts']): YearStats['modelDebuts'] {
   return debuts
-    .map((d) => ({ model: isKnownModelLabel(d.model) ? d.model : ANOTHER_MODEL, date: d.date }))
+    .map((d) => ({ model: publicName(d.model), date: d.date }))
     .sort((a, b) => a.date.localeCompare(b.date) || a.model.localeCompare(b.model));
 }
 

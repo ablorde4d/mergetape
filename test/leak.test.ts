@@ -20,7 +20,7 @@ const ALWAYS_PRIVATE = [
   'canary-parent', 'canary-repo-dir', 'canary-trunk', 'canary-prfile', 'canary-ticket-title',
 ];
 /** Shared from standard: repo and folder names, and model labels from co-author lines. */
-const MINIMAL_ONLY = ['canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-area', 'canary-session-model'];
+const MINIMAL_ONLY = ['canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-area', 'canary-session-model', 'canary-gw-model'];
 /** Ticket ids and custom agent names are allowed from standard. */
 const STANDARD_OK = ['canarytix-77', 'canarytoolz', 'canary-ticket-project'];
 
@@ -61,6 +61,10 @@ async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {
     {
       ...ada, date: '2026-04-01T10:00:00+00:00', message: 'feat: proxy work\n\nCo-Authored-By: Claude (canary-coauthor-model) <noreply@anthropic.com>',
       files: { 'canary-area/p.ts': '1\n' },
+    },
+    {
+      ...ada, date: '2026-04-02T10:00:00+00:00', message: 'feat: gateway work\n\nCo-Authored-By: Claude via canary-gw-model/claude-opus-5-5 <noreply@anthropic.com>',
+      files: { 'canary-area/q.ts': '1' },
     },
     { ...ada, date: '2026-12-01T23:00:00+00:00', message: 'Revert "CANARY-SUBJECT closing"\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>', files: { 'c.ts': '1' } },
   ];

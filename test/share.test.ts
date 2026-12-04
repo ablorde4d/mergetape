@@ -18,7 +18,7 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(f.latestNight).toEqual({ localTime: '03:12', date: '2026-05-04' });
     expect(f.agentSessions).toEqual({ count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200, Other: 3 } });
     expect(f.agentsCredited).toEqual(['Claude', 'Codex']);
-    expect(f.topModels.map((m) => m.model)).toEqual(['Claude Opus 5.5', 'gpt-5-codex', 'llama3.3']);
+    expect(f.topModels.map((m) => m.model)).toEqual(['Claude Opus 5.5', 'GPT-5 Codex', 'Llama 3.3']);
     expect(f.repos).toBeUndefined();
     expect(f.bandRoles.map((r) => r.agent)).toEqual(['Claude']);
     expect(f.magnumOpus).toEqual({ commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16, weekly: sensitiveStats().magnumOpus!.weekly });
@@ -52,6 +52,8 @@ describe('filterStats (G0: the only way to shareable data)', () => {
       { model: 'acme-internal-proxy', commits: 30 },
       { model: 'acme-finetune', commits: 20 },
       { model: 'gpt-6.2-sol', commits: 10 },
+      { model: 'Claude Opus 5.5 @acme-gateway', commits: 4 },
+      { model: 'Claude via acme-gw/claude-opus-5-5', commits: 3 },
     ];
     st.modelDebuts = [
       { model: 'acme-internal-proxy', date: '2026-01-05' },
@@ -63,9 +65,10 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     ];
     const f = filterStats(st, 'minimal');
     expect(f.topModels).toEqual([
+      // Known names show as their public name only, so text around them (a gateway, a proxy) stays hidden.
+      { model: 'Claude Opus 5.5', commits: 57 },
       { model: 'another model', commits: 50 },
-      { model: 'Claude Opus 5.5', commits: 50 },
-      { model: 'gpt-6.2-sol', commits: 10 },
+      { model: 'GPT-6.2 Sol', commits: 10 },
     ]);
     // Each unknown model keeps its own row, renamed, so the card's count stays true.
     expect(f.modelDebuts).toEqual([
