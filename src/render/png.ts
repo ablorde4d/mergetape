@@ -39,7 +39,7 @@ function fitSize(text: string, width: number, max: number): number {
 /** A share card as PNG, rendered without a browser: object tree → satori (SVG) → resvg (PNG). */
 export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
   const { width, height } = DIMENSIONS[size];
-  const { bg, fg } = CARD_COLORS[card.id];
+  const { bg, fg } = CARD_COLORS;
   const inner = width - PADDING * 2;
   const bigSize = fitSize(card.big, inner, size === 'story' ? 300 : 260);
 
@@ -50,7 +50,7 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
       padding: PADDING, backgroundColor: bg, color: fg, fontFamily: 'Inter', position: 'relative',
     },
     [
-      el('div', { fontSize: 34, fontWeight: 700, letterSpacing: 5, marginBottom: 28 }, card.eyebrow),
+      el('div', { fontSize: 34, fontWeight: 700, letterSpacing: 5, marginBottom: 28 }, card.label),
       el('div', { fontSize: bigSize, fontWeight: 700, lineHeight: 1, letterSpacing: -bigSize * 0.04, flexWrap: 'wrap' }, card.big),
       el('div', { fontSize: 52, fontWeight: 700, marginTop: 40, lineHeight: 1.2, maxWidth: inner }, card.caption),
       el('div', { position: 'absolute', left: PADDING, bottom: 72, fontSize: 30, fontWeight: 700, opacity: 0.75 }, 'mergetape'),

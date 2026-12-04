@@ -69,16 +69,16 @@ describe('main', () => {
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     expect(html).not.toContain('customer-x');
     expect(html).not.toContain(repo.split('/').pop()!);
-    expect(html).toContain('2:30 AM');
+    expect(html).toContain('AFTER HOURS');
   });
 
   it('--drop removes cards from the page and the PNGs', async () => {
     const repo = await fixture();
     const out = outDir();
-    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--drop', 'late-night,feat', '--out', out], {}, capture().io, deps);
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--drop', 'night-owl,credits', '--out', out], {}, capture().io, deps);
     const files = readdirSync(join(out, 'cards'));
-    expect(files.some((f) => f.startsWith('late-night'))).toBe(false);
-    expect(files.some((f) => f.startsWith('feat'))).toBe(false);
+    expect(files.some((f) => f.startsWith('night-owl'))).toBe(false);
+    expect(files.some((f) => f.startsWith('credits'))).toBe(false);
     expect(files).toContain('hero-square.png');
   });
 
@@ -86,12 +86,14 @@ describe('main', () => {
     const repo = await fixture();
     const out = outDir();
     const args = ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', out];
-    await main([...args, '--share', 'full'], {}, capture().io, deps);
+    await main([...args, '--share', 'full', '--cards', 'all'], {}, capture().io, deps);
     expect(readdirSync(join(out, 'cards'))).toContain('areas-square.png');
     writeFileSync(join(out, 'cards', 'my-notes.txt'), 'keep me');
-    await main([...args, '--share', 'minimal', '--drop', 'late-night'], {}, capture().io, deps);
+    writeFileSync(join(out, 'cards', 'late-night-square.png'), 'a v0.1 card');
+    await main([...args, '--share', 'minimal', '--drop', 'night-owl'], {}, capture().io, deps);
     const files = readdirSync(join(out, 'cards'));
     expect(files.some((f) => f.startsWith('areas-'))).toBe(false);
+    expect(files.some((f) => f.startsWith('night-owl-'))).toBe(false);
     expect(files.some((f) => f.startsWith('late-night-'))).toBe(false);
     expect(files).toContain('hero-square.png');
     expect(files).toContain('my-notes.txt');
@@ -313,7 +315,7 @@ describe('main', () => {
       const out = join(mkdtempSync(join(tmpdir(), 'mergetape-out-')), 'o');
       const c = capture();
       const code = await main(
-        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--github-login', 'ada-example', '--share', share, '--out', out,
+        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--github-login', 'ada-example', '--share', share, '--cards', 'all', '--out', out,
           '--agent', 'CANARY-CUSTOM-AGENT=canary-agent\\.example'],
         { HOME: join(base, 'empty-home'), GITHUB_TOKEN: 't' },
         c.io,
@@ -330,7 +332,6 @@ describe('main', () => {
     expect(minimal.stdout).toMatch(/GitHub query failed/);
     const full = await run('full');
     expect(full.html).toContain('CANARY-CUSTOM-AGENT');
-    expect(full.html).toContain('CANARY-COAUTHOR Model 7');
     expect(full.html).toContain('Canarytoolz');
     expect(full.stdout).toContain('CANARY-API-ERROR');
   });
@@ -342,6 +343,14 @@ describe('main', () => {
       await main(['--repo', repo, '--year', '2026', '--email', 'nobody@example.com', '--no-github', '--no-agents', '--share', share, '--out', outDir()], {}, c.io, deps);
       expect(c.out).toMatch(/Matched as you/);
       expect(c.out.includes('nobody@example.com')).toBe(shown);
+    }
+  });
+
+  it('rejects unknown card ids in --cards and --drop', async () => {
+    for (const flag of ['--cards', '--drop']) {
+      const c = capture();
+      expect(await main([flag, 'hero,bogus'], {}, c.io)).toBe(2);
+      expect(c.err).toMatch(new RegExp(`Unknown card "bogus" in ${flag}`));
     }
   });
 

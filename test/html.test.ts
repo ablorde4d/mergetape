@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Card } from '../src/cards.js';
 import { renderHtml } from '../src/render/html.js';
 
+const base = { tag: 'SIDE A · 2026', command: '$ git log', footer: 'f', hash: 'abc1234' };
 const cards: Card[] = [
-  { id: 'hero', eyebrow: "MERGETAPE '26", big: '1,234', caption: 'commits · 75% feat. your agents' },
-  { id: 'feat', eyebrow: "THIS YEAR'S CREDITS", big: '<b>&', caption: '(feat. Claude, Codex)' },
+  { ...base, id: 'hero', side: 'A', label: "MERGETAPE '26", big: '1,234', caption: 'commits · 75% feat. your agents' },
+  { ...base, id: 'credits', side: 'A', label: 'THE CREDITS', big: '<b>&', caption: '(feat. Claude, Codex)' },
 ];
 
 describe('renderHtml', () => {

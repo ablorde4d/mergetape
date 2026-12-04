@@ -1,20 +1,10 @@
-import type { Card, CardId } from '../cards.js';
+import type { Card } from '../cards.js';
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-/** Placeholder palette until the visual direction is settled (design §8): one bold block colour per card. */
-export const CARD_COLORS: Record<CardId, { bg: string; fg: string }> = {
-  hero: { bg: '#ff4f2e', fg: '#1a0b05' },
-  feat: { bg: '#1e3dff', fg: '#f3f1ff' },
-  models: { bg: '#c6f432', fg: '#132000' },
-  'agent-hours': { bg: '#7b2cff', fg: '#f6efff' },
-  streak: { bg: '#ffcf1f', fg: '#241900' },
-  'busiest-month': { bg: '#00b38a', fg: '#00170f' },
-  'late-night': { bg: '#11122b', fg: '#e7e8ff' },
-  languages: { bg: '#ff7ac8', fg: '#2a0019' },
-  areas: { bg: '#00c2ff', fg: '#001b24' },
-};
+/** One palette for every card until the A×C restyle lands. */
+export const CARD_COLORS = { bg: '#f3ead8', fg: '#241c14' };
 
 const SCRIPT = `(() => {
   const cards = [...document.querySelectorAll('section')];
@@ -44,11 +34,12 @@ const SCRIPT = `(() => {
 export function renderHtml(cards: Card[], meta: { displayName: string; year: number }): string {
   const sections = cards
     .map((c) => {
-      const { bg, fg } = CARD_COLORS[c.id];
-      return `<section class="card card-${c.id}" style="--bg:${bg};--fg:${fg}" aria-label="${esc(c.eyebrow)}">
-  <p class="eyebrow">${esc(c.eyebrow)}</p>
+      const { bg, fg } = CARD_COLORS;
+      return `<section class="card card-${c.id}" style="--bg:${bg};--fg:${fg}" aria-label="${esc(c.label)}">
+  <p class="eyebrow">${esc(c.label)}</p>
   <h2 class="big${c.big.length > 12 ? ' long' : ''}">${esc(c.big)}</h2>
   <p class="caption">${esc(c.caption)}</p>
+  ${(c.lines ?? []).map((l) => `<p class="line">${esc([l.accent, l.text, l.value].filter(Boolean).join(' '))}</p>`).join('')}
   <p class="brand">mergetape</p>
 </section>`;
     })

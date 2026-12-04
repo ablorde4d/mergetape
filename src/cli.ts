@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
-import { buildCards, CARD_IDS, type Card } from './cards.js';
+import { buildCards, CARD_IDS, DEFAULT_CARDS, type Card, type CardId, type CardSelection } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
 import type { AgentsviewDbReader } from './connectors/agentsviewDb.js';
@@ -57,7 +57,11 @@ Usage: npx mergetape [options]
   --github-login <login>  Your GitHub login; repeatable (default: the login of your GitHub token)
   --share minimal|standard|full
                           How much the outputs may show (default: minimal)
-  --drop <id,id>          Leave cards out: ${CARD_IDS.join(', ')}
+  --cards default|all|<id,id>
+                          Which cards (default: the ten marked *): ${CARD_IDS.map((id) => (DEFAULT_CARDS.includes(id) ? `${id}*` : id)).join(', ')}
+  --drop <id,id>          Leave cards out of that set
+  --opus-title "<text>"   Your own name for the magnum-opus card
+  --no-artists            Name the musician card by archetype, not artist
   --out <dir>             Output folder (default: ./mergetape-<year>)
   --no-github             Don't call the GitHub API
   --no-agents             Don't read local agent session logs
@@ -75,6 +79,9 @@ type Options = {
   githubLogins: string[];
   share: ShareLevel;
   drop: string[];
+  cards: CardSelection;
+  opusTitle: string | null;
+  artists: boolean;
   out: string | null;
   github: boolean;
   agents: boolean;
@@ -99,6 +106,9 @@ function parseOptions(argv: string[], cwd: string): Options {
         'github-login': { type: 'string', multiple: true },
         share: { type: 'string' },
         drop: { type: 'string', multiple: true },
+        cards: { type: 'string' },
+        'opus-title': { type: 'string' },
+        'no-artists': { type: 'boolean' },
         out: { type: 'string' },
         'no-github': { type: 'boolean' },
         'no-agents': { type: 'boolean' },
@@ -122,12 +132,18 @@ function parseOptions(argv: string[], cwd: string): Options {
   const share = v.share ?? 'minimal';
   if (!isShareLevel(share)) throw new UsageError(`Invalid --share "${share}": use one of ${SHARE_LEVELS.join(', ')}`);
 
-  const drop = (v.drop ?? []).flatMap((d) => d.split(',')).map((d) => d.trim()).filter(Boolean);
-  for (const d of drop) {
-    if (!(CARD_IDS as readonly string[]).includes(d)) {
-      throw new UsageError(`Unknown card "${d}" in --drop: use any of ${CARD_IDS.join(', ')}`);
+  const cardList = (flag: string, raw: string[]): CardId[] => {
+    const ids = raw.flatMap((d) => d.split(',')).map((d) => d.trim()).filter(Boolean);
+    for (const d of ids) {
+      if (!(CARD_IDS as readonly string[]).includes(d)) {
+        throw new UsageError(`Unknown card "${d}" in ${flag}: use any of ${CARD_IDS.join(', ')}`);
+      }
     }
-  }
+    return ids as CardId[];
+  };
+  const drop = cardList('--drop', v.drop ?? []);
+  const cardsFlag = v.cards?.trim() ?? 'default';
+  const cards: CardSelection = cardsFlag === 'default' || cardsFlag === 'all' ? cardsFlag : cardList('--cards', [cardsFlag]);
 
   let extraAgents: AgentRule[];
   try {
@@ -144,6 +160,9 @@ function parseOptions(argv: string[], cwd: string): Options {
     githubLogins: v['github-login'] ?? [],
     share,
     drop,
+    cards,
+    opusTitle: v['opus-title']?.trim() || null,
+    artists: !v['no-artists'],
     out: v.out ?? null,
     github: !v['no-github'],
     agents: !v['no-agents'],
@@ -233,7 +252,9 @@ async function readSpend(opts: Options, ctx: ConnectorContext, deps: Deps): Prom
   return out;
 }
 
-const CARD_FILE = new RegExp(`^(${CARD_IDS.join('|')})-(square|story)\\.png$`);
+/** Card ids of earlier versions too, so their PNGs are cleaned up on the next run. */
+const OLD_CARD_IDS = ['feat', 'models', 'agent-hours', 'busiest-month', 'late-night', 'languages'];
+const CARD_FILE = new RegExp(`^(${[...CARD_IDS, ...OLD_CARD_IDS].join('|')})-(square|story)\\.png$`);
 
 /**
  * Renders everything first, then writes, then removes card PNGs an earlier run left behind
@@ -374,7 +395,9 @@ export async function main(
       spend: spend.spend,
     });
     const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
-    const cards = buildCards(shareable, { displayName, drop: opts.drop });
+    const cards = buildCards(shareable, {
+      displayName, drop: opts.drop, cards: opts.cards, opusTitle: opts.opusTitle, artists: opts.artists, showSpend: opts.showSpend,
+    });
 
     const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
     await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year }));

@@ -73,7 +73,7 @@ async function setup() {
     const out = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-out-')), 'o');
     const c = capture();
     const code = await main(
-      ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--out', out, ...extra],
+      ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--out', out, ...extra],
       { HOME: join(base, 'home'), GITHUB_TOKEN: 't' },
       c.io,
       deps,
@@ -98,12 +98,22 @@ describe('v0.2 leak test, end to end', () => {
     const { run } = await setup();
     const r = await run('standard', ['--show-spend']);
     expect(ALWAYS_PRIVATE.filter((x) => r.text.includes(x))).toEqual([]);
+    expect(r.text).toContain('canarytix-77');
   });
 
-  it.each(['minimal', 'standard', 'full'])('%s: no spend without --show-spend', async (share) => {
+  it.each(['minimal', 'standard', 'full'])('%s: no spend without --show-spend; with it, a dollar figure', async (share) => {
     const { run } = await setup();
     const off = await run(share);
     expect(off.stdout).not.toMatch(/spend/i);
     expect(off.html).not.toMatch(/\$\d/);
+    const on = await run(share, ['--show-spend']);
+    expect(on.html).toMatch(/\$\d/);
+  });
+
+  it('--opus-title is shown even at minimal; --no-artists names the archetype', async () => {
+    const { run } = await setup();
+    const r = await run('minimal', ['--opus-title', 'The Settings Saga', '--no-artists']);
+    expect(r.html).toContain('The Settings Saga');
+    expect(r.html).not.toMatch(/Daft Punk|Quincy Jones|Prince|Taylor Swift|The Weeknd|Dolly Parton/);
   });
 });
