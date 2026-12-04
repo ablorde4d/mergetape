@@ -123,7 +123,7 @@ describe('parseTickets: JSON lines', () => {
     }
   });
 
-  it('skips lines without a key or completedAt, or that are not objects; counts unreadable dates', () => {
+  it('keeps open tickets (no completedAt); skips lines without a key or that are not objects; counts unreadable dates', () => {
     const body = [
       line({ title: 'no key', completedAt: '2026-01-01' }),
       line({ key: 'EX-3' }),
@@ -134,9 +134,9 @@ describe('parseTickets: JSON lines', () => {
       line({ key: 'EX-6', completedAt: '2026-01-05', createdAt: '01/01/2026' }),
     ].join('\n');
     const p = parseTickets(body, 'x.jsonl');
-    expect(p.tickets.map((t) => t.key)).toEqual(['EX-5', 'EX-6']);
-    expect(p.tickets[0]!.completed).toBeNull();
-    expect(p).toMatchObject({ skipped: 5, badDates: 2 });
+    expect(p.tickets.map((t) => t.key)).toEqual(['EX-3', 'EX-4', 'EX-5', 'EX-6']);
+    expect(p.tickets.slice(0, 3).map((t) => t.completed)).toEqual([null, null, null]);
+    expect(p).toMatchObject({ skipped: 3, badDates: 2 });
   });
 });
 
@@ -146,11 +146,8 @@ describe('readTickets', () => {
     writeFileSync(join(dir, 'a.csv'), 'Key,Title,Done\nEX-1,first,2026-01-01\nEX-2,x,never');
     writeFileSync(join(dir, 'b.jsonl'), '{"key":"EX-1","title":"second","completedAt":"2026-01-02"}\n{"key":"EX-3"}');
     const r = await readTickets([join(dir, 'a.csv'), join(dir, 'b.jsonl')]);
-    expect(r.tickets.map((t) => [t.key, t.title])).toEqual([['EX-1', 'first'], ['EX-2', 'x']]);
-    expect(r.caveats.map((c) => c.text)).toEqual([
-      'Tickets: 1 date could not be read and was left out',
-      'Tickets: skipped 1 row without a ticket key (or, in a JSON-lines file, a completion date)',
-    ]);
+    expect(r.tickets.map((t) => [t.key, t.title])).toEqual([['EX-1', 'first'], ['EX-2', 'x'], ['EX-3', null]]);
+    expect(r.caveats.map((c) => c.text)).toEqual(['Tickets: 1 date could not be read and was left out']);
     await expect(readTickets([join(dir, 'nope.csv')])).rejects.toThrow(/Could not read tickets file nope\.csv: ENOENT/);
   });
 });

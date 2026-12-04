@@ -59,9 +59,13 @@ function group(mine: AttributedCommit[], keysOf: (c: AttributedCommit) => Iterab
   return out;
 }
 
+/** A repo with at least this share of your commits makes a by-repo view uninformative. */
+export const DOMINANT = 0.9;
+
 /**
- * Where your year went, from one source: your repositories when there are two or more; else the
- * projects of the tickets your commits name (from `--tickets`); else the single repo's top-level folders.
+ * Where your year went, from one source: your repositories when there are two or more and none holds
+ * 90% of your commits; else the projects of the tickets your commits name (from `--tickets`; two or more
+ * when they would replace a by-repo view); else your repositories; else the single repo's top-level folders.
  */
 export function projectStats(
   mine: AttributedCommit[],
@@ -72,15 +76,20 @@ export function projectStats(
     return { source, total: rows.length, rows: rows.slice(0, TOP) };
   };
   const repos = group(mine, (c) => [c.repo]);
-  if (repos.size >= 2) return pick('repos', repos, (name) => opts.publicRepos?.has(name) ?? false);
+  const topShare = Math.max(0, ...[...repos.values()].map((cs) => cs.length)) / Math.max(1, mine.length);
+  const byRepo = () => pick('repos', repos, (name) => opts.publicRepos?.has(name) ?? false);
+  // Two or more repos tell the story, unless one holds nearly everything: then the projects inside it do.
+  if (repos.size >= 2 && topShare < DOMINANT) return byRepo();
   const projects = opts.ticketProjects;
   if (projects?.size) {
     const byTicket = group(mine, (c) => {
       const named = ticketKeys(c.subject).map((k) => projects.get(k)).filter((p): p is string => !!p);
       return named.slice(0, 1);
     });
-    if (byTicket.size) return pick('tickets', byTicket);
+    // Replacing a by-repo view needs at least two projects; with one repo, one project still says more than folders.
+    if (byTicket.size >= (repos.size >= 2 ? 2 : 1)) return pick('tickets', byTicket);
   }
+  if (repos.size >= 2) return byRepo();
   const folders = group(mine, topFolders);
   return folders.size ? pick('folders', folders) : null;
 }

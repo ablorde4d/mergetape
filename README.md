@@ -86,7 +86,8 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 **Bonus tracks**
 
 - **Your magnum opus:** the ticket or initiative with the most commits and agent sessions. The ticket key
-  is hidden at `minimal`; name it yourself with `--opus-title`.
+  is hidden at `minimal`; name it yourself with `--opus-title`. At `full`, the ticket's real name (from
+  `--tickets`) leads instead.
 - **The musician you're most like:** matched on how you work (see below).
 - **The tracklist:** a back cover with up to eight highlights.
 
@@ -226,7 +227,7 @@ there is not this one.
 | `--share minimal\|standard\|full` | How much the outputs may show (below) | `minimal` |
 | `--cards default\|all\|<id,id>` | Which cards: the ten marked ★ below, every card, or the ids you list | `default` |
 | `--drop <id,id>` | Leave cards out of that set | none |
-| `--opus-title "<text>"` | Your own name for the magnum-opus card (shown at every level, since you typed it) | |
+| `--opus-title "<text>"` | Your own name for the magnum-opus card, shown at `minimal` and `standard`; at `full` the ticket's real name from `--tickets` leads when there is one | |
 | `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
 | `--genre <name>` | Name your musician match from a genre you know: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock`, `electronic`. The Conductor is Dr. Dre in hip-hop, Duke Ellington in jazz, Leonard Bernstein in classical | a mix |
 | `--show-spend` | Add the studio-bill card: your agents' tokens at API list prices. Off unless you ask, at every level | |
@@ -314,7 +315,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `streak` | Longest streak | git | longest run of days with a commit, plus a week-by-week grid (53 or 54 columns) in five shades | minimal |
 | `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
 | `areas` | Where you lived | git | top-level folders by commits | standard |
-| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more; else the projects of tickets your commits name (`--tickets`); else the repo's top-level folders. Each row: share of your commits, share made with agents, first to last month, and the agent credited most | minimal, with names hidden (see below) |
+| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more and none holds 90% of your commits; else the projects of tickets your commits name (`--tickets`; two or more when they'd replace a by-repo view); else your repos; else the repo's top-level folders. Each row: share of your commits, share made with agents, first to last month, and the agent credited most | minimal, with names hidden (see below) |
 | `lines` | Lines on the record | git or GitHub | lines written and deleted (see below) | minimal |
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
@@ -330,7 +331,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions: median minutes and prompts, and the share of first prompts that read as plan, build, fix, review or test. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
-| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key, and the ticket's project from `--tickets`, from standard; the ticket's title at full; `--opus-title` always |
+| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key, and the ticket's project from `--tickets`, from standard; at full, the ticket's title as the headline; below full, `--opus-title` |
 | `musician` ★ | The musician you're most like | your stats | see below | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
@@ -365,7 +366,7 @@ in `.jsonl` or `.ndjson` or the first line starts with `{`:
 {"key": "EX-12", "title": "Settings page", "status": "Done", "type": "Story", "labels": ["ui"], "assignee": "ada@example.com", "createdAt": "2026-11-01", "startedAt": "2026-11-02T09:00:00Z", "completedAt": "2026-11-05T17:30:00Z", "project": "Web"}
 ```
 
-`key` and `completedAt` are required; everything else is optional. Dates are ISO 8601, and `labels` is a
+`key` is required; everything else is optional. A ticket with no `completedAt` is still open: it can name your magnum opus (which then says "still in progress") but never counts as shipped. Dates are ISO 8601, and `labels` is a
 list or a comma-separated string. A coding agent can write this file from whatever tracker it can reach
 (an MCP server, the `jira` or `linear` CLI, or a tracker's API), so mergetape needs no tracker code.
 

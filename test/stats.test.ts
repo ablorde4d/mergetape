@@ -198,3 +198,18 @@ describe('languageOf', () => {
     expect(languageOf(path)).toBe(lang);
   });
 });
+
+describe('magnum opus from an open ticket', () => {
+  const opusCommits = [1, 2, 3].map((d) => ac(`2026-03-0${d}T10:00:00+00:00`, { subject: `feat: EX-9 step ${d}` }));
+  const ticket = (completed: boolean) => ({
+    key: 'EX-9', title: 'Big migration', status: completed ? 'Done' : 'In Progress', resolution: null, labels: [], created: null, started: null,
+    completed: completed ? { ms: Date.UTC(2026, 3, 1), year: 2026 } : null, project: 'Infra',
+  });
+  const run = (completed: boolean) =>
+    computeStats({ year: 2026, commits: opusCommits, sessions: [], caveats: [], tickets: { all: [ticket(completed)] as never, mine: [] } }).magnumOpus;
+
+  it('is marked open when its ticket has no completion date, and not when it does', () => {
+    expect(run(false)).toMatchObject({ key: 'EX-9', open: true, project: 'Infra' });
+    expect(run(true)!.open).toBeUndefined();
+  });
+});

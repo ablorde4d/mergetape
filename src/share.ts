@@ -172,6 +172,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
       ? {
           commits: s.magnumOpus.commits, sessions: s.magnumOpus.sessions, first: s.magnumOpus.first, last: s.magnumOpus.last,
           weeks: s.magnumOpus.weeks, weekly: copy(s.magnumOpus.weekly),
+          ...(s.magnumOpus.open ? { open: true } : {}),
         }
       : null,
     // Ticket counts, shares and medians only; project names wait for `standard`, titles for `full`.

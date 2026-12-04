@@ -81,8 +81,9 @@ const years = (hours: number) => {
 function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox): Node {
   const total = v.parts.reduce((s, p) => s + p.value, 0) || 1;
   const barH = Math.round(Math.min(box.height * 0.45, box.text * 5));
-  const wholeYears = Math.floor(total / 8766);
+  const wholeYears = v.unit === 'hours' ? Math.floor(total / 8766) : 0;
   const ticks = wholeYears >= 1 && wholeYears <= 12 ? Array.from({ length: wholeYears }, (_, i) => (i + 1) * 8766) : [];
+  const amount = (n: number) => (v.unit === 'hours' ? `${years(n)}` : Math.round(n).toLocaleString('en-US'));
   return col({ width: '100%', height: box.height, justifyContent: 'center' }, [
     row({ width: '100%', height: barH, position: 'relative' }, [
       ...v.parts.map((p, i) => el('div', {
@@ -94,7 +95,7 @@ function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox): Node {
       })),
     ]),
     row({ width: '100%', marginTop: 14, gap: box.text * 2, flexWrap: 'wrap' }, v.parts.map((p, i) =>
-      label(`${p.faded ? '○' : '●'} ${years(p.value)} ${p.label}`, box.text, i === 0 ? THEME.ink : THEME.brown),
+      label(`${p.faded ? '○' : '●'} ${amount(p.value)} ${p.label}`, box.text, i === 0 ? THEME.ink : THEME.brown),
     )),
     ...(ticks.length ? [label('red ticks: each full year of round-the-clock work', Math.round(box.text * 0.85), THEME.brown, { marginTop: 6 })] : []),
   ]);

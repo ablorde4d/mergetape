@@ -198,7 +198,8 @@ const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ?
 /**
  * The neutral tickets file a coding agent can write from any tracker it can reach, one JSON object a line:
  * {"key","title","status","type","labels","assignee","createdAt","startedAt","completedAt","project"}.
- * `key` and `completedAt` are required; dates are ISO 8601; `labels` is a list or a comma-separated string.
+ * `key` is required; a ticket with no `completedAt` is still open: it can name your magnum opus but never
+ * counts as shipped. Dates are ISO 8601; `labels` is a list or a comma-separated string.
  */
 function fromJsonl(body: string): Parsed {
   let badDates = 0;
@@ -216,7 +217,7 @@ function fromJsonl(body: string): Parsed {
       continue;
     }
     const key = text(row.key);
-    if (!key || !text(row.completedAt)) {
+    if (!key) {
       skipped++;
       continue;
     }
@@ -264,7 +265,7 @@ export async function readTickets(paths: string[]): Promise<{ tickets: Ticket[];
   }
   const caveats: Caveat[] = [];
   if (badDates) caveats.push({ text: `Tickets: ${badDates === 1 ? '1 date' : `${badDates} dates`} could not be read and ${badDates === 1 ? 'was' : 'were'} left out` });
-  if (skipped) caveats.push({ text: `Tickets: skipped ${skipped} ${skipped === 1 ? 'row' : 'rows'} without a ticket key (or, in a JSON-lines file, a completion date)` });
+  if (skipped) caveats.push({ text: `Tickets: skipped ${skipped} ${skipped === 1 ? 'row' : 'rows'} without a ticket key` });
   return { tickets: [...byKey.values()], caveats };
 }
 

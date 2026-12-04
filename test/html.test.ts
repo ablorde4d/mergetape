@@ -90,3 +90,22 @@ describe('renderHtml', () => {
     expect(html).not.toContain('class="viz"');
   });
 });
+
+describe('split bar labels', () => {
+  const page = (visual: Card['visual']) =>
+    renderHtml([{ id: 'bug-feature', side: 'A', tag: 'SIDE A · 2026', hash: 'abc1234', label: 'X', command: '$ x', big: '1', caption: 'c', footer: 'f', track: 't', visual } as Card], { displayName: 'Ada', year: 2026 });
+
+  it('says plain counts for count bars, never years', () => {
+    const html = page({ kind: 'split', unit: 'count', parts: [{ label: 'bugs', value: 354 }, { label: 'features', value: 556, faded: true }] });
+    expect(html).toContain('● 354 bugs');
+    expect(html).toContain('○ 556 features');
+    expect(html).not.toContain(' yr ');
+    expect(html).not.toContain('round-the-clock');
+  });
+
+  it('keeps years and year ticks for hours', () => {
+    const html = page({ kind: 'split', unit: 'hours', parts: [{ label: 'top-level', value: 22_067 }] });
+    expect(html).toContain('● 2.5 yr top-level');
+    expect(html).toContain('red ticks: each full year of round-the-clock work');
+  });
+});
