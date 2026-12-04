@@ -29,7 +29,7 @@ export function runGit(cwd: string, args: string[]): Promise<GitResult> {
 const RS = '\x1e';
 const US = '\x1f';
 const GS = '\x1d';
-const FORMAT = `${RS}%H${US}%aN${US}%aE${US}%aI${US}%P${US}%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1d)${US}`;
+const FORMAT = `${RS}%H${US}%s${US}%aN${US}%aE${US}%aI${US}%P${US}%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1d)${US}`;
 
 const verify = async (repo: string, ref: string) => (await runGit(repo, ['rev-parse', '-q', '--verify', `${ref}^{commit}`])).code === 0;
 
@@ -65,9 +65,9 @@ function parseCoAuthor(raw: string): { name: string; email: string } | null {
 
 function parseRecord(repo: string, rec: string): CommitEvent | null {
   const parts = rec.split(US);
-  if (parts.length < 7) return null;
-  const [sha, authorName, authorEmail, authoredAt, parents, trailers, rest] = parts as [
-    string, string, string, string, string, string, string,
+  if (parts.length < 8) return null;
+  const [sha, subject, authorName, authorEmail, authoredAt, parents, trailers, rest] = parts as [
+    string, string, string, string, string, string, string, string,
   ];
   const coAuthors = trailers
     .split(GS)
@@ -81,6 +81,7 @@ function parseRecord(repo: string, rec: string): CommitEvent | null {
     kind: 'commit',
     repo,
     sha,
+    subject,
     authorName,
     authorEmail,
     authoredAt,

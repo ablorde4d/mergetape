@@ -36,6 +36,8 @@ export type Deps = {
   sleep?: (ms: number) => Promise<void>;
   /** Reads `gh auth token`; injectable so tests never use the machine's real GitHub login. */
   runGh?: () => Promise<string | null>;
+  /** The clock for "the year so far"; injectable for reproducible tests. */
+  now?: () => Date;
 };
 
 class UsageError extends Error {}
@@ -296,7 +298,7 @@ export async function main(
 
     // 4. Numbers, then the privacy filter, then everything that renders.
     const attributed = attribute(commits, prs, identity, opts.extraAgents);
-    const stats = computeStats({ year: opts.year, commits: attributed, sessions, caveats });
+    const stats = computeStats({ year: opts.year, commits: attributed, sessions, caveats, now: (deps.now ?? (() => new Date()))() });
     const shareable = filterStats(stats, opts.share);
     const cards = buildCards(shareable, { displayName, drop: opts.drop });
 

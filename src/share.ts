@@ -18,6 +18,15 @@ type MinimalStats = {
   latestNight: { localTime: string; date: string; repo?: string; sha?: string } | null;
   topLanguages: YearStats['topLanguages'];
   agentSessions: { count: number; hours: number; byAgent: Record<string, number>; outputTokens?: number | null } | null;
+  minutesPerCommit: number | null;
+  biggestDay: YearStats['biggestDay'];
+  goldenHour: YearStats['goldenHour'];
+  nightOwl: YearStats['nightOwl'];
+  weeklyGrid: number[][];
+  genre: YearStats['genre'];
+  remixes: number;
+  openingClosing: { opening: { date: string; time: string; subject?: string }; closing: { date: string; time: string; subject?: string } } | null;
+  modelDebuts: YearStats['modelDebuts'];
 };
 
 export type FilteredStats = MinimalStats & {
@@ -63,6 +72,21 @@ export function filterStats(s: YearStats, level: ShareLevel): Shareable {
     agentSessions: s.agentSessions
       ? { count: s.agentSessions.count, hours: s.agentSessions.hours, byAgent: knownByAgent(s.agentSessions.byAgent) }
       : null,
+    minutesPerCommit: s.minutesPerCommit,
+    biggestDay: copy(s.biggestDay),
+    goldenHour: copy(s.goldenHour),
+    nightOwl: copy(s.nightOwl),
+    weeklyGrid: copy(s.weeklyGrid),
+    genre: copy(s.genre),
+    remixes: s.remixes,
+    // Commit subjects are free text: the moments keep their date and time only.
+    openingClosing: s.openingClosing
+      ? {
+          opening: { date: s.openingClosing.opening.date, time: s.openingClosing.opening.time },
+          closing: { date: s.openingClosing.closing.date, time: s.openingClosing.closing.time },
+        }
+      : null,
+    modelDebuts: copy(s.modelDebuts),
   };
   if (level === 'standard') {
     // Custom agent names and model labels are the user's own free text: shown from `standard` up.

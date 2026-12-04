@@ -8,7 +8,7 @@ const me: Identity = { names: ['Ada Example'], emails: ['ada@example.com'], gith
 
 export function commit(sha: string, over: Partial<CommitEvent> = {}): CommitEvent {
   return {
-    kind: 'commit', repo: 'example-app', sha, authorName: 'Ada Example', authorEmail: 'ada@example.com',
+    kind: 'commit', repo: 'example-app', sha, subject: 'feat: x', authorName: 'Ada Example', authorEmail: 'ada@example.com',
     authoredAt: '2026-03-01T10:00:00+00:00', isMerge: false, coAuthors: [], files: [], ...over,
   };
 }

@@ -2,6 +2,8 @@ export type CommitEvent = {
   kind: 'commit';
   repo: string;
   sha: string;
+  /** First line of the commit message. Free text: shared only at `full`. */
+  subject: string;
   authorName: string;
   authorEmail: string;
   /** ISO 8601 with the author's own UTC offset, e.g. 2026-12-31T23:30:00-05:00 */

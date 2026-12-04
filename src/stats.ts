@@ -1,5 +1,9 @@
 import type { AttributedCommit } from './attribute.js';
 import { caveatLines, type Caveat } from './caveats.js';
+import {
+  biggestDay, genreOf, goldenHour, isRevert, localDate, localTime, minutesPerCommit, modelDebuts, nightOwl, openingClosing,
+  weeklyGrid, type Moment, type Prefix,
+} from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
 
@@ -17,6 +21,18 @@ export type YearStats = {
   topAreas: { path: string; commits: number }[];
   repos: { name: string; commits: number }[];
   agentSessions: { count: number; hours: number; byAgent: Record<string, number>; outputTokens: number | null } | null;
+  /** "One commit every N minutes" over the year so far. */
+  minutesPerCommit: number | null;
+  biggestDay: { date: string; commits: number } | null;
+  goldenHour: { hour: number; commits: number } | null;
+  nightOwl: { commits: number; pct: number } | null;
+  /** Sunday-first weeks of 7 shades (0–4); [] with no commits. */
+  weeklyGrid: number[][];
+  genre: { prefix: Prefix; pct: number }[];
+  remixes: number;
+  /** Subjects are free text: `full` only. */
+  openingClosing: { opening: Moment; closing: Moment } | null;
+  modelDebuts: { model: string; date: string }[];
   caveats: string[];
 };
 
@@ -24,8 +40,6 @@ export type YearStats = {
 const MAX_SESSION_HOURS = 12;
 const TOP = 5;
 
-const localDate = (iso: string) => iso.slice(0, 10);
-const localTime = (iso: string) => iso.slice(11, 16);
 
 function bump(m: Map<string, number>, k: string, by = 1) {
   m.set(k, (m.get(k) ?? 0) + by);
@@ -98,6 +112,8 @@ export function computeStats(input: {
   commits: AttributedCommit[];
   sessions: AgentSessionEvent[];
   caveats: Caveat[];
+  /** The clock for "the year so far"; defaults to the end of the year so results are reproducible. */
+  now?: Date;
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const commits = {
@@ -176,6 +192,15 @@ export function computeStats(input: {
     topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
     agentSessions: sessionStats(input.sessions),
+    minutesPerCommit: minutesPerCommit(input.year, mine.length, input.now ?? new Date(Date.UTC(input.year + 1, 0, 1))),
+    biggestDay: biggestDay(mine),
+    goldenHour: goldenHour(mine),
+    nightOwl: nightOwl(mine),
+    weeklyGrid: weeklyGrid(input.year, days),
+    genre: genreOf(mine),
+    remixes: mine.filter((c) => isRevert(c.subject)).length,
+    openingClosing: openingClosing(mine),
+    modelDebuts: modelDebuts(mine),
     caveats: caveatLines(input.caveats, 'full'),
   };
 }

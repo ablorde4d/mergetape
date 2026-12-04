@@ -8,7 +8,7 @@ let n = 0;
 function ac(authoredAt: string, over: Partial<AttributedCommit> = {}): AttributedCommit {
   n++;
   return {
-    kind: 'commit', repo: 'example-app', sha: `sha${n}`, authorName: 'Ada Example', authorEmail: 'ada@example.com',
+    kind: 'commit', repo: 'example-app', sha: `sha${n}`, subject: 'feat: x', authorName: 'Ada Example', authorEmail: 'ada@example.com',
     authoredAt, isMerge: false, coAuthors: [], files: [], owner: 'you', mode: 'solo', agents: [], models: [], customModels: [], ...over,
   };
 }

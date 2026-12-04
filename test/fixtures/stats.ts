@@ -31,6 +31,18 @@ export function sensitiveStats(): YearStats {
     ],
     repos: [{ name: 'private-repo', commits: 15400 }],
     agentSessions: { count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200, 'CANARY-TOOL': 3 }, outputTokens: 123456789 },
-    caveats: ['private-repo: history is shallow', 'project /home/u/clientco skipped'],
+    minutesPerCommit: 34,
+  biggestDay: { date: '2026-03-10', commits: 120 },
+  goldenHour: { hour: 22, commits: 1400 },
+  nightOwl: { commits: 900, pct: 6 },
+  weeklyGrid: Array.from({ length: 53 }, (_, w) => Array.from({ length: 7 }, (_, d) => (w + d) % 5)),
+  genre: [{ prefix: 'feat', pct: 40 }, { prefix: 'fix', pct: 30 }, { prefix: 'other', pct: 30 }],
+  remixes: 14,
+  openingClosing: {
+    opening: { date: '2026-01-02', time: '09:15', subject: 'feat: ACME-CORP-SECRET kickoff' },
+    closing: { date: '2026-12-03', time: '18:40', subject: 'fix: customer-x hotfix' },
+  },
+  modelDebuts: [{ model: 'Claude Opus 5', date: '2026-02-01' }, { model: 'Claude Opus 5.5', date: '2026-09-01' }],
+  caveats: ['private-repo: history is shallow', 'project /home/u/clientco skipped'],
   };
 }
