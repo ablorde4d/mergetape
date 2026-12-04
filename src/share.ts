@@ -21,6 +21,7 @@ type MinimalStats = {
   topLanguages: YearStats['topLanguages'];
   agentSessions: { count: number; hours: number; byAgent: Record<string, number>; outputTokens?: number | null } | null;
   minutesPerCommit: number | null;
+  daysElapsed: number;
   biggestDay: YearStats['biggestDay'];
   goldenHour: YearStats['goldenHour'];
   nightOwl: YearStats['nightOwl'];
@@ -117,6 +118,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
       ? { count: s.agentSessions.count, hours: s.agentSessions.hours, byAgent: knownByAgent(s.agentSessions.byAgent) }
       : null,
     minutesPerCommit: s.minutesPerCommit,
+    daysElapsed: s.daysElapsed,
     biggestDay: copy(s.biggestDay),
     goldenHour: copy(s.goldenHour),
     nightOwl: copy(s.nightOwl),

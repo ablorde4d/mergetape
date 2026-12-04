@@ -132,6 +132,14 @@ function years(hours: number): string {
   return y >= 1 ? y.toFixed(1) : y.toFixed(2);
 }
 
+/** Hours over the year as an everyday picture: "about 18 hours of every day", or minutes when under an hour. */
+export function dailyShare(hours: number, days: number): string {
+  const perDay = hours / Math.max(1, days);
+  if (perDay >= 1) return `about ${Math.min(24, Math.round(perDay))} hours of every day`;
+  const minutes = Math.max(1, Math.round(perDay * 60));
+  return `about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} a day`;
+}
+
 /** A share for display; a credited agent with a sliver of the commits shows "<1%", never "0%". */
 export function sharePct(part: number, whole: number): string {
   if (whole <= 0 || part <= 0) return '0%';
@@ -301,9 +309,9 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     const agents = Object.entries(a.byAgent).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0]));
     out.push({
       id: 'hours-with', label: 'HOURS WITH YOUR AGENTS', command: '$ agentsview sessions | union --hours',
-      big: fmt(a.hours), caption: `hours with at least one agent open · ${plural(a.count, 'session')}`,
+      big: fmt(a.hours), caption: `hours with at least one agent open · ${dailyShare(a.hours, s.daysElapsed)}`,
       lines: agents.slice(0, 5).map(([name, n]) => ({ text: name, value: plural(n, 'session') })),
-      footer: 'overlapping sessions counted once', track: `${plural(a.hours, 'hour')} with your agents`,
+      footer: `overlapping sessions counted once · ${plural(a.count, 'session')}`, track: `${plural(a.hours, 'hour')} with your agents`,
     });
   }
 

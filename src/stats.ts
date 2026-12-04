@@ -31,6 +31,8 @@ export type YearStats = {
   agentSessions: { count: number; hours: number; byAgent: Record<string, number>; outputTokens: number | null } | null;
   /** "One commit every N minutes" over the year so far. */
   minutesPerCommit: number | null;
+  /** Days of the year so far (the whole year once it's over): the base for "per day" comparisons. */
+  daysElapsed: number;
   biggestDay: { date: string; commits: number } | null;
   goldenHour: { hour: number; commits: number } | null;
   nightOwl: { commits: number; pct: number } | null;
@@ -270,6 +272,7 @@ export function computeStats(input: {
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
     agentSessions: sessionStats(topSessions),
     minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
+    daysElapsed: daysElapsed(input.year, now),
     biggestDay: peakDay,
     goldenHour: goldenHour(mine),
     nightOwl: owl,
