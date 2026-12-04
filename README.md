@@ -148,6 +148,8 @@ Open a session in your repo and say "make my mergetape" (or ask for your coding 
 5. **Drafts your post:** picks 3 or 4 standout cards from your numbers, writes a plain post in your voice and
    hands over the text and card file paths. It never posts for you, and reminds you to check employer policy
    on work repos.
+6. **Offers a private link:** if your agent can publish pages (Claude artifacts, for example), it offers to
+   publish the click-through deck privately and hands you the link. Nothing is shared until you share it.
 
 **Privacy vs. running the CLI directly.** The CLI uploads nothing; anything your agent reads passes through
 its model provider, which the skill flags before running. For mergetape's output, it stays at `--share minimal`
