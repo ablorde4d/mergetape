@@ -15,6 +15,7 @@ import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from './connectors/codex.js';
 import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
+import { antigravityConnector } from './connectors/antigravity.js';
 import { dedupeSessions } from './connectors/dedupe.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
@@ -236,6 +237,8 @@ async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): P
       parts[1]!.caveats.push({ text: "Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out" });
     }
   }
+  // agentsview doesn't read the Antigravity data folders apps like T3 Code give it; duplicates are dropped below.
+  parts.push(await optional<AgentSessionEvent>(antigravityConnector, ctx));
   if (opts.codexLogs.length) parts.push(await optional<AgentSessionEvent>(makeCodexConnector(undefined, opts.codexLogs), ctx));
   if (opts.sessionsFiles.length) parts.push(await optional<AgentSessionEvent>(makeSessionsFileConnector(opts.sessionsFiles), ctx));
   return {

@@ -324,3 +324,26 @@ describe('sessions file', () => {
     expect(caveats).toEqual(['Sessions file: skipped 3 lines without an agent, id and valid start time']);
   });
 });
+
+describe('antigravityConnector', () => {
+  it("reads conversations from Antigravity's index, starting each when its brain folder was made", async () => {
+    const { DatabaseSync } = (await import('node:sqlite' as string)) as { DatabaseSync: new (p: string) => { exec(s: string): void; close(): void } };
+    const home = mkdtempSync(join(tmpdir(), 'mt-antigravity-'));
+    const dir = join(home, '.t3', 'userdata', 'providers', 'antigravity', 'abc', 'antigravity-acp');
+    mkdirSync(join(dir, 'brain', 'top'), { recursive: true });
+    const db = new DatabaseSync(join(dir, 'conversation_summaries.db'));
+    db.exec(`CREATE TABLE conversation_summaries (conversation_id TEXT, step_count INT, last_modified_time TEXT, workspace_uris TEXT, parent_conversation_id TEXT);
+      INSERT INTO conversation_summaries VALUES
+        ('top', 40, '2026-12-03 05:00:00.123456789+00:00', '["file:///home/me/worktrees/app"]', ''),
+        ('child', 12, '2026-12-03 04:30:00+00:00', '[]', 'top'),
+        ('setup', 0, '0001-01-01 00:00:00+00:00', '[]', ''),
+        ('never', 5, '0001-01-01 00:00:00+00:00', '[]', '');`);
+    db.close();
+    const { antigravityConnector } = await import('../src/connectors/antigravity.js');
+    const out = await sessions(antigravityConnector.collect(ctx(home, [])));
+    expect(out.map((s) => s.sessionId).sort()).toEqual(['child', 'top']);
+    const top = out.find((s) => s.sessionId === 'top')!;
+    expect(top).toMatchObject({ agent: 'Antigravity', source: 'antigravity', endedAt: '2026-12-03T05:00:00.123Z', project: '/home/me/worktrees/app', topLevel: true });
+    expect(out.find((s) => s.sessionId === 'child')).toMatchObject({ topLevel: false, startedAt: '2026-12-03T04:30:00.000Z' });
+  });
+});
