@@ -4,7 +4,7 @@ import { commitSubjectsIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
-const isRollout = (n: string) => n.startsWith('rollout-') && n.endsWith('.jsonl');
+const isRollout = (n: string) => n.startsWith('rollout-') && (n.endsWith('.jsonl') || n.endsWith('.jsonl.zst'));
 
 /**
  * Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl, or, with `dirs`, every rollout under

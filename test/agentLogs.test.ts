@@ -1,5 +1,6 @@
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import * as zlib from 'node:zlib';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -271,5 +272,30 @@ describe('runAgentsview', () => {
     await withFakeAgentsview(`echo '${row}'; exit 3`, async () => {
       await expect(agentsviewConnector().collect(ctx(HOME, []))).rejects.toThrow(/exited with code 3/);
     });
+  });
+});
+
+describe('Codex logs copied from another machine', () => {
+  const rollout = (id: string, cmd: string) =>
+    [
+      { timestamp: '2026-05-02T10:00:00Z', type: 'session_meta', payload: { id, timestamp: '2026-05-02T10:00:00Z', cwd: '/Users/ada/code/app' } },
+      { timestamp: '2026-05-02T10:01:00Z', type: 'response_item', payload: { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd }) } },
+      { timestamp: '2026-05-02T10:02:00Z', type: 'event_msg', payload: { type: 'user_message', message: 'hi' } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n';
+
+  it('reads plain and zstd-compressed rollouts anywhere under the folder, with their commit commands', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-logs-'));
+    mkdirSync(join(dir, 'archived'), { recursive: true });
+    writeFileSync(join(dir, 'rollout-2026-05-02-a.jsonl'), rollout('a', "git commit -m 'fix: Handle the empty list'"));
+    const zstd = (zlib as { zstdCompressSync?: (b: Buffer) => Buffer }).zstdCompressSync!;
+    writeFileSync(join(dir, 'archived', 'rollout-2026-05-02-b.jsonl.zst'), zstd(Buffer.from(rollout('b', 'git status'))));
+    writeFileSync(join(dir, 'archived', '.rollout-2026-05-02-c.jsonl.zst.tmp'), 'partial copy');
+
+    const caveats: string[] = [];
+    const out = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', caveats)));
+    expect(out.map((s) => s.sessionId).sort()).toEqual(['a', 'b']);
+    expect(out.find((s) => s.sessionId === 'a')).toMatchObject({ agent: 'Codex', commitSubjects: ['fix handle the empty list'] });
+    expect(out.find((s) => s.sessionId === 'b')!.commitSubjects).toBeUndefined();
+    expect(caveats).toEqual([]);
   });
 });

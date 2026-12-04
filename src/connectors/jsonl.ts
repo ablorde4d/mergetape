@@ -2,9 +2,21 @@ import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import * as zlib from 'node:zlib';
+
+/** A file's text stream; `.zst` files (the Codex app compresses its logs) are decompressed on the fly. */
+function openText(path: string): NodeJS.ReadableStream {
+  if (!path.endsWith('.zst')) return createReadStream(path, { encoding: 'utf8' });
+  const make = (zlib as { createZstdDecompress?: () => NodeJS.ReadWriteStream }).createZstdDecompress;
+  if (!make) throw new Error(`${path} is zstd-compressed, which needs Node 22.15 or newer`);
+  const raw = createReadStream(path);
+  const out = make();
+  raw.on('error', (err) => out.emit('error', err));
+  return raw.pipe(out);
+}
 
 /**
- * Streams a JSON-lines file. Lines rejected by `wanted` are not parsed (cheap pre-filter);
+ * Streams a JSON-lines file (plain, or zstd-compressed when the name ends in `.zst`). Lines rejected by `wanted` are not parsed (cheap pre-filter);
  * lines that fail to parse are counted, not thrown, because a running session leaves a half-written line.
  */
 export async function readJsonl(
@@ -13,7 +25,7 @@ export async function readJsonl(
   wanted: (line: string) => boolean = () => true,
 ): Promise<{ skipped: number }> {
   let skipped = 0;
-  const rl = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
+  const rl = createInterface({ input: openText(path), crlfDelay: Infinity });
   for await (const line of rl) {
     if (!line.trim() || !wanted(line)) continue;
     let row: unknown;
