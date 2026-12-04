@@ -2,7 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
 import type { Card, CardLine } from '../cards.js';
+import { col, el, row, type Child, type Node } from './nodes.js';
 import { THEME, vinylDataUri } from './theme.js';
+import { visualNode } from './visuals.js';
 
 export type PngSize = 'square' | 'story';
 const DIMENSIONS: Record<PngSize, { width: number; height: number }> = {
@@ -10,10 +12,16 @@ const DIMENSIONS: Record<PngSize, { width: number; height: number }> = {
   story: { width: 1080, height: 1920 },
 };
 
-/** Type sizes per format: the story uses the same layout with more air. */
-const SCALE: Record<PngSize, { pad: number; label: number; command: number; bigMax: number; caption: number; line: number; footer: number; gap: number }> = {
-  square: { pad: 72, label: 24, command: 22, bigMax: 230, caption: 38, line: 26, footer: 21, gap: 22 },
-  story: { pad: 88, label: 28, command: 26, bigMax: 280, caption: 46, line: 32, footer: 24, gap: 40 },
+/**
+ * Type sizes per format: the story uses the same layout with more air. `solo*` sizes are for cards
+ * with nothing under the caption; `visual` is the chart height and `text` its label size.
+ */
+const SCALE: Record<PngSize, {
+  pad: number; label: number; command: number; bigMax: number; soloBigMax: number; caption: number; soloCaption: number;
+  line: number; footer: number; gap: number; visual: number; text: number;
+}> = {
+  square: { pad: 72, label: 24, command: 22, bigMax: 200, soloBigMax: 300, caption: 36, soloCaption: 48, line: 26, footer: 21, gap: 22, visual: 330, text: 22 },
+  story: { pad: 88, label: 28, command: 26, bigMax: 280, soloBigMax: 420, caption: 48, soloCaption: 68, line: 38, footer: 24, gap: 44, visual: 700, text: 30 },
 };
 
 const SERIF = 'Source Serif 4';
@@ -40,11 +48,6 @@ function loadFonts(): Promise<Font[]> {
   return fonts;
 }
 
-type Child = Node | string;
-type Node = { type: string; props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; children?: Child[] | Child } };
-const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });
-const row = (style: Record<string, unknown>, children: Child[]) => el('div', { display: 'flex', flexDirection: 'row', ...style }, children);
-const col = (style: Record<string, unknown>, children: Child[]) => el('div', { display: 'flex', flexDirection: 'column', ...style }, children);
 
 /** JetBrains Mono glyphs are 0.6em wide; Source Serif semibold averages about 0.62em with spacing. */
 const MONO_EM = 0.6;
@@ -78,13 +81,14 @@ function lineNode(l: CardLine, width: number, size: number): Node {
   ]);
 }
 
-/** The weekly grid as flex rows (satori has no CSS grid): 7 rows of week columns. */
-function gridNode(grid: number[][], width: number): Node {
+/** The weekly grid as flex rows (satori has no CSS grid): 7 rows of week columns, cells as tall as fit. */
+function gridNode(grid: number[][], width: number, height: number): Node {
   const weeks = grid.length;
-  const gap = 2;
+  const gap = 3;
   const cell = Math.floor((width - gap * (weeks - 1)) / weeks);
+  const tall = Math.max(cell, Math.min(cell * 3, Math.floor((height - gap * 6) / 7)));
   return col({ gap }, Array.from({ length: 7 }, (_, d) =>
-    row({ gap }, grid.map((w) => el('div', { width: cell, height: cell, backgroundColor: THEME.shades[w[d] ?? 0] }))),
+    row({ gap }, grid.map((w) => el('div', { width: cell, height: tall, backgroundColor: THEME.shades[w[d] ?? 0] }))),
   ));
 }
 
@@ -93,12 +97,18 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
   const { width, height } = DIMENSIONS[size];
   const k = SCALE[size];
   const inner = width - k.pad * 2;
-  const bigSize = fitSize(card.big, inner, k.bigMax);
   const lines = card.lines ?? [];
-  const maxLines = size === 'story' ? 12 : card.grid ? 4 : 8;
-  const lineSize = lines.length > 6 && size === 'square' ? Math.round(k.line * 0.85) : k.line;
+  const solo = !card.visual && !card.grid?.length && lines.length === 0;
+  const bigSize = fitSize(card.big, inner, solo ? k.soloBigMax : k.bigMax);
+  const story = size === 'story';
+  const maxLines = card.visual ? (story ? 8 : card.visual.kind === 'timeline' ? 4 : 2) : story ? 12 : card.grid ? 4 : 8;
+  const lineSize = lines.length > 6 && !story ? Math.round(k.line * 0.85) : k.line;
   const vinyl = card.id === 'hero' || card.id === 'back-cover';
-  const disc = size === 'story' ? 900 : 760;
+  const disc = story ? 900 : 760;
+  // The chart stays clear of the vinyl disc in the bottom-right corner.
+  const visualWidth = vinyl ? Math.round(inner * 0.6) : inner;
+  const shown = lines.slice(0, maxLines);
+  const visualHeight = Math.round(k.visual * (card.visual?.kind === 'timeline' ? 0.45 : 1) - (story ? 0 : Math.max(0, shown.length - 1) * k.line * 1.45));
 
   const head: Child[] = [
     row({ justifyContent: 'space-between', borderBottom: `2px solid ${THEME.rule}`, paddingBottom: 14, fontFamily: MONO, fontSize: k.label, letterSpacing: 3, color: THEME.brown }, [
@@ -109,12 +119,19 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
   ];
   const body: Child[] = [
     el('div', { display: 'flex', fontFamily: SERIF, fontWeight: 600, fontSize: bigSize, lineHeight: 1.02, color: THEME.ink, marginTop: k.gap, letterSpacing: -bigSize * 0.02 }, card.big),
-    el('div', { display: 'flex', fontFamily: SERIF, fontStyle: 'italic', fontSize: k.caption, lineHeight: 1.3, color: THEME.ink, marginTop: k.gap * 0.6, maxWidth: inner, flexWrap: 'wrap' }, card.caption),
+    el('div', { display: 'flex', fontFamily: SERIF, fontStyle: 'italic', fontSize: solo ? k.soloCaption : k.caption, lineHeight: 1.3, color: THEME.ink, marginTop: k.gap * 0.6, maxWidth: inner, flexWrap: 'wrap' }, card.caption),
   ];
-  if (lines.length) {
-    body.push(col({ marginTop: k.gap, borderTop: `1px solid ${THEME.rule}`, paddingTop: 12 }, lines.slice(0, maxLines).map((l) => lineNode(l, inner, lineSize))));
+  if (shown.length) {
+    body.push(col({ marginTop: k.gap, borderTop: `1px solid ${THEME.rule}`, paddingTop: 12 }, shown.map((l) => lineNode(l, inner, lineSize))));
   }
-  if (card.grid?.length) body.push(el('div', { display: 'flex', marginTop: k.gap }, [gridNode(card.grid, vinyl ? inner * 0.6 : inner)]));
+  if (card.grid?.length) {
+    body.push(el('div', { display: 'flex', marginTop: k.gap * 1.5 }, [gridNode(card.grid, vinyl ? inner * 0.6 : inner, story ? 420 : 300)]));
+  }
+  if (card.visual) {
+    body.push(el('div', { display: 'flex', width: visualWidth, marginTop: k.gap * 1.6 }, [
+      visualNode(card.visual, { width: visualWidth, height: visualHeight, text: k.text }),
+    ]));
+  }
 
   const tree = el(
     'div',
@@ -122,8 +139,8 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
     [
       ...(vinyl ? [{ type: 'img', props: { src: vinylDataUri(disc), width: disc, height: disc, style: { position: 'absolute', right: -disc * 0.42, bottom: -disc * 0.42 } } } as Node] : []),
       ...head,
-      // The story keeps the square's layout and centres it in the extra height.
-      col({ flexGrow: 1, justifyContent: size === 'story' ? 'center' : 'flex-start', paddingBottom: k.pad }, body),
+      // The body is centred in the space between the header and the pinned footer.
+      col({ flexGrow: 1, justifyContent: 'center', paddingBottom: k.footer * 2.4 }, body),
       row(
         // On vinyl cards the footer stops where the disc begins.
         { position: 'absolute', left: k.pad, right: vinyl ? disc * 0.58 + 24 : k.pad, bottom: k.pad * 0.7, justifyContent: 'space-between', borderTop: `2px solid ${THEME.rule}`, paddingTop: 12, fontFamily: MONO, fontSize: k.footer, color: THEME.brown },

@@ -1,0 +1,37 @@
+/**
+ * A tiny element tree in the shape satori takes (type, props.style, props.children). The PNG
+ * renderer hands it to satori; the HTML page serialises the same tree with `toHtml`, so a visual is
+ * drawn once for both.
+ */
+export type Child = Node | string;
+export type Node = {
+  type: string;
+  props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; children?: Child[] | Child };
+};
+
+export const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });
+export const row = (style: Record<string, unknown>, children: Child[]) => el('div', { display: 'flex', flexDirection: 'row', ...style }, children);
+export const col = (style: Record<string, unknown>, children: Child[]) => el('div', { display: 'flex', flexDirection: 'column', ...style }, children);
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/** CSS properties that take a bare number; every other number is in px. */
+const UNITLESS = new Set(['flexGrow', 'flexShrink', 'opacity', 'lineHeight', 'fontWeight', 'zIndex']);
+
+/**
+ * The tree as HTML with inline styles. `colors` maps literal colours to CSS expressions, so the page
+ * can swap THEME values for its variables (and follow dark mode).
+ */
+export function toHtml(node: Child, colors: Record<string, string> = {}): string {
+  if (typeof node === 'string') return esc(node);
+  const css = Object.entries(node.props.style ?? {})
+    .map(([k, v]) => {
+      let value = typeof v === 'number' && !UNITLESS.has(k) ? `${v}px` : String(v);
+      for (const [from, to] of Object.entries(colors)) value = value.split(from).join(to);
+      return `${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}:${value}`;
+    })
+    .join(';');
+  const kids = node.props.children;
+  const inner = (Array.isArray(kids) ? kids : kids === undefined ? [] : [kids]).map((k) => toHtml(k, colors)).join('');
+  return `<${node.type}${css ? ` style="${esc(css)}"` : ''}>${inner}</${node.type}>`;
+}

@@ -1,0 +1,196 @@
+import type { Visual } from '../cards.js';
+import { col, el, row, type Child, type Node } from './nodes.js';
+import { THEME } from './theme.js';
+
+const MONO = 'JetBrains Mono';
+const BAR = THEME.shades[3];
+const SOFT = THEME.shades[1];
+
+/**
+ * Sizes for one visual: `width` and `height` in px, `text` the mono label size. Horizontal sizes are
+ * flex shares or percentages, so the same tree also fits a narrower HTML page.
+ */
+export type VisualBox = { width: number; height: number; text: number };
+
+const label = (text: string, size: number, color: string = THEME.brown, style: Record<string, unknown> = {}) =>
+  el('div', { display: 'flex', fontFamily: MONO, fontSize: size, lineHeight: 1.2, color, ...style }, text);
+
+/** Columns on a baseline, labels underneath. Zero bars keep a thin stub so the rhythm stays visible. */
+function bars(v: Extract<Visual, { kind: 'bars' }>, box: VisualBox): Node {
+  const max = Math.max(1, ...v.bars.map((b) => b.value));
+  const labelled = v.bars.some((b) => b.label);
+  const plotH = box.height - (labelled ? box.text * 1.2 + 10 : 0);
+  const gap = v.bars.length > 30 ? 3 : v.bars.length > 14 ? 6 : 14;
+  return col({ width: '100%', height: box.height }, [
+    row({ width: '100%', height: plotH, alignItems: 'flex-end', gap, borderBottom: `2px solid ${THEME.rule}` },
+      v.bars.map((b) => el('div', {
+        display: 'flex', flexGrow: 1, flexBasis: 0,
+        height: Math.max(3, Math.round((b.value / max) * (plotH - 4))),
+        backgroundColor: b.accent ? THEME.accent : b.value === 0 ? SOFT : BAR,
+      })),
+    ),
+    ...(labelled
+      ? [row({ width: '100%', gap, marginTop: 8 }, v.bars.map((b) =>
+          el('div', { display: 'flex', flexGrow: 1, flexBasis: 0, justifyContent: 'center', overflow: 'visible' },
+            b.label ? [label(b.label, box.text, b.accent ? THEME.accent : THEME.brown)] : []),
+        ))]
+      : []),
+  ]);
+}
+
+/** The most dots drawn; past it the legend still gives the real counts. */
+const MAX_DOTS = 160;
+
+function dots(v: Extract<Visual, { kind: 'dots' }>, box: VisualBox): Node {
+  const solid = Math.min(v.solid, MAX_DOTS);
+  const faded = Math.min(v.faded, MAX_DOTS - solid);
+  const n = Math.max(1, solid + faded);
+  const legendH = box.text * 1.2 + 14;
+  const areaH = box.height - legendH;
+  // The largest dot (with a gap of a third of it) at which n dots fit the area in rows.
+  let d = 8;
+  for (let size = 96; size >= 8; size--) {
+    const step = size * 1.35;
+    const perRow = Math.floor((box.width + size * 0.35) / step);
+    if (perRow > 0 && Math.ceil(n / perRow) * step <= areaH + size * 0.35) {
+      d = size;
+      break;
+    }
+  }
+  const dot = (color: string, ring = false): Node => el('div', {
+    display: 'flex', width: d, height: d, borderRadius: d / 2,
+    ...(ring ? { border: `${Math.max(2, Math.round(d / 10))}px solid ${THEME.rule}` } : { backgroundColor: color }),
+  });
+  const legend: Child[] = [label(`● ${v.solid.toLocaleString('en-US')} top-level`, box.text, THEME.ink)];
+  if (v.faded > 0) legend.push(label(`○ ${(v.solid + v.faded).toLocaleString('en-US')} with subagents`, box.text, THEME.brown, { marginLeft: box.text * 2 }));
+  return col({ width: '100%', height: box.height, justifyContent: 'space-between' }, [
+    row({ width: '100%', flexWrap: 'wrap', gap: Math.round(d * 0.35), alignContent: 'flex-start' }, [
+      ...Array.from({ length: solid }, (_, i) => dot(i === solid - 1 ? THEME.accent : THEME.ink)),
+      ...Array.from({ length: faded }, () => dot(THEME.rule, true)),
+    ]),
+    row({ width: '100%', borderTop: `1px solid ${THEME.rule}`, paddingTop: 10 }, legend),
+  ]);
+}
+
+const years = (hours: number) => {
+  const y = hours / 8766;
+  return `${y >= 1 ? y.toFixed(1) : y.toFixed(2)} yr`;
+};
+
+/** One bar in parts, each sized by its value; year ticks beneath. */
+function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox): Node {
+  const total = v.parts.reduce((s, p) => s + p.value, 0) || 1;
+  const barH = Math.round(Math.min(box.height * 0.45, box.text * 5));
+  const wholeYears = Math.floor(total / 8766);
+  const ticks = wholeYears >= 1 && wholeYears <= 12 ? Array.from({ length: wholeYears }, (_, i) => (i + 1) * 8766) : [];
+  return col({ width: '100%', height: box.height, justifyContent: 'center' }, [
+    row({ width: '100%', height: barH, position: 'relative' }, [
+      ...v.parts.map((p, i) => el('div', {
+        display: 'flex', flexGrow: p.value, flexBasis: 0, height: barH,
+        backgroundColor: p.faded ? SOFT : i === 0 ? THEME.ink : BAR,
+      })),
+      ...ticks.map((t) => el('div', {
+        display: 'flex', position: 'absolute', left: `${(t / total) * 100}%`, top: -8, width: 3, height: barH + 16, backgroundColor: THEME.accent,
+      })),
+    ]),
+    row({ width: '100%', marginTop: 14, gap: box.text * 2, flexWrap: 'wrap' }, v.parts.map((p, i) =>
+      label(`${p.faded ? '○' : '●'} ${years(p.value)} ${p.label}`, box.text, i === 0 ? THEME.ink : THEME.brown),
+    )),
+    ...(ticks.length ? [label('red ticks: each full year of round-the-clock work', Math.round(box.text * 0.85), THEME.brown, { marginTop: 6 })] : []),
+  ]);
+}
+
+const TINTS = [THEME.shades[4], THEME.shades[3], THEME.shades[2], THEME.shades[1], THEME.rule];
+
+/** A bar per row split into classes; a swatch legend on top. */
+function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox): Node {
+  const legendH = box.text * 1.2 + 16;
+  const rowH = Math.min(box.text * 6.5, (box.height - legendH) / Math.max(1, v.rows.length));
+  const barH = Math.max(10, Math.round(rowH * 0.42));
+  const text = Math.round(Math.min(box.text * 1.15, rowH / 3));
+  return col({ width: '100%', height: box.height }, [
+    row({ width: '100%', gap: text * 1.5, marginBottom: 16, flexWrap: 'wrap' }, v.legend.map((l, i) =>
+      row({ alignItems: 'center', gap: 6 }, [el('div', { display: 'flex', width: text, height: text, backgroundColor: TINTS[i % TINTS.length] }), label(l, text)]),
+    )),
+    ...v.rows.map((r) => {
+      const sum = r.parts.reduce((s, x) => s + x, 0);
+      return col({ width: '100%', height: rowH, justifyContent: 'center' }, [
+        row({ width: '100%', justifyContent: 'space-between', marginBottom: 6 }, [
+          row({ gap: text * 0.6 }, [...(r.accent ? [label(r.accent, text, THEME.accent)] : []), label(r.label, text, THEME.ink)]),
+          ...(r.note ? [label(r.note, text)] : []),
+        ]),
+        row({ width: '100%', height: barH, backgroundColor: THEME.shades[0] },
+          sum > 0
+            ? r.parts.map((x, i) => el('div', { display: 'flex', flexGrow: x, flexBasis: 0, height: barH, backgroundColor: TINTS[i % TINTS.length] }))
+            : []),
+      ]);
+    }),
+  ]);
+}
+
+/** Label, a track with its fill, and a note per row. */
+function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox): Node {
+  const rowH = Math.min(box.text * 6, box.height / Math.max(1, v.rows.length));
+  const barH = Math.max(10, Math.round(rowH * 0.36));
+  const text = Math.round(Math.min(box.text * 1.2, rowH / 3));
+  return col({ width: '100%', height: box.height, justifyContent: 'center' }, v.rows.map((r) =>
+    col({ width: '100%', height: rowH, justifyContent: 'center' }, [
+      row({ width: '100%', justifyContent: 'space-between', marginBottom: 10 }, [
+        label(r.label, text, THEME.ink),
+        ...(r.note ? [label(r.note, text)] : []),
+      ]),
+      row({ width: '100%', height: barH, backgroundColor: THEME.shades[0] }, [
+        el('div', { display: 'flex', width: `${Math.round(Math.max(0, Math.min(1, r.value)) * 1000) / 10}%`, height: barH, backgroundColor: BAR }),
+      ]),
+    ]),
+  ));
+}
+
+/** A ruled box of label · value pairs, like the credits on a sleeve. */
+function notes(v: Extract<Visual, { kind: 'notes' }>, box: VisualBox): Node {
+  const rowH = Math.min(box.text * 3, (box.height - box.text * 4) / Math.max(1, v.rows.length));
+  const text = Math.round(Math.min(box.text * 1.45, rowH / 1.6));
+  return col({ width: '100%', maxHeight: box.height, border: `2px solid ${THEME.rule}`, padding: box.text, paddingTop: box.text * 0.8 }, [
+    label(v.title, Math.round(box.text * 0.85), THEME.brown, { letterSpacing: 3, marginBottom: box.text * 0.6 }),
+    ...v.rows.map((r) =>
+      row({ width: '100%', height: rowH, alignItems: 'center' }, [
+        label(r.label, text, THEME.ink),
+        el('div', { display: 'flex', flexGrow: 1, height: 2, marginLeft: 10, marginRight: 10, borderBottom: `2px dashed ${THEME.rule}` }),
+        label(r.value, text, THEME.accent),
+      ]),
+    ),
+  ]);
+}
+
+/** The year as a rule with month ticks; a dot per debut, numbered in order. */
+function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox): Node {
+  const d = Math.round(box.text * 1.8);
+  const lineY = Math.round(d * 0.5) + 4;
+  return col({ width: '100%', height: box.height, justifyContent: 'center' }, [
+    row({ width: '100%', height: d + 8, position: 'relative' }, [
+      el('div', { display: 'flex', position: 'absolute', left: 0, right: 0, top: lineY, height: 2, backgroundColor: THEME.rule }),
+      ...Array.from({ length: 13 }, (_, m) => el('div', {
+        display: 'flex', position: 'absolute', left: `${(m / 12) * 100}%`, top: lineY - 6, width: 2, height: 14, backgroundColor: THEME.rule,
+      })),
+      ...v.points.map((p, i) => el('div', {
+        display: 'flex', position: 'absolute', left: `${Math.min(97, p.at * 100)}%`, top: 4, width: d, height: d, borderRadius: d / 2,
+        marginLeft: -d / 2, backgroundColor: i === v.points.length - 1 ? THEME.accent : THEME.ink,
+      })),
+    ]),
+    row({ width: '100%', marginTop: 8 }, 'JFMAMJJASOND'.split('').map((m) =>
+      el('div', { display: 'flex', flexGrow: 1, flexBasis: 0 }, [label(m, Math.round(box.text * 0.85))]),
+    )),
+  ]);
+}
+
+export function visualNode(v: Visual, box: VisualBox): Node {
+  switch (v.kind) {
+    case 'bars': return bars(v, box);
+    case 'dots': return dots(v, box);
+    case 'split': return split(v, box);
+    case 'stacked': return stacked(v, box);
+    case 'meters': return meters(v, box);
+    case 'notes': return notes(v, box);
+    case 'timeline': return timeline(v, box);
+  }
+}
