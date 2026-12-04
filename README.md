@@ -70,8 +70,8 @@ ticket titles, teammates, or token counts.
 
 The terminal summary obeys the sharing level too, since terminal output tends to get pasted into chats
 and issues. At `minimal` and `standard` it prints counts, the card list, the sharing level and the
-output folder, and caveats as generic text (for example "GitHub could not be read; agent-authored
-commits are shown as unattributed") without repository names, paths, emails or error text. `full`
+output folder, and caveats as generic text (for example "GitHub could not be reached; some
+agent-authored commits will show as unattributed") without repository names, paths, emails or error text. `full`
 prints the details.
 
 ## What it reads
