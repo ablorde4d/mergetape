@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../src/cards.js';
 import { main } from '../src/cli.js';
+import { subjectHash, subjectKey } from '../src/sessionCredit.js';
 import { makeRepo, type FixtureCommit } from './helpers/fixtureRepo.js';
 
 /**
@@ -38,7 +39,7 @@ async function setup({ partial = false } = {}) {
   mkdirSync(parent);
   const ada = { author: 'Ada Example', email: 'ada@example.com' };
   const commits: FixtureCommit[] = [
-    { ...ada, date: '2026-01-02T01:00:00+00:00', message: 'feat: CANARY-SUBJECT opening CANARYTIX-77', files: { 'a.ts': '1\n2\n' } },
+    { ...ada, date: '2026-01-02T01:00:00+00:00', message: OPENING, files: { 'a.ts': '1\n2\n' } },
     ...Array.from({ length: 6 }, (_, i): FixtureCommit => ({
       ...ada, date: `2026-03-0${i + 1}T10:00:00+00:00`, message: `fix: CANARYTIX-77 CANARY-SUBJECT ${i}`, files: { [`canary-area/b${i}.ts`]: 'x\n' },
     })),
@@ -111,8 +112,18 @@ async function setup({ partial = false } = {}) {
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     return { text: (c.out + html + JSON.stringify(cards)).toLowerCase(), html, stdout: c.out };
   };
-  return { run, prFilesRead: () => prFilesRead };
+  // `mergetape export` on the same machine; the archive says session s1 ran the opening commit.
+  const exportFile = async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-export-')), 'sessions.jsonl');
+    const commitMessages = async (_home: string, ids: string[]) =>
+      new Map(ids.filter((id) => id === 's1').map((id) => [id, new Set([subjectKey(OPENING)])]));
+    expect(await main(['export', '--year', '2026', '--out', file], { HOME: join(base, 'home') }, capture().io, { ...deps, commitMessages })).toBe(0);
+    return readFileSync(file, 'utf8');
+  };
+  return { run, prFilesRead: () => prFilesRead, exportFile, base };
 }
+
+const OPENING = 'feat: CANARY-SUBJECT opening CANARYTIX-77';
 
 describe('v0.2 leak test, end to end', () => {
   it.each([false, true])('minimal (partial clone: %s): no free-text canary of any kind', async (partial) => {
@@ -155,5 +166,20 @@ describe('v0.2 leak test, end to end', () => {
     const r = await run('minimal', ['--opus-title', 'The Settings Saga', '--no-artists']);
     expect(r.html).toContain('The Settings Saga');
     expect(r.html).not.toMatch(/Daft Punk|Quincy Jones|Prince|Taylor Swift|The Weeknd|Dolly Parton/);
+  });
+});
+
+describe('export file leak scan', () => {
+  it('holds no prompt text, branch name, folder path, hostname or commit subject, but does hold ticket keys and subject hashes', async () => {
+    const { exportFile, base } = await setup();
+    const text = await exportFile();
+    const lower = text.toLowerCase();
+    expect(['canary-subject', 'canary-branch', 'canary-first-prompt', 'canary-project', 'canary-parent', 'please fix the bug'].filter((x) => lower.includes(x))).toEqual([]);
+    expect(text).not.toContain(base);
+    expect(lower).not.toContain(hostname().toLowerCase());
+    // Positive control: the scan reads a file that did get the session data.
+    expect(text).toContain('CANARYTIX-77');
+    expect(text).toContain(subjectHash(subjectKey(OPENING)));
+    expect(text.trim().split('\n')).toHaveLength(54);
   });
 });

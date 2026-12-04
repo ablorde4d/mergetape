@@ -21,6 +21,12 @@ export function classify(text: string): RoleClass[] {
   return CLASSES.filter((c) => ROLE_CLASSES[c].test(text));
 }
 
+/** The role classes of a session's first prompt, or those an export file carries; null when unknown. */
+export function sessionRoles(s: AgentSessionEvent): RoleClass[] | null {
+  if (s.firstMessage !== undefined) return classify(s.firstMessage ?? '');
+  return s.roleClasses ?? null;
+}
+
 export type BandRole = {
   agent: string;
   sessions: number;
@@ -49,15 +55,21 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
  */
 export function bandRoles(sessions: AgentSessionEvent[]): BandRole[] {
   const byAgent = new Map<string, AgentSessionEvent[]>();
-  // Sessions whose source can't say what the first prompt was (firstMessage absent) are left out.
-  for (const s of sessions.filter((x) => isTopLevel(x) && x.firstMessage !== undefined)) byAgent.set(s.agent, [...(byAgent.get(s.agent) ?? []), s]);
+  const roles = new Map<AgentSessionEvent, RoleClass[]>();
+  // Sessions whose source can't say what the first prompt was (neither a prompt nor exported roles) are left out.
+  for (const s of sessions) {
+    const r = isTopLevel(s) ? sessionRoles(s) : null;
+    if (r === null) continue;
+    roles.set(s, r);
+    byAgent.set(s.agent, [...(byAgent.get(s.agent) ?? []), s]);
+  }
   const rows: BandRole[] = [];
   for (const [agent, list] of byAgent) {
     if (list.length < MIN_SESSIONS) continue;
     const minutes = list.map(span).filter((x): x is [number, number] => x !== null).map(([a, b]) => (b - a) / 60_000);
     const prompts = list.map((s) => s.prompts).filter((p): p is number => typeof p === 'number');
     const counts = Object.fromEntries(CLASSES.map((c) => [c, 0])) as Record<RoleClass, number>;
-    for (const s of list) for (const c of classify(s.firstMessage ?? '')) counts[c]++;
+    for (const s of list) for (const c of roles.get(s)!) counts[c]++;
     const shares = Object.fromEntries(CLASSES.map((c) => [c, Math.round((counts[c] / list.length) * 100)])) as Record<RoleClass, number>;
     const top = CLASSES.reduce<RoleClass | null>((best, c) => (counts[c] > 0 && (!best || counts[c] > counts[best]) ? c : best), null);
     const med = median(prompts);
@@ -94,6 +106,12 @@ export function ticketKeys(text: string, { anyCase = false } = {}): string[] {
   return [...out];
 }
 
+/** Ticket keys in a session's branch (any case), or those an export file carries; null when unknown. */
+export function branchTickets(s: AgentSessionEvent): string[] | null {
+  if (s.gitBranch !== undefined) return ticketKeys(s.gitBranch ?? '', { anyCase: true });
+  return s.branchTicketKeys ?? null;
+}
+
 /**
  * `sessions` is null when no session says what branch it was on (or there were no sessions).
  * `weekly`: commits plus sessions per week, counted from the first day.
@@ -118,9 +136,9 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
   };
   for (const c of commits) for (const k of ticketKeys(c.subject)) hit(k, localDate(c.authoredAt), 'commits');
   const named = new Set(acc.keys());
-  const withBranch = sessions.filter((s) => isTopLevel(s) && s.gitBranch !== undefined);
+  const withBranch = sessions.filter((s) => isTopLevel(s) && branchTickets(s) !== null);
   for (const s of withBranch) {
-    for (const k of ticketKeys(s.gitBranch ?? '', { anyCase: true })) if (named.has(k)) hit(k, localDay(Date.parse(s.startedAt)), 'sessions');
+    for (const k of branchTickets(s)!) if (named.has(k)) hit(k, localDay(Date.parse(s.startedAt)), 'sessions');
   }
   const best = [...acc].sort(
     (a, b) => b[1].commits + 10 * b[1].sessions - (a[1].commits + 10 * a[1].sessions) || b[1].commits - a[1].commits || a[0].localeCompare(b[0]),

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -19,6 +20,7 @@ import { antigravityConnector } from './connectors/antigravity.js';
 import { geminiConnector } from './connectors/gemini.js';
 import { parseGenres, type Genre } from './genres.js';
 import { dedupeSessions } from './connectors/dedupe.js';
+import { toExportRecord } from './export.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
@@ -58,6 +60,7 @@ class UsageError extends Error {}
 const HELP = `mergetape: your year in code, feat. your agents
 
 Usage: npx github:ablorde4d/mergetape [options]
+       npx github:ablorde4d/mergetape export [options]   (sessions from another machine; see export --help)
 
   --year <n>              Calendar year (default: this year)
   --repo <path>           Repository to read; repeat for several (default: current folder)
@@ -77,14 +80,40 @@ Usage: npx github:ablorde4d/mergetape [options]
   --no-agentsview         Don't run agentsview; read Claude Code and Codex logs directly
   --codex-logs <dir>      Also read Codex logs copied from another machine (e.g. the Codex app on
                           your laptop: ~/.codex/sessions); repeatable
-  --sessions-file <path> Also count agent sessions listed in a JSON-lines file (cloud sessions,
-                          other accounts): one {"agent","id","startedAt","endedAt"} per line; repeatable
+  --sessions-file <path>  Also count agent sessions listed in a JSON-lines file: a \`mergetape export\`
+                          file from another machine, or your own list (cloud sessions, other accounts)
+                          with one {"agent","id","startedAt","endedAt"} per line; repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
   --genre <name>          Name your musician match from a genre you know: hiphop, rnb, jazz, classical,
                           rock or electronic (default: a mix)
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   -h, --help              Show this help
 `;
+
+const EXPORT_HELP = `mergetape export: this machine's agent sessions, in a file you can carry to the
+machine you run mergetape on
+
+Usage: npx github:ablorde4d/mergetape export [options]
+
+  --year <n>              Calendar year (default: this year)
+  --out <file>            File to write (default: ./mergetape-sessions-<year>.jsonl)
+  --no-agentsview         Don't use agentsview; read Claude Code and Codex logs directly
+  --codex-logs <dir>      Also read Codex logs copied from another machine; repeatable
+  -h, --help              Show this help
+
+Then, on the other machine: mergetape --sessions-file <file>
+
+One JSON line per session. It holds no prompt text, branch names, folder paths, hostnames or commit
+messages: only times, agent and model names, prompt counts, the last part of each project folder, the
+plan/build/fix/review/test classes of each first prompt, ticket keys found in branch names, and hashes
+of the commit messages each session ran. Read it before you send it anywhere.
+`;
+
+function parseYear(raw: string | undefined): number {
+  if (raw === undefined) return new Date().getFullYear();
+  if (!/^\d{4}$/.test(raw)) throw new UsageError(`--year expects a four-digit year, got "${raw}"`);
+  return Number(raw);
+}
 
 type Options = {
   year: number;
@@ -144,11 +173,7 @@ function parseOptions(argv: string[], cwd: string): Options {
   }
   const v = parsed.values;
 
-  let year = new Date().getFullYear();
-  if (v.year !== undefined) {
-    if (!/^\d{4}$/.test(v.year)) throw new UsageError(`--year expects a four-digit year, got "${v.year}"`);
-    year = Number(v.year);
-  }
+  const year = parseYear(v.year);
 
   const share = v.share ?? 'minimal';
   if (!isShareLevel(share)) throw new UsageError(`Invalid --share "${share}": use one of ${SHARE_LEVELS.join(', ')}`);
@@ -238,7 +263,7 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext): Promise
  * Agent sessions. agentsview's archive already holds Claude Code and Codex sessions, so when it has
  * any for the year the direct readers are skipped.
  */
-async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
+async function readSessions(opts: Pick<Options, 'agents' | 'agentsview' | 'codexLogs' | 'sessionsFiles'>, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
   if (!opts.agents) return gathered(['agent logs: off']);
   const parts: Gathered<AgentSessionEvent>[] = [];
   if (opts.agentsview) parts.push(await optional<AgentSessionEvent>(agentsviewConnector(deps.agentsview, deps.agentsviewDb), ctx));
@@ -319,12 +344,86 @@ async function writeOutputs(out: string, cards: Card[], html: string): Promise<v
   for (const [name, png] of files) await writeFile(join(dir, name), png);
 }
 
+/**
+ * `mergetape export`: reads this machine's sessions the way a run does and writes them through
+ * toExportRecord, the only way out. No git repo or identity is needed: the other machine may have none.
+ */
+async function runExport(argv: string[], env: Record<string, string | undefined>, io: Io, deps: Deps): Promise<number> {
+  const cwd = deps.cwd ?? process.cwd();
+  let year: number;
+  let out: string;
+  let v;
+  try {
+    v = parseArgs({
+      args: argv,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        year: { type: 'string' },
+        out: { type: 'string' },
+        'no-agentsview': { type: 'boolean' },
+        'codex-logs': { type: 'string', multiple: true },
+        help: { type: 'boolean', short: 'h' },
+      },
+    }).values;
+    year = parseYear(v.year);
+    out = resolve(cwd, v.out ?? `mergetape-sessions-${year}.jsonl`);
+  } catch (err) {
+    io.stderr.write(`${(err as Error).message}\nRun mergetape export --help to see the options.\n`);
+    return 2;
+  }
+  if (v.help) {
+    io.stdout.write(EXPORT_HELP);
+    return 0;
+  }
+  const caveats: Caveat[] = [];
+  const ctx: ConnectorContext = {
+    year, repos: [], identity: { names: [], emails: [], githubLogins: [] }, home: env.HOME ?? homedir(), env,
+    caveat: (text, detail) => caveats.push(detail === undefined ? { text } : { text, detail }),
+  };
+  try {
+    io.stderr.write(`Reading ${year} agent sessions on this machine…\n`);
+    const got = await readSessions(
+      { agents: true, agentsview: !v['no-agentsview'], codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)), sessionsFiles: [] },
+      ctx,
+      deps,
+    );
+    caveats.push(...got.caveats);
+    const sessions = got.events;
+    // One scan of the archive for every session's commit commands: slow on a big archive, so say so.
+    if (sessions.length) io.stderr.write(`Looking for the git commits ${plural(sessions.length, 'session')} ran (this can take a minute)…\n`);
+    const subjects = sessions.length
+      ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, sessions.map((s) => s.sessionId))) ?? new Map<string, Set<string>>())
+      : new Map<string, Set<string>>();
+    const machine = randomBytes(4).toString('hex');
+    const lines = sessions.map((s) => `${JSON.stringify(toExportRecord(s, subjects.get(s.sessionId) ?? [], machine))}\n`);
+    await mkdir(dirname(out), { recursive: true });
+    await writeFile(out, lines.join(''));
+    const byAgent = new Map<string, number>();
+    for (const s of sessions) byAgent.set(s.agent, (byAgent.get(s.agent) ?? 0) + 1);
+    const summary = [
+      `Wrote ${plural(sessions.length, 'session')} from ${year} to ${out}`,
+      ...(byAgent.size ? [`Agents: ${[...byAgent].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([a, n]) => `${a} ${fmt(n)}`).join(' · ')}`] : []),
+      `Sources: ${got.log.join(' · ')}`,
+    ];
+    const notes = caveatLines(caveats, 'minimal');
+    if (notes.length) summary.push('Caveats:', ...notes.map((m) => `  - ${m}`));
+    summary.push('Copy it to the machine you run mergetape on and add --sessions-file <file>.');
+    io.stdout.write(summary.join('\n') + '\n');
+    return 0;
+  } catch (err) {
+    io.stderr.write(`mergetape export failed: ${(err as Error).message}\n`);
+    return 1;
+  }
+}
+
 export async function main(
   argv: string[],
   env: Record<string, string | undefined>,
   io: Io,
   deps: Deps = {},
 ): Promise<number> {
+  if (argv[0] === 'export') return runExport(argv.slice(1), env, io, deps);
   const cwd = deps.cwd ?? process.cwd();
   let opts: Options;
   try {

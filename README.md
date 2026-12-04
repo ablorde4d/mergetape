@@ -114,8 +114,8 @@ for fun; no artist endorses mergetape.
 - **Commit credits:** Claude, Codex (CLI, app and cloud), Gemini, Antigravity, Copilot, Cursor, Aider,
   Jules, Devin, Amp and OpenCode, plus any agent or model you add with `--agent`.
 - **Session logs** (hours, concurrency, roles): Claude Code, Codex, Gemini CLI and Antigravity directly, any
-  agent archived in [agentsview](https://github.com/kenn-io/agentsview), or your own list with
-  `--sessions-file`.
+  agent archived in [agentsview](https://github.com/kenn-io/agentsview), another machine's sessions with
+  `mergetape export`, or your own list with `--sessions-file`.
 
 A named credit needs evidence: a `Co-authored-by` line, an agent's cloud branch, an agent-authored commit
 in a pull request you opened, or the `git commit` command in one agent's session log. An open session on
@@ -139,7 +139,7 @@ Open a session in your repo and say "make my mergetape" (or ask for your coding 
 1. **Discovers your setup:** inspects git config, GitHub login, shallow-clone state, local agent logs and
    `git log` for the emails you committed under this year (skipping agents and bots, which the CLI credits).
 2. **Asks once:** sends at most three questions in one message to confirm those emails, add extra repos or
-   another laptop's Codex logs, and pick a music genre for your musician card (never choosing one for you).
+   another laptop's sessions, and pick a music genre for your musician card (never choosing one for you).
 3. **Runs the CLI:** invokes `npx github:ablorde4d/mergetape` with your flags (unshallowing first if needed)
    and writes to `~/mergetape-<year>` outside your repo so nothing gets committed by accident.
 4. **Checks the result:** reads the summary's `Sources:` and `Caveats:` lines and inspects the square cards
@@ -222,7 +222,45 @@ there is not this one.
 | `--no-github` | Don't call the GitHub API | |
 | `--no-agents` | Don't read local agent session logs | |
 | `--no-agentsview` | Don't use agentsview; read Claude Code and Codex logs directly | |
+| `--sessions-file <file>` | Also count the sessions in a JSON-lines file: a `mergetape export` file from another machine, or your own list; repeatable | |
+| `--codex-logs <dir>` | Also read Codex logs copied from another machine; repeatable | |
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
+
+### Sessions from another machine (`mergetape export`)
+
+Agent sessions live on the machine that ran them. To count a laptop's sessions on the machine where you run
+mergetape, run `export` on the laptop and carry the file over:
+
+```bash
+# on the laptop
+npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-laptop.jsonl
+# on the machine you run mergetape on
+npx github:ablorde4d/mergetape --repo ~/code/example-app --sessions-file ~/mergetape-sessions-laptop.jsonl
+```
+
+`export` reads the same sources as a run (agentsview, Claude Code, Codex, Gemini CLI, Antigravity) and
+writes one JSON line per session. It needs no git repo. The file holds no prompt text, branch names,
+folder paths, hostnames or commit messages. Each line has the session's times, agent, model and prompt count;
+the last part of its project folder; whether it was top-level; the plan, build, fix, review or test classes
+of its first prompt; the ticket keys found in its branch name; and the first 16 hex characters of a
+SHA-256 hash of each commit message it ran. Commits are credited by comparing these hashes, so an exported
+session credits a commit just as the local logs would. Sessions in two files with the same id count once.
+
+Two things to know before you send the file anywhere. Ticket keys are found in branch names in any case, so
+a branch like `fix-login-2` puts `LOGIN-2` in the file; a run only uses a key that some commit subject also
+names. And a hash of a short, common commit message (`fix tests`) can be guessed. Read the file first.
+Scanning the agentsview archive for every session's commit commands can take a minute or two on a big
+archive.
+
+| Flag | What it does | Default |
+|---|---|---|
+| `--year <n>` | Calendar year | this year |
+| `--out <file>` | File to write | `./mergetape-sessions-<year>.jsonl` |
+| `--no-agentsview` | Don't use agentsview; read Claude Code and Codex logs directly | |
+| `--codex-logs <dir>` | Also read Codex logs copied from yet another machine; repeatable | |
+
+Copying `~/.codex/sessions` over and passing it with `--codex-logs` still works too, but those logs hold
+your prompts in full.
 
 Open `index.html` to preview every card (arrow keys or tap to move), then drop any you don't want and run
 again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
@@ -354,6 +392,7 @@ prints the details.
 | Codex on another machine (optional) | `--codex-logs <dir>`: a copy of that machine's `~/.codex/sessions` (and `archived_sessions`) | the same, for the Codex app or CLI on a laptop you don't run mergetape on |
 | Gemini CLI (optional) | `~/.gemini/tmp/<project>/chats/*.jsonl`, subagents included | sessions, hours, models, output tokens, prompts, `git commit` commands. Format from gemini-cli's source; not yet checked against a heavy user's files |
 | Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart. Its transcripts are binary, so no commit matching yet |
+| Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys and commit-message hashes (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
 

@@ -38,8 +38,12 @@ bots; the CLI credits those itself.
 ## 2. Ask once: at most three questions, in one message
 
 1. "These look like you: [emails]. Any I missed or got wrong?"
-2. "Any other repos, or another laptop with Codex logs?" (Codex logs on another machine: have them copy
-   `~/.codex/sessions` and `~/.codex/archived_sessions` here, then pass the folder with `--codex-logs`.)
+2. "Any other repos, or another laptop where you ran agents?" For another laptop, have them run this
+   there and copy the file back here:
+   `npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl`
+   (`<machine>` is any short name for that laptop). The file holds no prompts, branch names, paths or
+   commit messages. Don't open it yourself. If they can't run it there, copying `~/.codex/sessions` and
+   `~/.codex/archived_sessions` and passing the folder with `--codex-logs` still works for Codex.
 3. "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It picks the artist
    on your musician card." Never choose a genre for them; skip `--genre` if they don't care.
 
@@ -47,7 +51,8 @@ bots; the CLI credits those itself.
 
 ```bash
 npx github:ablorde4d/mergetape --repo <path> [--repo <path>] --email <each extra email> \
-  [--github-login <login>] [--genre <genre>] [--codex-logs <dir>] --out ~/mergetape-$(date +%Y)
+  [--github-login <login>] [--genre <genre>] [--sessions-file ~/mergetape-sessions-<machine>.jsonl] \
+  [--codex-logs <dir>] --out ~/mergetape-$(date +%Y)
 ```
 
 - Always the `github:` form. mergetape is not on npm; `npx mergetape` would run someone else's package.
@@ -65,7 +70,7 @@ Read the terminal summary's `Sources:` and `Caveats:` lines, then look at the `c
 | Commit total far below what they expect | a missing email, a shallow clone, or squash merges | add `--email`; unshallow; say squash merges count one commit per pull request |
 | Large "unattributed agent commits" line | no GitHub login available | `gh auth login`, or pass `--github-login` |
 | Claude Code hours cover only recent weeks | Claude Code deletes logs after 30 days | say so; agentsview keeps a full year |
-| Big `feat(an agent)` or `no agent found` share | an agent that doesn't sign commits, with its logs elsewhere | `--codex-logs` for another machine's Codex logs; `--sessions-file` for cloud sessions |
+| Big `feat(an agent)` or `no agent found` share | an agent that doesn't sign commits, with its logs elsewhere | `mergetape export` on the other machine, then `--sessions-file`; `--sessions-file` for cloud sessions too |
 | A card that looks wrong or tiny (often the magnum opus) | thin data | rerun with `--drop <id>`, or `--opus-title "<name>"` |
 
 Report the headline numbers and any fix in a few lines. Don't rerun without telling them why.
