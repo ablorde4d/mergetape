@@ -140,6 +140,22 @@ async function readRepoPrs(
   return out;
 }
 
+/** The login that owns `token`, used as your GitHub identity when --github-login isn't given. */
+export async function viewerLogin(fetchImpl: typeof fetch, token: string): Promise<string | null> {
+  try {
+    const res = await fetchImpl(API, {
+      method: 'POST',
+      headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'mergetape' },
+      body: JSON.stringify({ query: 'query { viewer { login } }' }),
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: { viewer?: { login?: string } } };
+    return body.data?.viewer?.login ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Merged pull requests for each repo, so agent-authored commits can be credited to the PR author. */
 export function githubConnector(
   fetchImpl: typeof fetch = fetch,
@@ -152,6 +168,11 @@ export function githubConnector(
       if (!token) {
         ctx.caveat(`GitHub not connected; ${UNATTRIBUTED}`);
         return [];
+      }
+      if (ctx.identity.githubLogins.length === 0) {
+        const login = await viewerLogin(fetchImpl, token);
+        if (login) ctx.identity.githubLogins.push(login);
+        else ctx.caveat('Could not tell your GitHub login; pass --github-login so agent commits in your pull requests count as yours');
       }
       const all: PullRequestEvent[] = [];
       for (const repo of ctx.repos) all.push(...(await readRepoPrs(fetchImpl, token, repo, ctx)));

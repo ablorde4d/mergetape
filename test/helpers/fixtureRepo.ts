@@ -19,7 +19,8 @@ export type FixtureOptions = { mailmap?: string };
 function git(cwd: string, args: string[], env: Record<string, string> = {}): string {
   return execFileSync('git', args, {
     cwd,
-    env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', ...env },
+    // Keep the machine's own git config (hooks, signing, identity) out of fixture repos.
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...env },
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
   });

@@ -1,0 +1,282 @@
+#!/usr/bin/env node
+import { mkdir, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { parseAgentFlag, type AgentRule } from './agents.js';
+import { attribute } from './attribute.js';
+import { buildCards, CARD_IDS } from './cards.js';
+import { agentsviewConnector } from './connectors/agentsview.js';
+import { claudeCodeConnector } from './connectors/claudeCode.js';
+import { codexConnector } from './connectors/codex.js';
+import { dedupeSessions } from './connectors/dedupe.js';
+import { NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
+import { githubConnector } from './connectors/github.js';
+import type { Connector, ConnectorContext } from './connectors/types.js';
+import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
+import type { Identity } from './identity.js';
+import { renderHtml } from './render/html.js';
+import { renderPng } from './render/png.js';
+import { filterStats, isShareLevel, SHARE_LEVELS, type ShareLevel } from './share.js';
+import { computeStats } from './stats.js';
+
+type Writer = { write(s: string): unknown };
+export type Io = { stdout: Writer; stderr: Writer };
+export type Deps = {
+  fetch?: typeof fetch;
+  cwd?: string;
+  /** Runs the agentsview binary; injectable so tests never read the machine's real archive. */
+  agentsview?: (args: string[]) => Promise<string | null>;
+};
+
+class UsageError extends Error {}
+
+const HELP = `mergetape: your year in code, feat. your agents
+
+Usage: npx mergetape [options]
+
+  --year <n>              Calendar year (default: this year)
+  --repo <path>           Repository to read; repeat for several (default: current folder)
+  --name <display name>   Name on your cards (default: git config user.name)
+  --email <addr>          Another email that is you; repeatable (default: git config user.email)
+  --github-login <login>  Your GitHub login; repeatable (default: the login of your GitHub token)
+  --share minimal|standard|full
+                          How much the outputs may show (default: minimal)
+  --drop <id,id>          Leave cards out: ${CARD_IDS.join(', ')}
+  --out <dir>             Output folder (default: ./mergetape-<year>)
+  --no-github             Don't call the GitHub API
+  --no-agents             Don't read local agent session logs
+  --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
+  -h, --help              Show this help
+`;
+
+type Options = {
+  year: number;
+  repos: string[];
+  name: string | null;
+  emails: string[];
+  githubLogins: string[];
+  share: ShareLevel;
+  drop: string[];
+  out: string | null;
+  github: boolean;
+  agents: boolean;
+  extraAgents: AgentRule[];
+  help: boolean;
+};
+
+function parseOptions(argv: string[], cwd: string): Options {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        year: { type: 'string' },
+        repo: { type: 'string', multiple: true },
+        name: { type: 'string' },
+        email: { type: 'string', multiple: true },
+        'github-login': { type: 'string', multiple: true },
+        share: { type: 'string' },
+        drop: { type: 'string', multiple: true },
+        out: { type: 'string' },
+        'no-github': { type: 'boolean' },
+        'no-agents': { type: 'boolean' },
+        agent: { type: 'string', multiple: true },
+        help: { type: 'boolean', short: 'h' },
+      },
+    });
+  } catch (err) {
+    throw new UsageError(`${(err as Error).message}\nRun with --help to see the options.`);
+  }
+  const v = parsed.values;
+
+  let year = new Date().getFullYear();
+  if (v.year !== undefined) {
+    if (!/^\d{4}$/.test(v.year)) throw new UsageError(`--year expects a four-digit year, got "${v.year}"`);
+    year = Number(v.year);
+  }
+
+  const share = v.share ?? 'minimal';
+  if (!isShareLevel(share)) throw new UsageError(`Invalid --share "${share}": use one of ${SHARE_LEVELS.join(', ')}`);
+
+  const drop = (v.drop ?? []).flatMap((d) => d.split(',')).map((d) => d.trim()).filter(Boolean);
+  for (const d of drop) {
+    if (!(CARD_IDS as readonly string[]).includes(d)) {
+      throw new UsageError(`Unknown card "${d}" in --drop: use any of ${CARD_IDS.join(', ')}`);
+    }
+  }
+
+  let extraAgents: AgentRule[];
+  try {
+    extraAgents = (v.agent ?? []).map(parseAgentFlag);
+  } catch (err) {
+    throw new UsageError((err as Error).message);
+  }
+
+  return {
+    year,
+    repos: (v.repo?.length ? v.repo : [cwd]).map((r) => resolve(cwd, r)),
+    name: v.name?.trim() || null,
+    emails: v.email ?? [],
+    githubLogins: v['github-login'] ?? [],
+    share,
+    drop,
+    out: v.out ?? null,
+    github: !v['no-github'],
+    agents: !v['no-agents'],
+    extraAgents,
+    help: v.help ?? false,
+  };
+}
+
+async function gitConfig(repo: string, key: string): Promise<string | null> {
+  const r = await runGit(repo, ['config', '--get', key]);
+  return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null;
+}
+
+const fmt = (n: number) => n.toLocaleString('en-US');
+
+/** Runs one optional connector; a failure becomes a caveat, never a crash. */
+async function optional<T>(connector: Connector, ctx: ConnectorContext, log: string[]): Promise<T[]> {
+  try {
+    const events = (await connector.collect(ctx)) as T[];
+    log.push(`${connector.id}: ${fmt(events.length)}`);
+    return events;
+  } catch (err) {
+    ctx.caveat(`${connector.id} skipped: ${(err as Error).message}`);
+    log.push(`${connector.id}: skipped`);
+    return [];
+  }
+}
+
+export async function main(
+  argv: string[],
+  env: Record<string, string | undefined>,
+  io: Io,
+  deps: Deps = {},
+): Promise<number> {
+  const cwd = deps.cwd ?? process.cwd();
+  let opts: Options;
+  try {
+    opts = parseOptions(argv, cwd);
+  } catch (err) {
+    if (err instanceof UsageError) {
+      io.stderr.write(`${err.message}\n`);
+      return 2;
+    }
+    throw err;
+  }
+  if (opts.help) {
+    io.stdout.write(HELP);
+    return 0;
+  }
+
+  const caveats: string[] = [];
+  const caveat = (m: string) => caveats.push(m);
+
+  try {
+    // 1. git: the backbone. A folder that isn't a repo is a user error, reported in one line.
+    const commits: CommitEvent[] = [];
+    for (const repo of opts.repos) commits.push(...(await readCommits(repo, opts.year, caveat)));
+
+    const first = opts.repos[0]!;
+    const gitName = await gitConfig(first, 'user.name');
+    const gitEmail = await gitConfig(first, 'user.email');
+    const identity: Identity = {
+      names: [...new Set([opts.name, gitName].filter((x): x is string => !!x))],
+      emails: [...new Set([...opts.emails, ...(gitEmail ? [gitEmail] : [])])],
+      githubLogins: [...opts.githubLogins],
+    };
+    if (identity.emails.length === 0 && identity.names.length === 0) {
+      io.stderr.write('Could not tell who you are: set `git config user.email` or pass --email\n');
+      return 2;
+    }
+    const displayName = opts.name ?? gitName ?? 'You';
+    const ctx: ConnectorContext = { year: opts.year, repos: opts.repos, identity, home: env.HOME ?? homedir(), env, caveat };
+    const log = [`git: ${fmt(commits.length)} commits in ${opts.repos.length} repo${opts.repos.length === 1 ? '' : 's'}`];
+
+    // 2. GitHub, only when some commit was written by an agent and has no owner yet.
+    let prs: PullRequestEvent[] = [];
+    const needsPrs = attribute(commits, [], identity, opts.extraAgents).some((c) => c.owner === 'unattributed');
+    if (!opts.github) log.push('github: off');
+    else if (!needsPrs) log.push('github: not needed (no agent-authored commits)');
+    else prs = await optional<PullRequestEvent>(githubConnector(deps.fetch ?? fetch), ctx, log);
+
+    // 3. Local agent session logs.
+    let sessions: AgentSessionEvent[] = [];
+    if (opts.agents) {
+      for (const c of [agentsviewConnector(deps.agentsview), claudeCodeConnector, codexConnector]) {
+        sessions.push(...(await optional<AgentSessionEvent>(c, ctx, log)));
+      }
+      sessions = dedupeSessions(sessions);
+    } else {
+      log.push('agent logs: off');
+    }
+
+    // 4. Numbers, then the privacy filter, then everything that renders.
+    const attributed = attribute(commits, prs, identity, opts.extraAgents);
+    const stats = computeStats({ year: opts.year, commits: attributed, sessions, caveats });
+    const shareable = filterStats(stats, opts.share);
+    const cards = buildCards(shareable, { displayName, drop: opts.drop });
+
+    const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
+    await mkdir(join(out, 'cards'), { recursive: true });
+    await writeFile(join(out, 'index.html'), renderHtml(cards, { displayName, year: opts.year }));
+    for (const card of cards) {
+      await writeFile(join(out, 'cards', `${card.id}-square.png`), await renderPng(card, 'square'));
+      await writeFile(join(out, 'cards', `${card.id}-story.png`), await renderPng(card, 'story'));
+    }
+
+    // 5. Summary (local terminal only, so it may name repos).
+    const c = stats.commits;
+    const lines = [`mergetape ${opts.year} · ${displayName}`, ''];
+    if (c.total === 0) {
+      lines.push(`No commits by you in ${opts.year} in the repos read; the hero card is skipped.`);
+      lines.push(`Matched as you: ${[...identity.emails, ...identity.names].join(', ')}. Add aliases with --email.`);
+    } else {
+      lines.push(
+        `${fmt(c.total)} commits: ${fmt(c.solo)} by you, ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents`,
+      );
+    }
+    if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no pull request owner found)`);
+    lines.push(`Sources: ${log.join(' · ')}`);
+    lines.push(`Sharing level: ${opts.share}`);
+    lines.push(`Cards (${cards.length}): ${cards.map((k) => k.id).join(', ') || 'none'}`);
+    if (stats.caveats.length) lines.push('Caveats:', ...stats.caveats.map((m) => `  - ${m}`));
+    lines.push(`Wrote ${join(out, 'index.html')} and ${cards.length * 2} PNG cards in ${join(out, 'cards')}`);
+    io.stdout.write(lines.join('\n') + '\n');
+    return 0;
+  } catch (err) {
+    if (err instanceof NotAGitRepoError) {
+      io.stderr.write(`${err.message}\n`);
+      return 1;
+    }
+    io.stderr.write(`mergetape failed: ${(err as Error).message}\n`);
+    return 1;
+  }
+}
+
+function isEntryPoint(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isEntryPoint()) {
+  main(process.argv.slice(2), process.env, { stdout: process.stdout, stderr: process.stderr }).then(
+    (code) => {
+      process.exitCode = code;
+    },
+    (err: unknown) => {
+      process.stderr.write(`mergetape failed: ${(err as Error).message}\n`);
+      process.exitCode = 1;
+    },
+  );
+}

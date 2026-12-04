@@ -18,7 +18,7 @@ export const AGENT_RULES: AgentRule[] = [
     agent: 'Copilot',
     emails: [/^(\d+\+)?copilot@users\.noreply\.github\.com$/i],
     names: [/^copilot$/i],
-    verified: false,
+    verified: true,
   },
   { agent: 'Cursor', emails: [/^cursoragent@cursor\.com$/i], names: [/^cursor agent$/i], verified: false },
   { agent: 'Aider', emails: [/@aider\.chat$/i], names: [/\(aider\)$/i, /^aider\b/i], verified: false },

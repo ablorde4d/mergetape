@@ -58,16 +58,10 @@ function parseRecord(repo: string, rec: string): CommitEvent | null {
     .split(GS)
     .map((t) => parseCoAuthor(t))
     .filter((c): c is { name: string; email: string } => c !== null);
-  const files: CommitEvent['files'] = [];
-  for (const line of rest.split('\n')) {
-    const m = /^(-|\d+)\t(-|\d+)\t(.+)$/.exec(line);
-    if (!m) continue;
-    files.push({
-      path: m[3]!,
-      added: m[1] === '-' ? 0 : Number(m[1]),
-      deleted: m[2] === '-' ? 0 : Number(m[2]),
-    });
-  }
+  const files: CommitEvent['files'] = rest
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((path) => ({ path }));
   return {
     kind: 'commit',
     repo,
@@ -110,7 +104,8 @@ export async function readCommits(
   const log = await runGit(repoPath, [
     '-c', 'core.quotepath=off',
     'log', branch,
-    '--use-mailmap', '--numstat', '--no-renames', '--no-color',
+    // --name-only, not --numstat: a tree diff is ~40x faster than line counts (perf budget G5).
+    '--use-mailmap', '--name-only', '--no-renames', '--no-color',
     `--since=${year - 1}-12-31T00:00:00Z`,
     `--until=${year + 1}-01-31T23:59:59Z`,
     `--format=${FORMAT}`,

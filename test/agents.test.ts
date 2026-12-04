@@ -9,6 +9,8 @@ describe('agentOf', () => {
     ['Gemini', 'gemini@google.com', 'Gemini'],
     ['gemini-code-assist[bot]', '176961590+gemini-code-assist[bot]@users.noreply.github.com', 'Gemini'],
     ['Copilot', '198982749+Copilot@users.noreply.github.com', 'Copilot'],
+    ['copilot-swe-agent[bot]', '198982749+Copilot@users.noreply.github.com', 'Copilot'],
+    ['Claude', '242468646+Claude@users.noreply.github.com', 'Claude'],
     ['Cursor Agent', 'cursoragent@cursor.com', 'Cursor'],
     ['Jane Example (aider)', 'jane@example.com', 'Aider'],
     ['aider (ollama/llama3.3)', 'noreply@aider.chat', 'Aider'],
@@ -28,8 +30,8 @@ describe('agentOf', () => {
     expect(agentOf('Llama Bot', 'bot@acme.dev', [parseAgentFlag('Llama=acme\\.dev')])).toBe('Llama');
   });
 
-  it('marks only the Claude rule as verified for now', () => {
-    expect(AGENT_RULES.filter((r) => r.verified).map((r) => r.agent)).toEqual(['Claude']);
+  it('marks only rules seen in real commits as verified', () => {
+    expect(AGENT_RULES.filter((r) => r.verified).map((r) => r.agent)).toEqual(['Claude', 'Copilot']);
   });
 });
 

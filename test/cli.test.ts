@@ -1,0 +1,121 @@
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { main } from '../src/cli.js';
+import { makeRepo } from './helpers/fixtureRepo.js';
+
+const HOME = fileURLToPath(new URL('./fixtures/home', import.meta.url));
+const deps = { agentsview: async () => null };
+
+function capture() {
+  let out = '';
+  let err = '';
+  return {
+    io: { stdout: { write: (s: string) => ((out += s), true) }, stderr: { write: (s: string) => ((err += s), true) } },
+    get out() { return out; },
+    get err() { return err; },
+  };
+}
+
+const ada = { author: 'Ada Example', email: 'ada@example.com' };
+const outDir = () => join(mkdtempSync(join(tmpdir(), 'mergetape-out-')), 'out');
+
+async function fixture() {
+  return makeRepo([
+    { ...ada, date: '2026-03-01T10:00:00+00:00', message: 'feat: one', files: { 'customer-x/a.py': '1' } },
+    {
+      ...ada,
+      date: '2026-03-02T02:30:00-05:00',
+      message: 'feat: two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>',
+      files: { 'customer-x/b.py': '1', 'web/x.ts': '1' },
+    },
+    { ...ada, date: '2026-03-03T10:00:00+00:00', message: 'feat: three', files: { 'web/y.ts': '1' } },
+    { author: 'Bob Sample', email: 'bob@example.com', date: '2026-03-04T10:00:00+00:00', message: 'x', files: { z: '1' } },
+  ]);
+}
+
+describe('main', () => {
+  it('writes the page and PNG cards and prints a summary with caveats', async () => {
+    const repo = await fixture();
+    const out = outDir();
+    const c = capture();
+    const code = await main(
+      ['--repo', repo, '--year', '2026', '--name', 'Ada Example', '--email', 'ada@example.com', '--no-github', '--out', out],
+      { HOME },
+      c.io,
+      deps,
+    );
+    expect(c.err).toBe('');
+    expect(code).toBe(0);
+    expect(existsSync(join(out, 'index.html'))).toBe(true);
+    expect(existsSync(join(out, 'cards', 'hero-square.png'))).toBe(true);
+    expect(existsSync(join(out, 'cards', 'hero-story.png'))).toBe(true);
+    expect(c.out).toMatch(/3 commits/);
+    expect(c.out).toMatch(/Sharing level: minimal/);
+    expect(c.out).toMatch(/Caveats:/);
+    expect(c.out).toMatch(/skipped 1 unreadable line/);
+    expect(c.out).toMatch(/hero/);
+  });
+
+  it('keeps repo names and code areas out of a minimal page', async () => {
+    const repo = await fixture();
+    const out = outDir();
+    const code = await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', out], {}, capture().io, deps);
+    expect(code).toBe(0);
+    const html = readFileSync(join(out, 'index.html'), 'utf8');
+    expect(html).not.toContain('customer-x');
+    expect(html).not.toContain(repo.split('/').pop()!);
+    expect(html).toContain('2:30 AM');
+  });
+
+  it('--drop removes cards from the page and the PNGs', async () => {
+    const repo = await fixture();
+    const out = outDir();
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--drop', 'late-night,feat', '--out', out], {}, capture().io, deps);
+    const files = readdirSync(join(out, 'cards'));
+    expect(files.some((f) => f.startsWith('late-night'))).toBe(false);
+    expect(files.some((f) => f.startsWith('feat'))).toBe(false);
+    expect(files).toContain('hero-square.png');
+  });
+
+  it('exits 1 with a one-line message for a folder that is not a git repo', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'not-a-repo-'));
+    const c = capture();
+    const code = await main(['--repo', dir, '--email', 'ada@example.com', '--no-github', '--no-agents'], {}, c.io, deps);
+    expect(code).toBe(1);
+    expect(c.err).toBe(`Not a git repository: ${dir}\n`);
+  });
+
+  it('with zero commits for you, still succeeds without a hero card and says so', async () => {
+    const repo = await fixture();
+    const out = outDir();
+    const c = capture();
+    const code = await main(['--repo', repo, '--year', '2026', '--email', 'nobody@example.com', '--no-github', '--out', out], { HOME }, c.io, deps);
+    expect(code).toBe(0);
+    expect(existsSync(join(out, 'index.html'))).toBe(true);
+    expect(existsSync(join(out, 'cards', 'hero-square.png'))).toBe(false);
+    expect(c.out).toMatch(/No commits by you in 2026/);
+  });
+
+  it.each([
+    [['--share', 'bogus'], /minimal, standard, full/],
+    [['--year', '20x6'], /--year/],
+    [['--drop', 'nope'], /Unknown card "nope".*hero/],
+    [['--agent', 'broken'], /Name=regex/],
+    [['--frobnicate'], /Unknown option/],
+  ])('exits 2 on bad input %j', async (args, message) => {
+    const c = capture();
+    const code = await main([...args, '--no-github', '--no-agents'], {}, c.io, deps);
+    expect(code).toBe(2);
+    expect(c.err).toMatch(message);
+    expect(c.err).not.toMatch(/\n\s+at /);
+  });
+
+  it('prints help', async () => {
+    const c = capture();
+    expect(await main(['--help'], {}, c.io)).toBe(0);
+    expect(c.out).toMatch(/--share minimal\|standard\|full/);
+  });
+});

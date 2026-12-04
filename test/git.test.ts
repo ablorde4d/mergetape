@@ -54,7 +54,7 @@ describe('readCommits', () => {
     expect(events.filter((e) => !e.isMerge)).toHaveLength(2);
   });
 
-  it('reads numstat per file, with binary files as 0/0', async () => {
+  it('lists the files each commit touched, binary files included', async () => {
     const repo = await makeRepo([
       {
         ...ada,
@@ -64,12 +64,7 @@ describe('readCommits', () => {
       },
     ]);
     const [e] = await readCommits(repo, 2026, noCaveat);
-    expect(e!.files).toEqual(
-      expect.arrayContaining([
-        { path: 'src/a.ts', added: 3, deleted: 0 },
-        { path: 'img.bin', added: 0, deleted: 0 },
-      ]),
-    );
+    expect(e!.files).toEqual([{ path: 'img.bin' }, { path: 'src/a.ts' }]);
   });
 
   it('applies .mailmap', async () => {

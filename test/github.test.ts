@@ -117,6 +117,18 @@ describe('githubConnector', () => {
     expect(caveats).toEqual([]);
   });
 
+  it('learns your login from the token when none was given', async () => {
+    const repo = await repoWithRemote('https://github.com/example-org/example-app');
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ data: { viewer: { login: 'ada-example' } } }))
+      .mockResolvedValueOnce(json(page([], false, null)));
+    const c = ctx([repo], { GITHUB_TOKEN: 't' }, []);
+    c.identity.githubLogins = [];
+    await githubConnector(fetchImpl, noGh).collect(c);
+    expect(c.identity.githubLogins).toEqual(['ada-example']);
+  });
+
   it('stops when there are no more pages, and keeps PRs whose author account was deleted', async () => {
     const repo = await repoWithRemote('https://github.com/example-org/example-app');
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(

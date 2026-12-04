@@ -8,7 +8,11 @@ export type CommitEvent = {
   authoredAt: string;
   isMerge: boolean;
   coAuthors: { name: string; email: string }[];
-  files: { path: string; added: number; deleted: number }[];
+  /**
+   * Files the commit touched. Line counts are optional: the git connector leaves them out because
+   * computing them (numstat) is ~40x slower than listing paths, and no card uses them yet.
+   */
+  files: { path: string; added?: number; deleted?: number }[];
 };
 
 export type PullRequestEvent = {
