@@ -6,8 +6,13 @@
 export type Child = Node | string;
 export type Node = {
   type: string;
-  props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; children?: Child[] | Child };
+  /** `anim` names how the page animates this element (a `data-anim` attribute); satori ignores it. */
+  props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; anim?: Anim; children?: Child[] | Child };
 };
+
+/** The page's motions: bars grow up, fills grow right, bars sweep in left to right, dots pop, rows fade in. */
+export type Anim = 'grow' | 'fill' | 'sweep' | 'pop' | 'fade';
+export const animated = (anim: Anim, node: Node): Node => ({ ...node, props: { ...node.props, anim } });
 
 export const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });
 export const row = (style: Record<string, unknown>, children: Child[]) => el('div', { display: 'flex', flexDirection: 'row', ...style }, children);
@@ -33,5 +38,6 @@ export function toHtml(node: Child, colors: Record<string, string> = {}): string
     .join(';');
   const kids = node.props.children;
   const inner = (Array.isArray(kids) ? kids : kids === undefined ? [] : [kids]).map((k) => toHtml(k, colors)).join('');
-  return `<${node.type}${css ? ` style="${esc(css)}"` : ''}>${inner}</${node.type}>`;
+  const anim = node.props.anim ? ` data-anim="${esc(node.props.anim)}"` : '';
+  return `<${node.type}${anim}${css ? ` style="${esc(css)}"` : ''}>${inner}</${node.type}>`;
 }

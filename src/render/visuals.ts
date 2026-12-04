@@ -1,5 +1,5 @@
 import type { Visual } from '../cards.js';
-import { col, el, row, type Child, type Node } from './nodes.js';
+import { animated, col, el, row, type Child, type Node } from './nodes.js';
 import { THEME } from './theme.js';
 
 const MONO = 'JetBrains Mono';
@@ -12,22 +12,36 @@ const SOFT = THEME.shades[1];
  */
 export type VisualBox = { width: number; height: number; text: number };
 
+/**
+ * How far piece `i` of `n` has drawn in when the whole chart is at `p` (0–1): pieces start one after
+ * another over the first half and each takes the rest. Every piece is done at p = 1.
+ */
+export function stagger(p: number, i: number, n: number, spread = 0.5): number {
+  if (p >= 1) return 1;
+  const start = n > 1 ? (spread * i) / (n - 1) : 0;
+  return Math.max(0, Math.min(1, (Math.max(0, p) - start) / (1 - spread)));
+}
+
+/** Opacity for a piece fading in; nothing at all once it is fully in, so p = 1 draws the plain chart. */
+const fade = (t: number) => (t >= 1 ? {} : { opacity: Math.round(t * 100) / 100 });
+
 const label = (text: string, size: number, color: string = THEME.brown, style: Record<string, unknown> = {}) =>
   el('div', { display: 'flex', fontFamily: MONO, fontSize: size, lineHeight: 1.2, color, ...style }, text);
 
 /** Columns on a baseline, labels underneath. Zero bars keep a thin stub so the rhythm stays visible. */
-function bars(v: Extract<Visual, { kind: 'bars' }>, box: VisualBox): Node {
+function bars(v: Extract<Visual, { kind: 'bars' }>, box: VisualBox, p: number): Node {
   const max = Math.max(1, ...v.bars.map((b) => b.value));
   const labelled = v.bars.some((b) => b.label);
   const plotH = box.height - (labelled ? box.text * 1.2 + 10 : 0);
   const gap = v.bars.length > 30 ? 3 : v.bars.length > 14 ? 6 : 14;
   return col({ width: '100%', height: box.height }, [
     row({ width: '100%', height: plotH, alignItems: 'flex-end', gap, borderBottom: `2px solid ${THEME.rule}` },
-      v.bars.map((b) => el('div', {
+      v.bars.map((b, i) => animated('grow', el('div', {
         display: 'flex', flexGrow: 1, flexBasis: 0,
-        height: Math.max(3, Math.round((b.value / max) * (plotH - 4))),
+        // Heights come from the final values, so a bar never passes its own end height.
+        height: Math.max(3, Math.round((b.value / max) * (plotH - 4) * stagger(p, i, v.bars.length))),
         backgroundColor: b.accent ? THEME.accent : b.value === 0 ? SOFT : BAR,
-      })),
+      }))),
     ),
     ...(labelled
       ? [row({ width: '100%', gap, marginTop: 8 }, v.bars.map((b) =>
@@ -41,7 +55,7 @@ function bars(v: Extract<Visual, { kind: 'bars' }>, box: VisualBox): Node {
 /** The most dots drawn; past it the legend still gives the real counts. */
 const MAX_DOTS = 160;
 
-function dots(v: Extract<Visual, { kind: 'dots' }>, box: VisualBox): Node {
+function dots(v: Extract<Visual, { kind: 'dots' }>, box: VisualBox, p: number): Node {
   const solid = Math.min(v.solid, MAX_DOTS);
   const faded = Math.min(v.faded, MAX_DOTS - solid);
   const n = Math.max(1, solid + faded);
@@ -57,16 +71,20 @@ function dots(v: Extract<Visual, { kind: 'dots' }>, box: VisualBox): Node {
       break;
     }
   }
-  const dot = (color: string, ring = false): Node => el('div', {
+  const dot = (color: string, ring = false): Node => animated('pop', el('div', {
     display: 'flex', width: d, height: d, borderRadius: d / 2,
     ...(ring ? { border: `${Math.max(2, Math.round(d / 10))}px solid ${THEME.rule}` } : { backgroundColor: color }),
-  });
+  }));
+  // The dot size is fixed by the final count; partway through, only the first dots are drawn.
+  const shown = p >= 1 ? solid + faded : Math.floor((solid + faded) * Math.max(0, p));
   const legend: Child[] = [label(`● ${v.solid.toLocaleString('en-US')} top-level`, box.text, THEME.ink)];
   if (v.faded > 0) legend.push(label(`○ ${(v.solid + v.faded).toLocaleString('en-US')} with subagents`, box.text, THEME.brown, { marginLeft: box.text * 2 }));
   return col({ width: '100%', height: box.height, justifyContent: 'space-between' }, [
     row({ width: '100%', flexWrap: 'wrap', gap: Math.round(d * 0.35), alignContent: 'flex-start' }, [
-      ...Array.from({ length: solid }, (_, i) => dot(i === solid - 1 ? THEME.accent : THEME.ink)),
-      ...Array.from({ length: faded }, () => dot(THEME.rule, true)),
+      ...[
+        ...Array.from({ length: solid }, (_, i) => dot(i === solid - 1 ? THEME.accent : THEME.ink)),
+        ...Array.from({ length: faded }, () => dot(THEME.rule, true)),
+      ].slice(0, shown),
     ]),
     row({ width: '100%', borderTop: `1px solid ${THEME.rule}`, paddingTop: 10 }, legend),
   ]);
@@ -78,24 +96,29 @@ const years = (hours: number) => {
 };
 
 /** One bar in parts, each sized by its value; year ticks beneath. */
-function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox): Node {
+/** Partway through, a see-through part at the end holds back the rest of the bar, so it sweeps in from the left. */
+const rest = (whole: number, p: number, height: number): Node[] =>
+  p >= 1 ? [] : [el('div', { display: 'flex', flexGrow: whole * (1 - Math.max(0, p)), flexBasis: 0, height })];
+
+function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox, p: number): Node {
   const total = v.parts.reduce((s, p) => s + p.value, 0) || 1;
   const barH = Math.round(Math.min(box.height * 0.45, box.text * 5));
   const wholeYears = v.unit === 'hours' ? Math.floor(total / 8766) : 0;
   const ticks = wholeYears >= 1 && wholeYears <= 12 ? Array.from({ length: wholeYears }, (_, i) => (i + 1) * 8766) : [];
   const amount = (n: number) => (v.unit === 'hours' ? `${years(n)}` : Math.round(n).toLocaleString('en-US'));
   return col({ width: '100%', height: box.height, justifyContent: 'center' }, [
-    row({ width: '100%', height: barH, position: 'relative' }, [
-      ...v.parts.map((p, i) => el('div', {
-        display: 'flex', flexGrow: p.value, flexBasis: 0, height: barH,
-        backgroundColor: p.faded ? SOFT : i === 0 ? THEME.ink : BAR,
+    animated('sweep', row({ width: '100%', height: barH, position: 'relative' }, [
+      ...v.parts.map((x, i) => el('div', {
+        display: 'flex', flexGrow: p >= 1 ? x.value : x.value * Math.max(0, p), flexBasis: 0, height: barH,
+        backgroundColor: x.faded ? SOFT : i === 0 ? THEME.ink : BAR,
       })),
-      ...ticks.map((t) => el('div', {
+      ...rest(total, p, barH),
+      ...(p >= 1 ? ticks : []).map((t) => el('div', {
         display: 'flex', position: 'absolute', left: `${(t / total) * 100}%`, top: -8, width: 3, height: barH + 16, backgroundColor: THEME.accent,
       })),
-    ]),
-    row({ width: '100%', marginTop: 14, gap: box.text * 2, flexWrap: 'wrap' }, v.parts.map((p, i) =>
-      label(`${p.faded ? '○' : '●'} ${amount(p.value)} ${p.label}`, box.text, i === 0 ? THEME.ink : THEME.brown),
+    ])),
+    row({ width: '100%', marginTop: 14, gap: box.text * 2, flexWrap: 'wrap' }, v.parts.map((x, i) =>
+      label(`${x.faded ? '○' : '●'} ${amount(x.value)} ${x.label}`, box.text, i === 0 ? THEME.ink : THEME.brown),
     )),
     ...(ticks.length ? [label('red ticks: each full year of round-the-clock work', Math.round(box.text * 0.85), THEME.brown, { marginTop: 6 })] : []),
   ]);
@@ -104,7 +127,7 @@ function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox): Node {
 const TINTS = [THEME.shades[4], THEME.shades[3], THEME.shades[2], THEME.shades[1], THEME.rule];
 
 /** A bar per row split into classes; a swatch legend on top. */
-function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox): Node {
+function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox, p: number): Node {
   const legendH = box.text * 1.2 + 16;
   // Rows share the height as if there were at least three, so one agent doesn't become a slab.
   const rowH = Math.min(box.text * 6.5, (box.height - legendH) / Math.max(3, v.rows.length));
@@ -121,17 +144,51 @@ function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox): Node 
           row({ gap: text * 0.6 }, [...(r.accent ? [label(r.accent, text, THEME.accent)] : []), label(r.label, text, THEME.ink)]),
           ...(r.note ? [label(r.note, text)] : []),
         ]),
-        row({ width: '100%', height: barH, backgroundColor: THEME.shades[0] },
+        animated('sweep', row({ width: '100%', height: barH, backgroundColor: THEME.shades[0] },
           sum > 0
-            ? r.parts.map((x, i) => el('div', { display: 'flex', flexGrow: x, flexBasis: 0, height: barH, backgroundColor: TINTS[i % TINTS.length] }))
-            : []),
+            ? [
+                ...r.parts.map((x, i) => el('div', { display: 'flex', flexGrow: p >= 1 ? x : x * Math.max(0, p), flexBasis: 0, height: barH, backgroundColor: TINTS[i % TINTS.length] })),
+                ...rest(sum, p, barH),
+              ]
+            : [])),
       ]);
     }),
   ]);
 }
 
+/** One line of text, cut with an ellipsis where it runs out of room (satori and browsers alike). */
+const oneLine = (text: string, size: number, color: string) =>
+  el('div', { display: 'block', flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontFamily: MONO, fontSize: size, lineHeight: 1.2, color }, text);
+
+/**
+ * Rows with `meta` (the albums card): the label on one line with the note at the right, then the
+ * bar, then the meta in smaller text under it. Nothing sits beside or over the bar.
+ */
+/** A meter's fill width at `p`, as a percentage of the track. */
+const fillWidth = (value: number, p: number) => `${Math.round(Math.max(0, Math.min(1, value)) * Math.min(1, Math.max(0, p)) * 1000) / 10}%`;
+
+function metaMeters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox, p: number): Node {
+  const rowH = Math.min(box.text * 7.5, box.height / Math.max(2, v.rows.length));
+  const text = Math.round(Math.min(box.text * 1.2, rowH / 4));
+  const small = Math.round(text * 0.8);
+  const barH = Math.max(6, Math.round(text * 0.55));
+  return col({ width: '100%' }, v.rows.map((r) =>
+    col({ width: '100%', height: rowH, justifyContent: 'center' }, [
+      row({ width: '100%', alignItems: 'baseline', marginBottom: 6 }, [
+        oneLine(r.label, text, THEME.ink),
+        ...(r.note ? [label(r.note, text, THEME.ink, { flexShrink: 0, marginLeft: text })] : []),
+      ]),
+      row({ width: '100%', height: barH, backgroundColor: THEME.shades[0] }, [
+        animated('fill', el('div', { display: 'flex', width: fillWidth(r.value, p), height: barH, backgroundColor: BAR })),
+      ]),
+      ...(r.meta ? [row({ width: '100%', marginTop: 6 }, [oneLine(r.meta, small, THEME.brown)])] : []),
+    ]),
+  ));
+}
+
 /** Label, a track with its fill, and a note per row. */
-function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox): Node {
+function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox, p: number): Node {
+  if (v.rows.some((r) => r.meta)) return metaMeters(v, box, p);
   const rowH = Math.min(box.text * 6, box.height / Math.max(2, v.rows.length));
   const barH = Math.max(10, Math.round(rowH * 0.36));
   const text = Math.round(Math.min(box.text * 1.2, rowH / 3));
@@ -142,30 +199,30 @@ function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox): Node {
         ...(r.note ? [label(r.note, text)] : []),
       ]),
       row({ width: '100%', height: barH, backgroundColor: THEME.shades[0] }, [
-        el('div', { display: 'flex', width: `${Math.round(Math.max(0, Math.min(1, r.value)) * 1000) / 10}%`, height: barH, backgroundColor: BAR }),
+        animated('fill', el('div', { display: 'flex', width: fillWidth(r.value, p), height: barH, backgroundColor: BAR })),
       ]),
     ]),
   ));
 }
 
 /** A ruled box of label · value pairs, like the credits on a sleeve. */
-function notes(v: Extract<Visual, { kind: 'notes' }>, box: VisualBox): Node {
+function notes(v: Extract<Visual, { kind: 'notes' }>, box: VisualBox, p: number): Node {
   const rowH = Math.min(box.text * 3, (box.height - box.text * 4) / Math.max(1, v.rows.length));
   const text = Math.round(Math.min(box.text * 1.45, rowH / 1.6));
   return col({ width: '100%', maxHeight: box.height, border: `2px solid ${THEME.rule}`, padding: box.text, paddingTop: box.text * 0.8 }, [
     label(v.title, Math.round(box.text * 0.85), THEME.brown, { letterSpacing: 3, marginBottom: box.text * 0.6 }),
-    ...v.rows.map((r) =>
-      row({ width: '100%', height: rowH, alignItems: 'center' }, [
+    ...v.rows.map((r, i) =>
+      animated('fade', row({ width: '100%', height: rowH, alignItems: 'center', ...fade(stagger(p, i, v.rows.length)) }, [
         label(r.label, text, THEME.ink),
         el('div', { display: 'flex', flexGrow: 1, height: 2, marginLeft: 10, marginRight: 10, borderBottom: `2px dashed ${THEME.rule}` }),
         label(r.value, text, THEME.accent),
-      ]),
+      ])),
     ),
   ]);
 }
 
 /** The year as a rule with month ticks; a dot per debut, numbered in order. */
-function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox): Node {
+function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox, p: number): Node {
   const d = Math.round(box.text * 1.8);
   const lineY = Math.round(d * 0.5) + 4;
   return col({ width: '100%', height: box.height, justifyContent: 'center' }, [
@@ -174,10 +231,10 @@ function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox): Nod
       ...Array.from({ length: 13 }, (_, m) => el('div', {
         display: 'flex', position: 'absolute', left: `${(m / 12) * 100}%`, top: lineY - 6, width: 2, height: 14, backgroundColor: THEME.rule,
       })),
-      ...v.points.map((p, i) => el('div', {
-        display: 'flex', position: 'absolute', left: `${Math.min(97, p.at * 100)}%`, top: 4, width: d, height: d, borderRadius: d / 2,
-        marginLeft: -d / 2, backgroundColor: i === v.points.length - 1 ? THEME.accent : THEME.ink,
-      })),
+      ...v.points.map((pt, i) => animated('pop', el('div', {
+        display: 'flex', position: 'absolute', left: `${Math.min(97, pt.at * 100)}%`, top: 4, width: d, height: d, borderRadius: d / 2,
+        marginLeft: -d / 2, backgroundColor: i === v.points.length - 1 ? THEME.accent : THEME.ink, ...fade(stagger(p, i, v.points.length)),
+      }))),
     ]),
     row({ width: '100%', marginTop: 8 }, 'JFMAMJJASOND'.split('').map((m) =>
       el('div', { display: 'flex', flexGrow: 1, flexBasis: 0 }, [label(m, Math.round(box.text * 0.85))]),
@@ -185,14 +242,18 @@ function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox): Nod
   ]);
 }
 
-export function visualNode(v: Visual, box: VisualBox): Node {
+/**
+ * The chart for a visual. `progress` (0–1, default 1) draws it partway in for the MP4's motion frames:
+ * layout always comes from the final values, so nothing moves or grows past where it ends.
+ */
+export function visualNode(v: Visual, box: VisualBox, progress = 1): Node {
   switch (v.kind) {
-    case 'bars': return bars(v, box);
-    case 'dots': return dots(v, box);
-    case 'split': return split(v, box);
-    case 'stacked': return stacked(v, box);
-    case 'meters': return meters(v, box);
-    case 'notes': return notes(v, box);
-    case 'timeline': return timeline(v, box);
+    case 'bars': return bars(v, box, progress);
+    case 'dots': return dots(v, box, progress);
+    case 'split': return split(v, box, progress);
+    case 'stacked': return stacked(v, box, progress);
+    case 'meters': return meters(v, box, progress);
+    case 'notes': return notes(v, box, progress);
+    case 'timeline': return timeline(v, box, progress);
   }
 }

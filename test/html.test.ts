@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Card } from '../src/cards.js';
-import { renderHtml } from '../src/render/html.js';
+import { buildCards, type Card } from '../src/cards.js';
+import { countAt, countParts, countsUp } from '../src/render/countUp.js';
+import { BREAK_MS, CARD_MS, renderHtml } from '../src/render/html.js';
+import { filterStats } from '../src/share.js';
+import { sensitiveStats } from './fixtures/stats.js';
 
 const base = { tag: 'SIDE A · 2026', command: '$ git log', footer: 'f', hash: 'abc1234' };
 const cards: Card[] = [
@@ -107,5 +110,72 @@ describe('split bar labels', () => {
     const html = page({ kind: 'split', unit: 'hours', parts: [{ label: 'top-level', value: 22_067 }] });
     expect(html).toContain('● 2.5 yr top-level');
     expect(html).toContain('red ticks: each full year of round-the-clock work');
+  });
+});
+
+describe('the animated page', () => {
+  const deck = buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop: [], cards: 'all' });
+  const page = renderHtml(deck, { displayName: 'Ada Example', year: 2026 });
+  const script = /<script>([\s\S]*)<\/script>/.exec(page)![1]!;
+  const css = /<style>([\s\S]*?)<\/style>/.exec(page)![1]!;
+
+  it('embeds the same count-up functions as countUp.ts, and they give the same answers', () => {
+    const src = /\/\*count-up\*\/([\s\S]*)\/\*end count-up\*\//.exec(script)![1]!;
+    const embedded = new Function(`${src}\nreturn { countParts, countAt };`)() as { countParts: typeof countParts; countAt: typeof countAt };
+    for (const text of ['23,524', '$170,249', '354 : 556', '86%', '2 days', '3,307 commits', '2.5 days', 'Mar 14', '2 AM', "MERGETAPE '26"]) {
+      expect(embedded.countParts(text)).toEqual(countParts(text));
+      for (const t of [0, 0.13, 0.5, 0.97, 1]) expect(embedded.countAt(text, t)).toBe(countAt(text, t));
+    }
+  });
+
+  it('marks only quantity headlines to count up, and keeps their final text in the page (JavaScript off shows the real numbers)', () => {
+    const bigs = [...page.matchAll(/<h2 class="big[^"]*"( data-count)?>([^<]*)<\/h2>/g)].map((m) => ({ count: !!m[1], text: m[2]! }));
+    expect(bigs).toHaveLength(deck.length);
+    for (const [k, b] of bigs.entries()) {
+      expect(b.text).toBe(deck[k]!.big.replace(/&/g, '&amp;').replace(/'/g, '&#39;'));
+      expect(b.count, deck[k]!.id).toBe(countsUp(deck[k]!));
+    }
+    expect(bigs.find((b, k) => deck[k]!.id === 'hero')).toEqual({ count: true, text: '15,400' });
+    expect(bigs.filter((b) => b.count).length).toBeGreaterThan(8);
+    expect(bigs.find((b, k) => deck[k]!.id === 'credits')!.count).toBe(false);
+    // Without JavaScript the slides stack, and no piece is hidden: every motion rule needs the .play class the script adds.
+    expect(page).toMatch(/<noscript><style>section \{ display: flex; position: relative;/);
+    const hidden = css.split('\n').filter((l) => /animation:/.test(l) && !/section\.on \{ display: flex; animation: in/.test(l));
+    for (const l of hidden) expect(l, l).toMatch(/section\.(play|on|cover\.play)|body\.paused/);
+  });
+
+  it('puts every motion behind prefers-reduced-motion: no-preference, and the script stops auto-advance under reduce', () => {
+    const motion = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference) {'));
+    expect(motion.length).toBeGreaterThan(0);
+    const before = css.slice(0, css.indexOf('@media (prefers-reduced-motion: no-preference) {'));
+    expect(before).not.toMatch(/@keyframes (grow|fill|sweep|pop|fade|spin)/);
+    expect(before).not.toMatch(/data-anim/);
+    expect(script).toContain("matchMedia('(prefers-reduced-motion: reduce)')");
+    expect(script).toMatch(/if \(!still\) requestAnimationFrame\(tick\)/);
+  });
+
+  it('auto-advances with a real-time progress fill, pauses on space or a middle tap, and still navigates', () => {
+    expect(script).toContain(`s.classList.contains('card') ? ${CARD_MS} : ${BREAK_MS}`);
+    expect(CARD_MS).toBe(5000);
+    expect(BREAK_MS).toBe(2500);
+    expect(script).toMatch(/style\.setProperty\('--fill'/);
+    expect(css).toContain('transform: scaleX(var(--fill, 0))');
+    expect(script).toMatch(/e\.key === ' '\) \{ e\.preventDefault\(\); if \(still\) show\(i \+ 1\); else pause\(!paused\); \}/);
+    expect(script).toMatch(/else if \(still \|\| x > 2 \/ 3\) show\(i \+ 1\);\s*else pause\(!paused\);/);
+    expect(script).toContain("document.body.classList.toggle('paused', on)");
+    expect(css).toContain('body.paused section * { animation-play-state: paused !important; }');
+    // Reaching the end stops: no wrap-around.
+    expect(script).toContain('if (elapsed >= d && i < slides.length - 1) show(i + 1);');
+    for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End']) expect(script).toContain(`'${key}'`);
+  });
+
+  it('marks chart pieces for the page to draw in, and spins a vinyl with print on its label', () => {
+    for (const kind of ['grow', 'fill', 'sweep', 'pop', 'fade']) expect(page, kind).toContain(`data-anim="${kind}"`);
+    expect(css).toContain('section.on .vinyl svg { animation: spin');
+    expect(page.match(/fill-opacity="0.75"/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('stays small: the player and its motion add well under 20 KB', () => {
+    expect(script.length + css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference) {')).length).toBeLessThan(12_000);
   });
 });

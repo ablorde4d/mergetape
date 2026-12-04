@@ -6,7 +6,7 @@
 
 **A year-in-review for engineers who ship with AI: like Spotify Wrapped, styled as album liner notes.**
 One command reads your local git history and AI coding sessions (Claude Code, Codex, Gemini CLI and more)
-and makes an interactive slideshow plus shareable PNG stat cards. It runs locally, uploads nothing, and
+and makes an animated story you can tap through, shareable PNG stat cards and an MP4 for Stories and Reels. It runs locally, uploads nothing, and
 by default leaves out repo names, file paths, ticket IDs and prompts.
 
 [![MIT license](https://img.shields.io/badge/license-MIT-c0502e)](LICENSE)
@@ -24,7 +24,8 @@ npx github:ablorde4d/mergetape
 Run it inside any git repo (Node 20 or newer), or repeat `--repo <path>` to combine repos. The first run
 builds mergetape from this repo in about 15 seconds and is cached after that. Keep the `github:` prefix:
 mergetape isn't on npm, so a package named `mergetape` there isn't this one. Open
-`mergetape-2026/index.html` for the click-through deck, or grab the PNGs from `mergetape-2026/cards`.
+`mergetape-2026/index.html` for the animated deck, grab the PNGs from `mergetape-2026/cards`, or post
+`mergetape-2026/mergetape-2026.mp4` as a story (made when `ffmpeg` is installed).
 
 **Or ask your coding agent.** Install the [agent skill](#use-it-from-your-coding-agent) (Claude Code, Codex,
 Gemini CLI, Copilot CLI) and say "make my mergetape". It finds the emails you committed under, asks at most
@@ -191,8 +192,8 @@ drafts a post from your cards.
 
 ## Requirements
 
-Node 20 or newer and `git`. Optional: a GitHub token (or the `gh` CLI, logged in), and local logs from
-Claude Code, Codex or agentsview.
+Node 20 or newer and `git`. Optional: a GitHub token (or the `gh` CLI, logged in), local logs from
+Claude Code, Codex or agentsview, and `ffmpeg` for the MP4.
 
 ## Usage
 
@@ -210,6 +211,7 @@ Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude
 Sharing level: minimal
 Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
 Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
+Wrote ./mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Reels
 ```
 
 mergetape installs straight from this repository: the first run downloads and builds it (about 15
@@ -231,6 +233,7 @@ there is not this one.
 | `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
 | `--genre <name>` | Name your musician match from a genre you know: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock`, `electronic`. The Conductor is Dr. Dre in hip-hop, Duke Ellington in jazz, Leonard Bernstein in classical | a mix |
 | `--show-spend` | Add the studio-bill card: your agents' tokens at API list prices. Off unless you ask, at every level | |
+| `--no-video` | Don't make the MP4. It is made whenever `ffmpeg` is installed; set `MERGETAPE_FFMPEG` to use a specific `ffmpeg` | |
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
 | `--no-github` | Don't call the GitHub API | |
 | `--no-agents` | Don't read local agent session logs | |
@@ -293,8 +296,21 @@ archive.
 Copying `~/.codex/sessions` over and passing it with `--codex-logs` still works too, but those logs hold
 your prompts in full.
 
-Open `index.html` to preview every card (arrow keys or tap to move), then drop any you don't want and run
-again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
+Open `index.html` to play the deck. Like a Wrapped story it plays on its own: each card runs about five
+seconds (the cover and side breaks half that) while its segment in the top bar fills, big numbers count up
+and charts draw in. Tap the middle of the screen or press space to pause, tap the left or right third to go
+back or skip, or use the arrow keys, Home and End. If your system asks for reduced motion, nothing moves or
+advances by itself and taps step through. Without JavaScript the cards stack into one long page. Drop any
+card you don't want and run again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
+
+**The MP4.** With `ffmpeg` installed (`brew install ffmpeg` or `apt install ffmpeg`), each run also writes
+`mergetape-<year>.mp4`: 1080×1920 H.264 at 30 fps, which phones, Instagram and TikTok play as is. It opens on
+the cover, then plays each card the way the page does, about a second of counting up and drawing in and
+then a hold, roughly 3.5 seconds a card. The frames are drawn by the same renderer as the PNG cards, from
+the same cards, so the video shows nothing the cards don't. It adds about 4 seconds a card to a run (about
+40 seconds for the default ten, measured on a busy 4-core machine). Without `ffmpeg`, the summary says how to
+install it and everything else is written as usual; `--no-video` skips it. A run that makes no video
+removes the one an earlier run left in the folder.
 
 Every number on a card is computed by code and can be reproduced. Each card's footer carries a fingerprint
 (`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it shows, so a shared
@@ -315,7 +331,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `streak` | Longest streak | git | longest run of days with a commit, plus a week-by-week grid (53 or 54 columns) in five shades | minimal |
 | `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
 | `areas` | Where you lived | git | top-level folders by commits | standard |
-| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more and none holds 90% of your commits; else the projects of tickets your commits name (`--tickets`; two or more when they'd replace a by-repo view); else your repos; else the repo's top-level folders. Each row: share of your commits, share made with agents, first to last month, and the agent credited most | minimal, with names hidden (see below) |
+| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more and none holds 90% of your commits; else the projects of tickets your commits name (`--tickets`; two or more when they'd replace a by-repo view); else your repos; else the repo's top-level folders. The headline is how many albums; each row: the name on one line (cut short with … when long) and its share of your commits, then a bar, then first to last month, the share made with agents and the agent credited most (when every row has the same agent share, the footer says it once instead) | minimal, with names hidden (see below) |
 | `lines` | Lines on the record | git or GitHub | lines written and deleted (see below) | minimal |
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |

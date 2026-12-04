@@ -2,9 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
 import type { Card, CardLine } from '../cards.js';
+import { countAt, countsUp } from './countUp.js';
 import { col, el, row, type Child, type Node } from './nodes.js';
-import { THEME, vinylDataUri } from './theme.js';
-import { visualNode } from './visuals.js';
+import { SIDE_TITLES, THEME, vinylDataUri } from './theme.js';
+import { stagger, visualNode } from './visuals.js';
 
 export type PngSize = 'square' | 'story';
 const DIMENSIONS: Record<PngSize, { width: number; height: number }> = {
@@ -92,8 +93,12 @@ function gridNode(grid: number[][], width: number, height: number): Node {
   ));
 }
 
-/** A card as PNG, rendered without a browser: object tree → satori (SVG) → resvg (PNG). */
-export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
+/**
+ * A card as PNG, rendered without a browser: object tree → satori (SVG) → resvg (PNG). `progress`
+ * (0–1, default 1) draws an MP4 motion frame: the headline counted up, the chart and list partway in,
+ * with every size taken from the finished card so nothing jumps.
+ */
+export async function renderPng(card: Card, size: PngSize, progress = 1): Promise<Buffer> {
   const { width, height } = DIMENSIONS[size];
   const k = SCALE[size];
   const inner = width - k.pad * 2;
@@ -101,6 +106,7 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
   // Nothing under the caption but a few lines: the numbers get the room.
   const solo = !card.visual && !card.grid?.length && lines.length <= 3;
   const bigSize = fitSize(card.big, inner, solo ? k.soloBigMax : k.bigMax);
+  const big = progress < 1 && countsUp(card) ? countAt(card.big, progress) : card.big;
   const story = size === 'story';
   const maxLines = card.visual ? (story ? 8 : card.visual.kind === 'timeline' ? 4 : 2) : story ? 12 : card.grid ? 4 : 8;
   const lineSize = lines.length > 6 && !story ? Math.round(k.line * 0.85) : solo ? Math.round(k.line * 1.2) : k.line;
@@ -119,18 +125,22 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
     el('div', { display: 'flex', fontFamily: MONO, fontSize: k.command, color: THEME.brown, marginTop: 16 }, clip(card.command, inner, k.command)),
   ];
   const body: Child[] = [
-    el('div', { display: 'flex', fontFamily: SERIF, fontWeight: 600, fontSize: bigSize, lineHeight: 1.02, color: THEME.ink, marginTop: k.gap, letterSpacing: -bigSize * 0.02 }, card.big),
+    el('div', { display: 'flex', fontFamily: SERIF, fontWeight: 600, fontSize: bigSize, lineHeight: 1.02, color: THEME.ink, marginTop: k.gap, letterSpacing: -bigSize * 0.02 }, big),
     el('div', { display: 'flex', fontFamily: SERIF, fontStyle: 'italic', fontSize: solo ? k.soloCaption : k.caption, lineHeight: 1.3, color: THEME.ink, marginTop: k.gap * (solo ? 1 : 0.6), maxWidth: inner, flexWrap: 'wrap' }, card.caption),
   ];
   if (shown.length) {
-    body.push(col({ marginTop: k.gap, borderTop: `1px solid ${THEME.rule}`, paddingTop: 12 }, shown.map((l) => lineNode(l, inner, lineSize))));
+    body.push(col({ marginTop: k.gap, borderTop: `1px solid ${THEME.rule}`, paddingTop: 12 }, shown.map((l, i) => {
+      const t = stagger(progress, i, shown.length);
+      const node = lineNode(l, inner, lineSize);
+      return t >= 1 ? node : { ...node, props: { ...node.props, style: { ...node.props.style, opacity: Math.round(t * 100) / 100 } } };
+    })));
   }
   if (card.grid?.length) {
     body.push(el('div', { display: 'flex', marginTop: k.gap * 1.5 }, [gridNode(card.grid, vinyl ? inner * 0.6 : inner, story ? 420 : 300)]));
   }
   if (card.visual) {
     body.push(el('div', { display: 'flex', width: visualWidth, marginTop: k.gap * 1.6 }, [
-      visualNode(card.visual, { width: visualWidth, height: visualHeight, text: k.text }),
+      visualNode(card.visual, { width: visualWidth, height: visualHeight, text: k.text }, progress),
     ]));
   }
 
@@ -156,6 +166,50 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
     ],
   );
 
+  return toPng(tree, width, height);
+}
+
+async function toPng(tree: Node, width: number, height: number): Promise<Buffer> {
   const svg = await satori(tree as unknown as Parameters<typeof satori>[0], { width, height, fonts: await loadFonts() });
   return new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render().asPng();
+}
+
+/**
+ * The front cover as a story-size PNG, the MP4's first frame: the page's cover slide (year, your name,
+ * your agents from the credits card, the sides), drawn from the same cards and nothing else.
+ */
+export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number }): Promise<Buffer> {
+  const { width, height } = DIMENSIONS.story;
+  const k = SCALE.story;
+  const inner = width - k.pad * 2;
+  const disc = 900;
+  const title = `MERGETAPE '${String(meta.year).slice(-2)}`;
+  const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
+  const sides = [...new Set(cards.map((c) => c.side))].map((sd) => SIDE_TITLES[sd]).join(' · ');
+  const mono = (text: string, size: number, color: string = THEME.brown, style: Record<string, unknown> = {}) =>
+    el('div', { display: 'flex', fontFamily: MONO, fontSize: size, color, ...style }, clip(text, inner, size));
+  const titleSize = fitSize(title, inner, 200);
+  const tree = el(
+    'div',
+    { width, height, display: 'flex', flexDirection: 'column', padding: k.pad, backgroundColor: THEME.paper, color: THEME.ink, position: 'relative', overflow: 'hidden', fontFamily: SERIF },
+    [
+      { type: 'img', props: { src: vinylDataUri(disc), width: disc, height: disc, style: { position: 'absolute', right: -disc * 0.42, bottom: -disc * 0.42 } } } as Node,
+      row({ justifyContent: 'space-between', borderBottom: `2px solid ${THEME.rule}`, paddingBottom: 14, fontFamily: MONO, fontSize: k.label, letterSpacing: 3, color: THEME.brown }, [
+        el('span', {}, 'MERGETAPE'),
+        el('span', {}, String(meta.year)),
+      ]),
+      col({ flexGrow: 1, justifyContent: 'center', paddingBottom: k.footer * 6 }, [
+        mono(`$ mergetape --year ${meta.year}`, k.command),
+        el('div', { display: 'flex', fontFamily: SERIF, fontWeight: 600, fontSize: titleSize, lineHeight: 1, letterSpacing: -titleSize * 0.02, marginTop: k.gap }, title),
+        el('div', { display: 'flex', fontFamily: SERIF, fontWeight: 600, fontSize: fitSize(meta.displayName, inner, 96, SERIF_EM, 40), marginTop: k.gap }, meta.displayName),
+        el('div', { display: 'flex', fontFamily: SERIF, fontStyle: 'italic', fontSize: k.caption, lineHeight: 1.3, marginTop: k.gap * 0.6, maxWidth: inner, flexWrap: 'wrap' }, feat),
+        mono(sides, k.command, THEME.brown, { marginTop: k.gap }),
+      ]),
+      row(
+        { position: 'absolute', left: k.pad, right: disc * 0.58 + 24, bottom: k.pad * 0.7, justifyContent: 'space-between', borderTop: `2px solid ${THEME.rule}`, paddingTop: 12, fontFamily: MONO, fontSize: k.footer, color: THEME.brown },
+        [el('span', {}, 'mergetape'), el('span', { color: THEME.accent }, `${cards.length} ${cards.length === 1 ? 'track' : 'tracks'}`)],
+      ),
+    ],
+  );
+  return toPng(tree, width, height);
 }

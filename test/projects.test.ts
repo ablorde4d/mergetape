@@ -3,6 +3,9 @@ import type { AttributedCommit } from '../src/attribute.js';
 import { buildCards } from '../src/cards.js';
 import { projectStats } from '../src/projects.js';
 import { filterStats } from '../src/share.js';
+import { renderHtml } from '../src/render/html.js';
+import { renderPng } from '../src/render/png.js';
+import { visualNode } from '../src/render/visuals.js';
 import { sensitiveStats } from './fixtures/stats.js';
 
 const commit = (repo: string, month: number, over: Partial<AttributedCommit> = {}): AttributedCommit => ({
@@ -80,19 +83,19 @@ describe('projects through the share filter and the card', () => {
     expect(card.visual).toEqual({
       kind: 'meters',
       rows: [
-        { label: 'private repo 1 · 58%', value: 9000 / 15400, note: 'Jan–Dec · 80% agents · feat. Claude' },
-        { label: 'open-tool · 26%', value: 4000 / 15400, note: 'Mar–Jul · 60% agents' },
-        { label: 'private repo 2 · 16%', value: 2400 / 15400, note: 'May · 0% agents' },
+        { label: 'private repo 1', value: 9000 / 15400, note: '58%', meta: 'Jan–Dec · 80% agents · feat. Claude' },
+        { label: 'open-tool', value: 4000 / 15400, note: '26%', meta: 'Mar–Jul · 60% agents' },
+        { label: 'private repo 2', value: 2400 / 15400, note: '16%', meta: 'May · 0% agents' },
       ],
     });
   });
 
-  it('minimal: one private repo is "a private repo"; folders and ticket projects are "project N"; a public top repo is the headline', () => {
+  it('minimal: one private repo is "a private repo"; folders and ticket projects are "project N"; the headline is the count, even for a public top repo', () => {
     const st = sensitiveStats();
     st.projects = { ...st.projects!, rows: [st.projects!.rows[1]!, st.projects!.rows[0]!] };
     const f = filterStats(st, 'minimal');
     expect(f.projects!.rows.map((r) => r.name)).toEqual(['open-tool', 'a private repo']);
-    expect(buildCards(f, { displayName: 'Ada', drop: [], cards: ['projects'] })[0]).toMatchObject({ big: 'open-tool', caption: 'and 6 other albums · where your year went' });
+    expect(buildCards(f, { displayName: 'Ada', drop: [], cards: ['projects'] })[0]).toMatchObject({ big: '7 albums', caption: 'where your year went' });
     for (const source of ['folders', 'tickets'] as const) {
       st.projects = { ...st.projects!, source, rows: st.projects!.rows.map((r) => ({ ...r, public: false })) };
       expect(filterStats(st, 'minimal').projects!.rows.map((r) => r.name)).toEqual(['project 1', 'project 2']);
@@ -103,7 +106,71 @@ describe('projects through the share filter and the card', () => {
     for (const level of ['standard', 'full'] as const) {
       const f = filterStats(sensitiveStats(), level);
       expect(f.projects!.rows.map((r) => r.name)).toEqual(['private-repo', 'open-tool', 'ACME-CORP-SECRET-site']);
-      expect(buildCards(f, { displayName: 'Ada', drop: [], cards: ['projects'] })[0]!.big).toBe('private-repo');
+      expect(buildCards(f, { displayName: 'Ada', drop: [], cards: ['projects'] })[0]!.big).toBe('7 albums');
     }
+  });
+});
+
+describe('the albums card layout', () => {
+  const LONG = 'Northwind Ledger Migration — phase 7 → phase 12, the long tail of the platform cut-over';
+  const deck = (rows: { agentShare: number }[]) => {
+    const st = sensitiveStats();
+    st.projects = {
+      source: 'repos', total: rows.length,
+      rows: rows.map((r, i) => ({ name: i === 0 ? LONG : `repo-${i}`, public: false, commits: 6000 - i * 1000, firstMonth: 6, lastMonth: 10, leadAgent: 'Claude', ...r })),
+    };
+    return buildCards(filterStats(st, 'standard'), { displayName: 'Ada', drop: [], cards: ['projects'] })[0]!;
+  };
+  type Tree = { type: string; props: { style?: Record<string, unknown>; children?: unknown } };
+  const kids = (n: Tree): Tree[] => (Array.isArray(n.props.children) ? n.props.children : n.props.children === undefined ? [] : [n.props.children]).filter((k): k is Tree => typeof k === 'object');
+  const find = (n: Tree, test: (n: Tree) => boolean): Tree[] => [...(test(n) ? [n] : []), ...kids(n).flatMap((k) => find(k, test))];
+
+  it('a very long project name: the headline is the count, the label is cut to one line, and the meta sits under the bar', () => {
+    expect(LONG.length).toBeGreaterThanOrEqual(60);
+    const card = deck([{ agentShare: 100 }, { agentShare: 100 }, { agentShare: 100 }]);
+    expect(card.big).toBe('3 albums');
+    expect(card.caption).toBe('where your year went');
+    const v = card.visual as Extract<NonNullable<typeof card.visual>, { kind: 'meters' }>;
+    expect(v.rows[0]).toMatchObject({ label: LONG, note: expect.stringMatching(/^\d+%$/), meta: 'Jun–Oct · feat. Claude' });
+
+    const tree = visualNode(v, { width: 904, height: 700, text: 30 }) as Tree;
+    const [label] = find(tree, (n) => n.props.children === LONG);
+    expect(label!.props.style).toMatchObject({ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 });
+    // Each row is a column: label line, bar, meta. The meta is never in the label's line.
+    const rowsOf = kids(tree);
+    expect(rowsOf).toHaveLength(3);
+    for (const r of rowsOf) {
+      expect(r.props.style!.flexDirection).toBe('column');
+      const [line, bar, meta] = kids(r);
+      expect(find(line!, (n) => typeof n.props.children === 'string' && String(n.props.children).includes('feat. Claude'))).toEqual([]);
+      expect(kids(bar!)).toHaveLength(1);
+      expect(find(meta!, (n) => n.props.children === 'Jun–Oct · feat. Claude')).toHaveLength(1);
+    }
+
+    const html = renderHtml([card], { displayName: 'Ada', year: 2026 });
+    const cell = new RegExp(`<div style="([^"]*)">${LONG.replace(/[—→]/g, '.')}</div>`).exec(html);
+    expect(cell?.[1]).toContain('text-overflow:ellipsis');
+    expect(cell?.[1]).toContain('white-space:nowrap');
+    expect(cell?.[1]).toContain('display:block');
+  });
+
+  it('one agent share for every row is said once, in the footer; mixed shares stay on each row', () => {
+    expect(deck([{ agentShare: 100 }, { agentShare: 100 }]).footer).toBe('by commits · all made with your agents');
+    expect(deck([{ agentShare: 40 }, { agentShare: 40 }]).footer).toBe('by commits · 40% with your agents');
+    expect(deck([{ agentShare: 0 }]).footer).toBe('by commits · none with your agents');
+    const mixed = deck([{ agentShare: 100 }, { agentShare: 30 }]);
+    expect(mixed.footer).toBe('by your commits, from repos');
+    expect((mixed.visual as { rows: { meta?: string }[] }).rows.map((r) => r.meta)).toEqual(['Jun–Oct · 100% agents · feat. Claude', 'Jun–Oct · 30% agents · feat. Claude']);
+    expect(deck([{ agentShare: 100 }]).big).toBe('1 album');
+  });
+
+  it('meters without meta (the musician runners-up) keep their one-line layout', () => {
+    const tree = visualNode({ kind: 'meters', rows: [{ label: 'T-Pain', value: 0.8, note: '1.20×' }] }, { width: 904, height: 700, text: 30 }) as Tree;
+    expect(find(tree, (n) => n.props.style?.textOverflow === 'ellipsis')).toEqual([]);
+  });
+
+  it('renders the long-name card as PNG at both sizes', async () => {
+    const card = deck([{ agentShare: 100 }, { agentShare: 100 }, { agentShare: 100 }, { agentShare: 100 }, { agentShare: 100 }]);
+    for (const s of ['square', 'story'] as const) expect((await renderPng(card, s)).readUInt32BE(16)).toBe(1080);
   });
 });
