@@ -139,7 +139,9 @@ cp -r /tmp/mergetape/skills/mergetape ~/.agents/skills/   # agents that read ~/.
 Open a session in your repo and say "make my mergetape" (or ask for your coding year in review). The skill:
 
 1. **Discovers your setup:** inspects git config, GitHub login, shallow-clone state, local agent logs and
-   `git log` for the emails you committed under this year (skipping agents and bots, which the CLI credits).
+   `git log` for the emails you committed under this year (skipping agents and bots, which the CLI credits),
+   finds the folder your checkouts live in and, with `gh`, the GitHub repos you committed to that aren't
+   cloned there (it offers to clone them, and asks first).
 2. **Asks once:** sends at most three questions in one message to confirm those emails, add extra repos or
    another laptop's sessions, and pick a music genre for your musician card (never choosing one for you).
 3. **Runs the CLI:** invokes `npx github:ablorde4d/mergetape` with your flags (unshallowing first if needed)
@@ -210,6 +212,7 @@ there is not this one.
 |---|---|---|
 | `--year <n>` | Calendar year | this year |
 | `--repo <path>` | Repository to read; repeat for several | current folder |
+| `--repos <dir>` | Also read every repository under this folder, four levels down, that has a commit of yours this year; one checkout per repository; repeatable | |
 | `--name <display name>` | Name on your cards | `git config user.name` |
 | `--email <addr>` | Another email that is you; repeatable | `git config user.email` |
 | `--github-login <login>` | Your GitHub login; repeatable | the login of your GitHub token |
@@ -229,6 +232,22 @@ there is not this one.
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
 | `--tickets <file>` | Add the ticket cards from a Linear or Jira CSV export or a JSON-lines tickets file (see [Tickets](#tickets---tickets)); repeatable | |
 | `--tracker-name <name>` | Your name as your tracker shows it in the assignee column, when it isn't your `--name` or an `--email`; repeatable | |
+
+### Many repos (`--repos`)
+
+Point mergetape at the folder your checkouts live in and it finds the repositories itself:
+
+```bash
+npx github:ablorde4d/mergetape --repos ~/code
+```
+
+It looks four folders down for git repositories, worktrees included, skipping `node_modules`, `vendor`,
+`dist`, `build` and hidden folders. It keeps those with a commit by one of your names or emails this year
+(on any branch) and reads each repository once: checkouts with the same `origin` remote, or worktrees of
+one repository, count as one. `--repo` paths are always read and can be mixed in. A commit found in two
+repositories still counts once. The summary prints one line, such as
+`repos: 12 with your commits in 1 folder (40 scanned)`, naming the folder only at `full`; the hero card
+adds "across 12 repos" at every level, while repository names stay at `standard` and up.
 
 ### Sessions from another machine (`mergetape export`)
 
@@ -431,7 +450,7 @@ prints the details.
 
 | Source | Read from | Gives |
 |---|---|---|
-| git (required) | `git log` on each repo's default branch | commits, co-author lines, files touched, time of day |
+| git (required) | `git log` on each repo's default branch: the `--repo` paths, the current folder, or the repositories found under `--repos` | commits, co-author lines, files touched, time of day |
 | GitHub (optional) | GitHub GraphQL API, reads only | who opened the PR each agent-authored commit landed in; your closed-unmerged PR count (B-sides); merged-PR files for line counts on blob-less clones; with the reviews card shown, six search counts: pull requests you reviewed, and yours reviewed by each agent reviewer (see below) |
 | Claude Code (optional) | `~/.claude/projects/*/*.jsonl` | sessions, hours, models, output tokens |
 | Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (plain or `.zst`, as the Codex app writes them) | sessions, hours, models, output tokens, the `git commit` commands each session ran |

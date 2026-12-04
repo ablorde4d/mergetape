@@ -164,7 +164,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'hero', label: 'THE SINGLE', command: `$ git log --author=me ${since} | wc -l`,
       big: fmt(c.total), caption: ['commits', every, pct > 0 ? `${pct}% feat. your agents` : null].filter(Boolean).join(' · '),
-      footer: `${fmt(c.withAgents + c.agentAuthored)} with agents · ${fmt(c.solo)} with no agent found`, track: `${plural(c.total, 'commit')}`,
+      footer: `${fmt(c.withAgents + c.agentAuthored)} with agents · ${fmt(c.solo)} with no agent found${s.repoCount > 1 ? ` · across ${fmt(s.repoCount)} repos` : ''}`, track: `${plural(c.total, 'commit')}`,
       ...(s.monthly.some((n) => n > 0) ? { visual: peakBars(s.monthly, (i) => 'JFMAMJJASOND'[i]) } : {}),
     });
   }

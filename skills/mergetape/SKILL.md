@@ -28,7 +28,22 @@ git rev-parse --is-shallow-repository
 git log --all --since="$(date +%Y)-01-01" --format='%an <%ae>' | sort | uniq -c | sort -rn | head -25
 # Which agent logs exist on this machine
 ls -d ~/.agentsview/sessions.db ~/.claude/projects ~/.codex/sessions ~/.gemini/tmp 2>/dev/null
+# The folder their checkouts live in
+ls -d ~/code ~/src ~/dev ~/projects ~/repos ~/work 2>/dev/null
+# GitHub repos they committed to this year (only if gh is logged in)
+gh search commits --author=<login> --committer-date=">=$(date +%Y)-01-01" --json repository --limit 1000 \
+  --jq '.[].repository.fullName' | sort -u
 ```
+
+Prefer `--repos <folder>` (for example `--repos ~/code`) over listing repos by hand: the CLI reads every
+repository under it, four levels down, that has a commit of theirs this year, and counts each repository
+once however many checkouts or worktrees it has.
+
+Compare the GitHub list with the `origin` remotes of the checkouts under that folder. For any repo with
+their commits that isn't cloned, offer in step 2 to clone it with
+`git clone --filter=blob:none <url> <folder>/<name>` into a folder they choose. Ask first; never clone
+without a yes. The GitHub list holds repo names, which pass through your model provider: say so in the
+privacy line.
 
 From the identity list, pick the ones that are the user: same name or obvious variants, their GitHub
 no-reply address (`<id>+<login>@users.noreply.github.com`), old laptop hostnames
@@ -38,8 +53,9 @@ bots; the CLI credits those itself.
 ## 2. Ask once: at most three questions, in one message
 
 1. "These look like you: [emails]. Any I missed or got wrong?"
-2. "Any other repos, another laptop where you ran agents, or a tracker (Linear, Jira) you'd like ticket
-   cards from?" For another laptop, have them run this
+2. "Any other repos (I'd read everything under [folder]; [N] GitHub repos you committed to aren't cloned
+   here: shall I clone them?), another laptop where you ran agents, or a tracker (Linear, Jira) you'd like
+   ticket cards from?" For another laptop, have them run this
    there and copy the file back here:
    `npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl`
    (`<machine>` is any short name for that laptop). The file holds no prompts, branch names, paths or
@@ -68,14 +84,15 @@ file." The cards show no ticket titles below `--share full`.
 ## 4. Run
 
 ```bash
-npx github:ablorde4d/mergetape --repo <path> [--repo <path>] --email <each extra email> \
+npx github:ablorde4d/mergetape --repos <folder> [--repo <path>] --email <each extra email> \
   [--github-login <login>] [--genre <genre>] [--sessions-file ~/mergetape-sessions-<machine>.jsonl] \
   [--codex-logs <dir>] [--tickets <file>] --out ~/mergetape-$(date +%Y)
 ```
 
 - Always the `github:` form. mergetape is not on npm; `npx mergetape` would run someone else's package.
 - Output goes outside the repo (`~/mergetape-<year>`), so nothing gets committed by accident.
-- If the repo is shallow, run `git fetch --unshallow` first.
+- If a repo is shallow, run `git fetch --unshallow` in it first.
+- The summary's `repos:` line says how many repositories under the folder had their commits.
 - Add `--cards all` only if they want every card, and `--show-spend` only if they ask about cost.
 - Keep the default `--share minimal`.
 

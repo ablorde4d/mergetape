@@ -15,6 +15,7 @@ type MinimalStats = {
   agentsCredited: string[];
   topModels: YearStats['topModels'];
   activeDays: number;
+  repoCount: number;
   longestStreak: YearStats['longestStreak'];
   busiestMonth: YearStats['busiestMonth'];
   latestNight: { localTime: string; date: string; repo?: string; sha?: string } | null;
@@ -112,6 +113,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     agentsCredited: s.agentsCredited.filter((a) => KNOWN_AGENTS.has(a)),
     topModels: minimalTopModels(s.topModels),
     activeDays: s.activeDays,
+    repoCount: s.repoCount,
     longestStreak: copy(s.longestStreak),
     busiestMonth: copy(s.busiestMonth),
     latestNight: s.latestNight ? { localTime: s.latestNight.localTime, date: s.latestNight.date } : null,

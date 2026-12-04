@@ -29,6 +29,8 @@ export type YearStats = {
   topLanguages: { language: string; commits: number }[];
   topAreas: { path: string; commits: number }[];
   repos: { name: string; commits: number }[];
+  /** How many repositories hold your counted commits: a count, shown at every level. */
+  repoCount: number;
   agentSessions: { count: number; hours: number; byAgent: Record<string, number>; outputTokens: number | null } | null;
   /** "One commit every N minutes" over the year so far. */
   minutesPerCommit: number | null;
@@ -283,6 +285,7 @@ export function computeStats(input: {
     topLanguages: ranked(languages).slice(0, TOP).map(([language, n]) => ({ language, commits: n })),
     topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
+    repoCount: repos.size,
     agentSessions: sessionStats(topSessions),
     minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
     daysElapsed: daysElapsed(input.year, now),

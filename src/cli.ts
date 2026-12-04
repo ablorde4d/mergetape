@@ -31,6 +31,7 @@ import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
 import { filterStats, isShareLevel, SHARE_LEVELS, type ShareLevel } from './share.js';
 import { PRICE_DATE, priceUsage, readUsageCache, readUsageFromLogs } from './spend.js';
+import { discoverRepos } from './repos.js';
 import { computeStats, type YearStats } from './stats.js';
 import { isMine, readTickets, TicketsFileError, type Ticket } from './tickets.js';
 
@@ -65,6 +66,8 @@ Usage: npx github:ablorde4d/mergetape [options]
 
   --year <n>              Calendar year (default: this year)
   --repo <path>           Repository to read; repeat for several (default: current folder)
+  --repos <dir>           Also read every repository under this folder (4 levels down) with a commit of
+                          yours this year, one checkout per repository; repeatable
   --name <display name>   Name on your cards (default: git config user.name)
   --email <addr>          Another email that is you; repeatable (default: git config user.email)
   --github-login <login>  Your GitHub login; repeatable (default: the login of your GitHub token)
@@ -123,6 +126,7 @@ function parseYear(raw: string | undefined): number {
 type Options = {
   year: number;
   repos: string[];
+  reposDirs: string[];
   name: string | null;
   emails: string[];
   githubLogins: string[];
@@ -155,6 +159,7 @@ function parseOptions(argv: string[], cwd: string): Options {
       options: {
         year: { type: 'string' },
         repo: { type: 'string', multiple: true },
+        repos: { type: 'string', multiple: true },
         name: { type: 'string' },
         email: { type: 'string', multiple: true },
         'github-login': { type: 'string', multiple: true },
@@ -217,7 +222,9 @@ function parseOptions(argv: string[], cwd: string): Options {
 
   return {
     year,
-    repos: (v.repo?.length ? v.repo : [cwd]).map((r) => resolve(cwd, r)),
+    // --repos alone reads only what it finds; the current folder is the default only with neither flag.
+    repos: (v.repo?.length ? v.repo : v.repos?.length ? [] : [cwd]).map((r) => resolve(cwd, r)),
+    reposDirs: (v.repos ?? []).map((d) => resolve(cwd, d)),
     name: v.name?.trim() || null,
     emails: v.email ?? [],
     githubLogins: v['github-login'] ?? [],
@@ -247,7 +254,7 @@ async function gitConfig(repo: string, key: string): Promise<string | null> {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
-const plural = (n: number, w: string) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n: number, w: string, many = `${w}s`) => `${fmt(n)} ${n === 1 ? w : many}`;
 
 /** What one source produced. Caveats and log lines are buffered so sources can run at the same time. */
 type Gathered<T> = { events: T[]; caveats: Caveat[]; log: string[] };
@@ -455,6 +462,25 @@ export async function main(
   const caveat = (text: string, detail?: string) => caveats.push(detail === undefined ? { text } : { text, detail });
 
   try {
+    // 0. --repos: find the repositories with a commit of yours this year. Who you are comes from git
+    // config, read here from the first --repo or the current folder (global config outside a repo).
+    let discovered: Awaited<ReturnType<typeof discoverRepos>> | null = null;
+    if (opts.reposDirs.length) {
+      const at = opts.repos[0] ?? cwd;
+      const who = [...new Set([opts.name, await gitConfig(at, 'user.name'), ...opts.emails, await gitConfig(at, 'user.email')])].filter(
+        (x): x is string => !!x,
+      );
+      discovered = await discoverRepos(opts.repos, opts.reposDirs, opts.year, who);
+      if (discovered.repos.length === 0) {
+        io.stderr.write(
+          `No repository under the --repos ${opts.reposDirs.length === 1 ? 'folder' : 'folders'} has a commit of yours in ${opts.year} ` +
+            `(${plural(discovered.scanned, 'repository', 'repositories')} found). Add your other emails with --email.\n`,
+        );
+        return 2;
+      }
+      opts = { ...opts, repos: discovered.repos };
+    }
+
     // 1. git: the backbone. A folder that isn't a repo is a user error, reported in one line.
     // A commit seen in two repos (the same repo passed twice, a fork, a worktree) counts once.
     const commits: CommitEvent[] = [];
@@ -482,6 +508,11 @@ export async function main(
     const displayName = opts.name ?? gitName ?? 'You';
     const ctx: ConnectorContext = { year: opts.year, repos: opts.repos, identity, home: env.HOME ?? homedir(), env, caveat };
     const log = [`git: ${fmt(commits.length)} commits in ${opts.repos.length} repo${opts.repos.length === 1 ? '' : 's'}`];
+    if (discovered) {
+      // The folders are paths: named only at full, like every path in the summary.
+      const where = opts.share === 'full' ? opts.reposDirs.join(', ') : plural(opts.reposDirs.length, 'folder');
+      log.push(`repos: ${fmt(discovered.withYours)} with your commits in ${where} (${fmt(discovered.scanned)} scanned)`);
+    }
 
     // Tickets files are read first: a file mergetape can't use is a usage error, reported before any slow work.
     let tickets: { all: Ticket[]; mine: Ticket[] } | null = null;

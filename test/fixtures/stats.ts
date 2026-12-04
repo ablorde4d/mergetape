@@ -30,6 +30,7 @@ export function sensitiveStats(): YearStats {
       { path: 'ACME-CORP-SECRET', commits: 100 },
     ],
     repos: [{ name: 'private-repo', commits: 15400 }],
+    repoCount: 1,
     agentSessions: { count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200, 'CANARY-TOOL': 3 }, outputTokens: 123456789 },
     minutesPerCommit: 34,
     daysElapsed: 338,
