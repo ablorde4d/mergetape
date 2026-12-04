@@ -22,17 +22,27 @@ export type UsageRow = {
 const MODELS = pricing.models as ModelPrice[];
 export const PRICE_DATE: string = pricing.fetched;
 
-/** The one long-prompt threshold in the price list (Haiku 5.5's 100,000 tokens). */
-const LONG_PROMPT_TOKENS = Math.min(...MODELS.map((m) => m.longPrompt?.overTokens ?? Infinity));
+/** Every distinct long-prompt threshold in the price list, smallest first (e.g. 100K and 272K). */
+const THRESHOLDS = [...new Set(MODELS.flatMap((m) => (m.longPrompt ? [m.longPrompt.overTokens] : [])))].sort((a, b) => a - b);
+
+/** True when a prompt of this many tokens is over the model's own long-prompt threshold. */
+const isLongPrompt = (model: string, promptTokens: number): boolean => {
+  const over = priceFor(model)?.longPrompt?.overTokens;
+  return over !== undefined && promptTokens > over;
+};
 
 /**
  * The bare model id: provider prefixes ("anthropic/", "us.anthropic."), a context suffix ("[1m]"),
- * a version tag ("-v1:0", "@…") and a release date ("-20261015") are dropped.
+ * a version tag ("-v1:0", "@…") and a release date ("-20261015") are dropped. Display names become
+ * ids: "Gemini 4 Neon (High)" → "gemini-4-neon" (lowercase, spaces to hyphens, a trailing
+ * parenthesised effort dropped).
  */
 export function bareModelId(id: string): string {
   return id
     .trim()
+    .replace(/\s*\([^)]*\)$/, '')
     .toLowerCase()
+    .replace(/\s+/g, '-')
     .replace(/^.*\//, '')
     .replace(/^([a-z]{2}\.)?anthropic\./, '')
     .replace(/\[[^\]]*\]$/, '')
@@ -102,12 +112,18 @@ const USAGE_SQL = `
       ELSE 'f:' || cached_session_id || ':' || fact_index
     END
   )
-  SELECT model, (input + cache_write + cache_read) > ? AS long_prompt,
+  SELECT model, %BUCKET% AS bucket,
     SUM(input) AS input, SUM(output) AS output, SUM(cache_write) AS cache_write,
     SUM(cache_write_1h) AS cache_write_1h, SUM(cache_read) AS cache_read
   FROM facts
-  GROUP BY model, long_prompt
-  ORDER BY model, long_prompt`;
+  GROUP BY model, bucket
+  ORDER BY model, bucket`;
+
+/**
+ * Long-prompt thresholds differ by model, so the query groups prompts into buckets by how many of the
+ * price list's thresholds they pass; each model then reads its own threshold off the bucket.
+ */
+const BUCKET_SQL = THRESHOLDS.length ? THRESHOLDS.map(() => '((input + cache_write + cache_read) > ?)').join(' + ') : '0';
 
 /** The newest `usage-cache-v<N>-<hash>.db`: highest N, then name. */
 function newestCache(dir: string): string | null {
@@ -139,18 +155,24 @@ export async function readUsageCache(home: string, year: number): Promise<UsageR
   try {
     const cols = new Set((db.prepare('PRAGMA table_info(usage_facts)').all() as { name: string }[]).map((c) => c.name));
     if (!USAGE_REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
-    const rows = db.prepare(USAGE_SQL).all(Date.UTC(year, 0, 1), Date.UTC(year + 1, 0, 1), LONG_PROMPT_TOKENS) as {
-      model: string | null; long_prompt: number; input: number; output: number; cache_write: number; cache_write_1h: number; cache_read: number;
+    const rows = db.prepare(USAGE_SQL.replace('%BUCKET%', BUCKET_SQL)).all(Date.UTC(year, 0, 1), Date.UTC(year + 1, 0, 1), ...THRESHOLDS) as {
+      model: string | null; bucket: number; input: number; output: number; cache_write: number; cache_write_1h: number; cache_read: number;
     }[];
-    return rows.map((r) => ({
-      model: r.model ?? '',
-      input: r.input,
-      output: r.output,
-      cacheWrite: r.cache_write,
-      cacheWrite1h: r.cache_write_1h,
-      cacheRead: r.cache_read,
-      longPrompt: r.long_prompt === 1,
-    }));
+    const acc = new Map<string, UsageRow>();
+    for (const r of rows) {
+      const model = r.model ?? '';
+      const over = priceFor(model)?.longPrompt?.overTokens;
+      add(acc, {
+        model,
+        input: r.input,
+        output: r.output,
+        cacheWrite: r.cache_write,
+        cacheWrite1h: r.cache_write_1h,
+        cacheRead: r.cache_read,
+        longPrompt: over !== undefined && r.bucket > THRESHOLDS.indexOf(over),
+      });
+    }
+    return sortRows(acc);
   } catch {
     return null;
   } finally {
@@ -158,7 +180,10 @@ export async function readUsageCache(home: string, year: number): Promise<UsageR
   }
 }
 
-const withLongPrompt = (r: UsageRow): UsageRow => ({ ...r, longPrompt: r.input + r.cacheWrite + r.cacheRead > LONG_PROMPT_TOKENS });
+const withLongPrompt = (r: UsageRow): UsageRow => ({ ...r, longPrompt: isLongPrompt(r.model, r.input + r.cacheWrite + r.cacheRead) });
+
+const sortRows = (acc: Map<string, UsageRow>): UsageRow[] =>
+  [...acc.values()].sort((a, b) => a.model.localeCompare(b.model) || Number(a.longPrompt) - Number(b.longPrompt));
 
 function add(acc: Map<string, UsageRow>, r: UsageRow): void {
   const key = `${r.model}\u0000${r.longPrompt}`;
@@ -257,5 +282,5 @@ export async function readUsageFromLogs(home: string, year: number): Promise<{ r
     add(acc, { model, input, output: num(t.output_tokens) ?? 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: cached, longPrompt: false });
   }
 
-  return { rows: [...acc.values()].sort((a, b) => a.model.localeCompare(b.model) || Number(a.longPrompt) - Number(b.longPrompt)), from };
+  return { rows: sortRows(acc), from };
 }

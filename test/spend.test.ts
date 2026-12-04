@@ -15,7 +15,12 @@ const row = (model: string, over: Partial<UsageRow> = {}): UsageRow => ({
 describe('pricing.json', () => {
   it('is dated and names an official source for every provider it prices', () => {
     expect(pricing.fetched).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(pricing.sources.map((s) => s.url)).toEqual(['https://platform.claude.com/docs/en/about-claude/pricing']);
+    expect(pricing.sources.map((s) => [s.provider, s.url, s.fetched])).toEqual([
+      ['Anthropic', 'https://platform.claude.com/docs/en/about-claude/pricing', '2026-12-04'],
+      ['OpenAI', 'https://developers.openai.com/api/docs/pricing', '2026-12-04'],
+      ['Google', 'https://aistudio.google.com/docs/pricing', '2026-12-04'],
+    ]);
+    expect(pricing).not.toHaveProperty('notLoaded');
     for (const m of pricing.models) {
       for (const k of ['input', 'cacheWrite5m', 'cacheWrite1h', 'cacheRead', 'output'] as const) expect(m[k]).toBeGreaterThan(0);
     }
@@ -32,11 +37,20 @@ describe('priceFor', () => {
     ['claude-opus-5', 'Claude Opus 5'],
     ['claude-sonnet-4-5-20250929', 'Claude Sonnet 4.5'],
     ['claude-haiku-5-5', 'Claude Haiku 5.5'],
+    ['gpt-6.2-sol', 'GPT-6.2-sol'],
+    ['openai/gpt-5.4-mini', 'GPT-5.4-mini'],
+    ['o3', 'o3'],
+    ['gemini-3.5-flash-lite', 'Gemini 3.5 Flash Lite'],
+    ['Gemini 4 Neon (High)', 'Gemini 4 Neon'],
+    ['Gemini 4 Neon', 'Gemini 4 Neon'],
   ])('%s → %s', (id, name) => {
     expect(priceFor(id)?.name).toBe(name);
   });
 
-  it.each(['gpt-5-codex', 'gemini-3-pro', 'claude-opus-5-55', 'claude-3-5-sonnet', '<synthetic>', ''])('%s is unpriced', (id) => {
+  it.each([
+    'gpt-5-codex', 'gemini-3-pro', 'claude-opus-5-55', 'claude-3-5-sonnet', '<synthetic>', '',
+    'gpt-5.3-codex-spark', 'codex-auto-review', 'deepseek-v3.2', 'glm-4.6',
+  ])('%s is unpriced', (id) => {
     expect(priceFor(id)).toBeNull();
   });
 });
@@ -69,6 +83,17 @@ describe('priceUsage', () => {
     const r = priceUsage([row('claude-haiku-5-5', { input: 1_000_000, longPrompt: true }), row('claude-haiku-5-5', { input: 1_000_000 }), row('claude-opus-5', { input: 1_000_000, longPrompt: true })]);
     expect(r.usd).toBeCloseTo(0.5 + 0.1 + 5, 6);
   });
+
+  it('prices OpenAI cached input as cache reads and cache writes at the input rate, with long-context rates', () => {
+    // gpt-6.2-sol: input 2, cached 0.1, output 10; over 272K: input 4, cached 0.2, output 15.
+    const r = priceUsage([
+      row('gpt-6.2-sol', { input: 1_000_000, cacheWrite: 1_000_000, cacheWrite1h: 500_000, cacheRead: 1_000_000, output: 1_000_000 }),
+      row('gpt-6.2-sol', { input: 1_000_000, cacheRead: 1_000_000, output: 1_000_000, longPrompt: true }),
+    ]);
+    expect(r.usd).toBeCloseTo(2 + 2 + 0.1 + 10 + (4 + 0.2 + 15), 6);
+    expect(r.savedUsd).toBeCloseTo(1.9 + 3.8, 6);
+    expect(r.unpricedModels).toBe(0);
+  });
 });
 
 function homeWithCache(rows: Record<string, unknown>[], name = 'usage-cache-v3-abc123.db', columns: readonly string[] = USAGE_REQUIRED_COLUMNS): string {
@@ -93,6 +118,9 @@ describe('readUsageCache', () => {
       { model: 'claude-opus-5-5', input_tokens: 10, output_tokens: 5, cache_read_tokens: 100, timestamp_ms: ms('2026-03-01T00:00:00Z') },
       { model: 'claude-opus-5-5', input_tokens: 20, output_tokens: 5, timestamp_ms: ms('2026-04-01T00:00:00Z') },
       { model: 'claude-haiku-5-5', input_tokens: 150_000, timestamp_ms: ms('2026-04-01T00:00:00Z') },
+      // Thresholds are per model: 150K is long for Haiku 5.5 (100K) but not for GPT-6.2 Sol (272K).
+      { model: 'gpt-6.2-sol', input_tokens: 150_000, timestamp_ms: ms('2026-04-01T00:00:00Z') },
+      { model: 'gpt-6.2-sol', input_tokens: 200_000, cache_read_tokens: 100_000, timestamp_ms: ms('2026-04-01T00:00:00Z') },
       { model: 'claude-opus-5-5', input_tokens: 999, timestamp_ms: ms('2026-04-01T00:00:00Z'), token_eligible: 0 },
       { model: 'claude-opus-5-5', input_tokens: 999, timestamp_ms: ms('2025-12-31T23:59:59Z') },
       { model: 'claude-opus-5-5', input_tokens: 999, timestamp_ms: ms('2027-01-01T00:00:00Z') },
@@ -101,6 +129,8 @@ describe('readUsageCache', () => {
     expect(rows).toEqual([
       row('claude-haiku-5-5', { input: 150_000, longPrompt: true }),
       row('claude-opus-5-5', { input: 30, output: 10, cacheRead: 100 }),
+      row('gpt-6.2-sol', { input: 150_000 }),
+      row('gpt-6.2-sol', { input: 200_000, cacheRead: 100_000, longPrompt: true }),
     ]);
   });
 
@@ -158,6 +188,22 @@ describe('readUsageFromLogs', () => {
       row('gpt-5-codex', { input: 600, output: 75, cacheRead: 300 }),
     ]);
     expect(r.from).toBe('2026-03-01');
+  });
+
+  it('marks long prompts by each model\'s own threshold', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mergetape-usage-long-'));
+    const cc = join(home, '.claude', 'projects', '-work-example-app');
+    mkdirSync(cc, { recursive: true });
+    const line = (id: string, model: string, input: number) =>
+      JSON.stringify({ type: 'assistant', timestamp: '2026-03-01T10:00:00Z', message: { id, model, usage: { input_tokens: input, output_tokens: 1 } } });
+    writeFileSync(join(cc, 'a.jsonl'), [line('m1', 'claude-haiku-5-5', 150_000), line('m2', 'gpt-6.2-sol', 150_000), line('m3', 'gpt-6.2-sol', 300_000)].join('\n'));
+    utimesSync(join(cc, 'a.jsonl'), new Date('2026-06-01'), new Date('2026-06-01'));
+    const r = await readUsageFromLogs(home, 2026);
+    expect(r.rows).toEqual([
+      row('claude-haiku-5-5', { input: 150_000, output: 1, longPrompt: true }),
+      row('gpt-6.2-sol', { input: 150_000, output: 1 }),
+      row('gpt-6.2-sol', { input: 300_000, output: 1, longPrompt: true }),
+    ]);
   });
 
   it('counts a message repeated across files once, keeping its largest usage', async () => {
