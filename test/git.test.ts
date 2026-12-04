@@ -2,7 +2,8 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { NotAGitRepoError, readCommits } from '../src/connectors/git.js';
+import { execFileSync } from 'node:child_process';
+import { NotAGitRepoError, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
 import { makeRepo, shallowClone } from './helpers/fixtureRepo.js';
 
 const ada = { author: 'Ada Example', email: 'ada@example.com' };
@@ -99,5 +100,27 @@ describe('readCommits', () => {
     const events = await readCommits(clone, 2026, (m) => caveats.push(m));
     expect(events).toHaveLength(1);
     expect(caveats.join(' ')).toMatch(/shallow/);
+  });
+
+  it('names the repo after its origin remote, falling back to the folder name', async () => {
+    const repo = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'one', files: { a: '1' } }]);
+    const [before] = await readCommits(repo, 2026, noCaveat);
+    expect(before!.repo).toBe(repo.split('/').pop());
+    execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:ada/example-app.git'], { cwd: repo });
+    const [after] = await readCommits(repo, 2026, noCaveat);
+    expect(after!.repo).toBe('example-app');
+  });
+});
+
+describe('repoNameFromRemote', () => {
+  it.each([
+    ['git@github.com:ada/example-app.git', 'example-app'],
+    ['https://github.com/ada/example-app', 'example-app'],
+    ['https://gitlab.example.com/group/sub/example-app.git/', 'example-app'],
+    ['ssh://git@host.example:2222/ada/example-app.git', 'example-app'],
+    ['/srv/git/example-app.git', 'example-app'],
+    ['', null],
+  ])('%s → %s', (url, name) => {
+    expect(repoNameFromRemote(url)).toBe(name);
   });
 });

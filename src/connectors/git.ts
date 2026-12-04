@@ -41,6 +41,13 @@ async function defaultBranch(repo: string): Promise<string> {
   return 'HEAD';
 }
 
+/** The repository name in a remote URL (`git@github.com:ada/example-app.git` → `example-app`). */
+export function repoNameFromRemote(url: string): string | null {
+  const last = url.trim().replace(/\/+$/, '').split(/[/:]/).pop() ?? '';
+  const name = last.replace(/\.git$/i, '');
+  return name || null;
+}
+
 function parseCoAuthor(raw: string): { name: string; email: string } | null {
   const m = /^\s*(.*?)\s*<([^>]*)>\s*$/.exec(raw);
   if (m) return { name: m[1]!, email: m[2]!.trim() };
@@ -88,7 +95,8 @@ export async function readCommits(
   if (inside.code !== 0 || inside.stdout.trim() !== 'true') throw new NotAGitRepoError(repoPath);
 
   const top = (await runGit(repoPath, ['rev-parse', '--show-toplevel'])).stdout.trim();
-  const repoName = basename(top || repoPath);
+  const remote = await runGit(repoPath, ['remote', 'get-url', 'origin']);
+  const repoName = (remote.code === 0 && repoNameFromRemote(remote.stdout)) || basename(top || repoPath);
 
   const head = await runGit(repoPath, ['rev-parse', '-q', '--verify', 'HEAD']);
   if (head.code !== 0) return [];

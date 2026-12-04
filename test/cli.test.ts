@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -136,11 +137,12 @@ describe('main', () => {
     const shallow = shallowClone(await fixture());
     const repo = join(parent, 'CANARY-REPO-NAME');
     renameSync(shallow, repo);
+    execFileSync('git', ['remote', 'set-url', 'origin', 'git@github.com:CANARY-OWNER/CANARY-REPO-NAME.git'], { cwd: repo });
     const home = join(base, 'CANARY-HOME');
     const proj = join(home, '.claude', 'projects', 'p');
     mkdirSync(proj, { recursive: true });
     writeFileSync(join(proj, 's.jsonl'), '{"type":"assistant", broken\n');
-    const canaries = ['CANARY-PATH-SEGMENT', 'CANARY-REPO-NAME', 'CANARY-HOME', 'ada@example.com', 'canary-alias@example.com'];
+    const canaries = ['CANARY-OWNER', 'CANARY-PATH-SEGMENT', 'CANARY-REPO-NAME', 'CANARY-HOME', 'ada@example.com', 'canary-alias@example.com'];
     for (const share of ['minimal', 'standard']) {
       const c = capture();
       const code = await main(
