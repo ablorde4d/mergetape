@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import type { Card, CardLine, Side } from '../cards.js';
+import { toHtml } from './nodes.js';
 import { SIDE_TITLES, THEME, vinylSvg } from './theme.js';
+import { visualNode } from './visuals.js';
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -55,6 +57,23 @@ function gridHtml(grid: number[][]): string {
   return `<div class="grid" aria-label="Contribution grid">${rows.join('')}</div>`;
 }
 
+/** THEME colours to page variables; ink first, since the darkest shade is the ink itself. */
+const COLOR_VARS: Record<string, string> = {
+  [THEME.ink]: 'var(--ink)', [THEME.paper]: 'var(--paper)', [THEME.brown]: 'var(--brown)', [THEME.rule]: 'var(--rule)',
+  [THEME.accent]: 'var(--accent)', [THEME.scope]: 'var(--scope)',
+  ...Object.fromEntries(THEME.shades.slice(0, 4).map((c, i) => [c, `var(--s${i})`])),
+};
+
+/**
+ * The chart drawn by the PNG renderer. Widths are shares, so it narrows on a phone; the dot size is
+ * worked out for a phone-wide box, so on a desktop the dots just take fewer rows.
+ */
+function visualHtml(c: Card): string {
+  if (!c.visual) return '';
+  const height = c.visual.kind === 'timeline' ? 120 : 260;
+  return `<div class="viz">${toHtml(visualNode(c.visual, { width: 340, height, text: 15 }), COLOR_VARS)}</div>`;
+}
+
 function cardHtml(c: Card): string {
   const vinyl = c.id === 'hero' || c.id === 'back-cover' ? `<div class="vinyl" aria-hidden="true">${vinylSvg(600)}</div>` : '';
   return `<section class="card card-${c.id}" aria-label="${esc(c.label)}">
@@ -65,6 +84,7 @@ function cardHtml(c: Card): string {
     <p class="caption">${esc(c.caption)}</p>
     ${c.lines?.length ? `<ul class="lines">${c.lines.map(lineHtml).join('')}</ul>` : ''}
     ${c.grid?.length ? gridHtml(c.grid) : ''}
+    ${visualHtml(c)}
   </div>
   <footer><span>mergetape · ${esc(c.footer)}</span><span class="hash">#${esc(c.hash)}</span></footer>
 </section>`;
@@ -85,7 +105,7 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
   const empty = cards.length
     ? ''
     : `<div class="empty"><p class="cmd">MERGETAPE '${String(meta.year).slice(-2)}</p><h2>Nothing to show for ${meta.year} yet.</h2><p>No cards had data at this sharing level.</p></div>`;
-  const shades = THEME.shades.map((c, i) => `.s${i} { background: ${c}; }`).join(' ');
+  const shades = THEME.shades.map((_, i) => `.s${i} { background: var(--s${i}); }`).join(' ');
 
   return `<!doctype html>
 <html lang="en">
@@ -96,8 +116,10 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
 <style>
 ${fontFaces()}
 :root { --paper: ${THEME.paper}; --ink: ${THEME.ink}; --brown: ${THEME.brown}; --rule: ${THEME.rule}; --accent: ${THEME.accent}; --scope: ${THEME.scope};
+  ${THEME.shades.slice(0, 4).map((c, i) => `--s${i}: ${c};`).join(' ')} --s4: var(--ink);
   --serif: "Source Serif 4", Georgia, serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
-@media (prefers-color-scheme: dark) { :root { --paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33; } }
+@media (prefers-color-scheme: dark) { :root { --paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33;
+  --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--paper); color: var(--ink); overflow: hidden; user-select: none; font-family: var(--serif); }
@@ -120,6 +142,8 @@ header { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 .accent { color: var(--accent); margin-right: .6em; } .accent.tight { margin-right: 0; }
 .scope { color: var(--scope); } .value { color: var(--brown); white-space: nowrap; }
 .grid { display: flex; flex-direction: column; gap: 2px; margin-top: 1.4em; max-width: 46rem; }
+.viz { display: flex; width: 100%; max-width: 46rem; margin-top: 1.6em; }
+.card-hero .viz, .card-back-cover .viz { max-width: min(46rem, 55vw); }
 .grow { display: flex; gap: 2px; } .grow i { flex: 1; aspect-ratio: 1; } ${shades}
 footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11px, 1.4vw, 14px) var(--mono); color: var(--brown);
   border-top: 2px solid var(--rule); padding-top: .8em; position: relative; }

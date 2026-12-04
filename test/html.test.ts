@@ -58,4 +58,23 @@ describe('renderHtml', () => {
     const empty = renderHtml([], { displayName: 'Ada', year: 2026 });
     expect(empty).toContain('Nothing to show');
   });
+
+  it('draws a card visual with the page colour variables, so it follows dark mode', () => {
+    const withVisual: Card[] = [{
+      ...base, id: 'orchestra', side: 'B', label: 'THE ORCHESTRA', big: '12', caption: 'agent sessions',
+      visual: { kind: 'bars', bars: [{ value: 3, label: '<J>' }, { value: 0 }, { value: 5, accent: true }] },
+    }];
+    const page = renderHtml(withVisual, { displayName: 'Ada Example', year: 2026 });
+    const viz = /<div class="viz"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<footer>/.exec(page)?.[1] ?? '';
+    expect(viz).toContain('&lt;J&gt;');
+    expect(viz).toContain('var(--accent)');
+    expect(viz).toContain('var(--s3)');
+    expect(viz).not.toMatch(/#[0-9a-f]{6}/i);
+    expect(page).toMatch(/prefers-color-scheme: dark\) \{[^}]*--s3:/);
+    expect(page).not.toContain('class="viz"></div>');
+  });
+
+  it('leaves out the visual box on cards without one', () => {
+    expect(html).not.toContain('class="viz"');
+  });
 });
