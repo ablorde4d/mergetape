@@ -158,6 +158,8 @@ export async function readUsageCache(home: string, year: number): Promise<UsageR
   }
 }
 
+const withLongPrompt = (r: UsageRow): UsageRow => ({ ...r, longPrompt: r.input + r.cacheWrite + r.cacheRead > LONG_PROMPT_TOKENS });
+
 function add(acc: Map<string, UsageRow>, r: UsageRow): void {
   const key = `${r.model}\u0000${r.longPrompt}`;
   const a = acc.get(key);
@@ -171,10 +173,23 @@ function add(acc: Map<string, UsageRow>, r: UsageRow): void {
   }
 }
 
+/** Per-field maximum: a message's usage only grows as it streams, so the largest copy is the final one. */
+function largest(a: UsageRow, b: UsageRow): UsageRow {
+  return {
+    ...a,
+    input: Math.max(a.input, b.input),
+    output: Math.max(a.output, b.output),
+    cacheWrite: Math.max(a.cacheWrite, b.cacheWrite),
+    cacheWrite1h: Math.max(a.cacheWrite1h, b.cacheWrite1h),
+    cacheRead: Math.max(a.cacheRead, b.cacheRead),
+  };
+}
+
 /**
- * Fallback: tokens from Claude Code's per-message usage (each message once: a message's usage repeats
- * on every content line) and Codex's last cumulative totals per session. Covers only the period the
- * logs still hold; `from` is the earliest day seen.
+ * Fallback: tokens from Claude Code's per-message usage and Codex's last cumulative totals per session.
+ * A message's usage repeats on every content line, and a resumed or copied session repeats earlier
+ * messages in another file, so each message id counts once across all files, at its largest usage.
+ * Covers only the period the logs still hold; `from` is the earliest day seen.
  */
 export async function readUsageFromLogs(home: string, year: number): Promise<{ rows: UsageRow[]; from: string | null }> {
   const acc = new Map<string, UsageRow>();
@@ -184,9 +199,9 @@ export async function readUsageFromLogs(home: string, year: number): Promise<{ r
     if (from === null || ts < from) from = ts.slice(0, 10);
   };
 
+  const messages = new Map<string, UsageRow>();
   const ccFiles = (await changedSince(await listFiles(join(home, '.claude', 'projects'), (n) => n.endsWith('.jsonl'), 1), year)).files;
   for (const file of ccFiles) {
-    const messages = new Set<string>();
     await readJsonl(
       file,
       (row) => {
@@ -195,28 +210,28 @@ export async function readUsageFromLogs(home: string, year: number): Promise<{ r
         const u = obj(msg?.usage);
         const model = str(msg?.model);
         if (!ts || ts.slice(0, 4) !== prefix || !u || !model) return;
-        const id = str(msg?.id) ?? str(row.requestId) ?? str(row.uuid);
-        if (id) {
-          if (messages.has(id)) return;
-          messages.add(id);
-        }
         seen(ts);
-        const input = num(u.input_tokens) ?? 0;
-        const cacheWrite = num(u.cache_creation_input_tokens) ?? 0;
-        const cacheRead = num(u.cache_read_input_tokens) ?? 0;
-        add(acc, {
+        const r: UsageRow = {
           model,
-          input,
+          input: num(u.input_tokens) ?? 0,
           output: num(u.output_tokens) ?? 0,
-          cacheWrite,
+          cacheWrite: num(u.cache_creation_input_tokens) ?? 0,
           cacheWrite1h: num(obj(u.cache_creation)?.ephemeral_1h_input_tokens) ?? 0,
-          cacheRead,
-          longPrompt: input + cacheWrite + cacheRead > LONG_PROMPT_TOKENS,
-        });
+          cacheRead: num(u.cache_read_input_tokens) ?? 0,
+          longPrompt: false,
+        };
+        const id = str(msg?.id) ?? str(row.requestId) ?? str(row.uuid);
+        if (!id) {
+          add(acc, withLongPrompt(r));
+          return;
+        }
+        const prev = messages.get(id);
+        messages.set(id, prev ? largest(prev, r) : r);
       },
       (line) => line.includes('"usage"'),
     ).catch(() => null);
   }
+  for (const r of messages.values()) add(acc, withLongPrompt(r));
 
   const cxRoot = join(home, '.codex', 'sessions');
   const cxListed: string[] = [];

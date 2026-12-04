@@ -159,4 +159,18 @@ describe('readUsageFromLogs', () => {
     ]);
     expect(r.from).toBe('2026-03-01');
   });
+
+  it('counts a message repeated across files once, keeping its largest usage', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mergetape-usage-dupes-'));
+    const cc = join(home, '.claude', 'projects', '-work-example-app');
+    mkdirSync(cc, { recursive: true });
+    const line = (id: string, output: number) =>
+      JSON.stringify({ type: 'assistant', timestamp: '2026-03-01T10:00:00Z', message: { id, model: 'claude-opus-5-5', usage: { input_tokens: 10, output_tokens: output } } });
+    // A resumed session copies earlier messages into its own file; the copy may hold a later, larger usage.
+    writeFileSync(join(cc, 'a.jsonl'), [line('m1', 20), line('m2', 5)].join('\n'));
+    writeFileSync(join(cc, 'b.jsonl'), [line('m1', 90), line('m3', 1)].join('\n'));
+    for (const f of ['a.jsonl', 'b.jsonl']) utimesSync(join(cc, f), new Date('2026-06-01'), new Date('2026-06-01'));
+    const r = await readUsageFromLogs(home, 2026);
+    expect(r.rows).toEqual([row('claude-opus-5-5', { input: 30, output: 96 })]);
+  });
 });
