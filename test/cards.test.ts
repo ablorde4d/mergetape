@@ -61,7 +61,8 @@ describe('card copy', () => {
     expect(c.credits!.visual).toEqual({
       kind: 'notes', title: 'LINER NOTES',
       rows: [{ label: 'feat(claude)', value: '66%' }, { label: 'feat(codex)', value: '8%' }, { label: 'feat(canary-agent)', value: '<1%' },
-        { label: 'you, solo', value: '25%' },
+        { label: 'feat(an agent)', value: '3%' },
+        { label: 'no agent found', value: '25%' },
       ],
     });
   });
@@ -196,7 +197,7 @@ describe('card copy', () => {
   it('omits cards with no data, including the hero at zero commits', () => {
     const s: YearStats = {
       ...sensitiveStats(),
-      commits: { total: 0, solo: 0, withAgents: 0, agentAuthored: 0, unattributedAgent: 0 },
+      commits: { total: 0, solo: 0, withAgents: 0, agentAuthored: 0, unattributedAgent: 0, unnamedAgent: 0 },
       agentsCredited: [], topModels: [], activeDays: 0, longestStreak: null, busiestMonth: null, latestNight: null, topLanguages: [],
       topAreas: [], repos: [], agentSessions: null, minutesPerCommit: null, biggestDay: null, goldenHour: null, nightOwl: null,
       weeklyGrid: [], genre: [], remixes: 0, openingClosing: null, modelDebuts: [], orchestra: null, studioTime: null, prompts: null,

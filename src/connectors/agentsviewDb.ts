@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { subjectKey } from '../sessionCredit.js';
 
 /** One session row as read from agentsview's archive. */
 export type AgentsviewDbRow = {
@@ -98,6 +99,50 @@ export const readAgentsviewDb: AgentsviewDbReader = async (home, year) => {
     );
     if (!REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
     return db.prepare(SESSIONS_SQL).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+};
+
+export type CommitMessageReader = (home: string, sessionIds: string[]) => Promise<Map<string, Set<string>> | null>;
+
+/** Undoes the one or two layers of string escaping that tool inputs are stored under. */
+function unescape(s: string): string {
+  return s.replace(/\\\\/g, '\\').replace(/\\"/g, '"').replace(/\\n/g, '\n');
+}
+
+const COMMIT_MESSAGE = /commit\b[^\n]*?(?:-m|--message)[= ]\s*(?:"\$\(cat <<'?EOF'?\n)?["']?([^\n"']{6,200})/g;
+
+/** The `git commit -m` subjects each session ran, as subject keys. Reads only the sessions asked about. */
+export function commitSubjectsIn(inputJson: string): string[] {
+  return [...unescape(unescape(inputJson)).matchAll(COMMIT_MESSAGE)].map((m) => subjectKey(m[1]!)).filter((k) => k.length >= 6);
+}
+
+export const readCommitMessages: CommitMessageReader = async (home, sessionIds) => {
+  const path = join(home, '.agentsview', 'sessions.db');
+  if (sessionIds.length === 0 || !existsSync(path)) return null;
+  const sqlite = await loadSqlite();
+  if (!sqlite) return null;
+  let db;
+  try {
+    db = new sqlite.DatabaseSync(path, { readOnly: true });
+  } catch {
+    return null;
+  }
+  try {
+    const out = new Map<string, Set<string>>();
+    for (let i = 0; i < sessionIds.length; i += 500) {
+      const chunk = sessionIds.slice(i, i + 500);
+      const rows = db
+        .prepare(`SELECT session_id, input_json FROM tool_calls WHERE session_id IN (${chunk.map(() => '?').join(',')}) AND input_json LIKE '%commit%'`)
+        .all(...chunk) as { session_id: string; input_json: string | null }[];
+      for (const r of rows) {
+        for (const k of commitSubjectsIn(r.input_json ?? '')) (out.get(r.session_id) ?? out.set(r.session_id, new Set()).get(r.session_id)!).add(k);
+      }
+    }
+    return out;
   } catch {
     return null;
   } finally {

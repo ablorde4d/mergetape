@@ -13,7 +13,11 @@ import { daysElapsed, isTopLevel, peakConcurrency, promptStats, span, summedHour
 
 export type YearStats = {
   year: number;
-  commits: { total: number; solo: number; withAgents: number; agentAuthored: number; unattributedAgent: number };
+  commits: {
+    total: number; solo: number; withAgents: number; agentAuthored: number; unattributedAgent: number;
+    /** Your agent-assisted commits no agent can be named for: several agents' sessions were open at the time. */
+    unnamedAgent: number;
+  };
   agentsCredited: string[];
   /** `custom`: the label only came from user `--agent` rules (free text, hidden at `minimal`). */
   topModels: { model: string; commits: number; custom?: true }[];
@@ -161,6 +165,7 @@ export function computeStats(input: {
     withAgents: mine.filter((c) => c.mode === 'with-agent').length,
     agentAuthored: mine.filter((c) => c.mode === 'agent-authored').length,
     unattributedAgent: input.commits.filter((c) => c.owner === 'unattributed').length,
+    unnamedAgent: mine.filter((c) => c.mode !== 'solo' && c.agents.length === 0).length,
   };
 
   const agents = new Map<string, number>();

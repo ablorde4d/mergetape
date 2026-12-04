@@ -153,7 +153,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'hero', label: 'THE SINGLE', command: `$ git log --author=me ${since} | wc -l`,
       big: fmt(c.total), caption: ['commits', every, pct > 0 ? `${pct}% feat. your agents` : null].filter(Boolean).join(' · '),
-      footer: `${fmt(c.solo)} solo · ${fmt(c.withAgents + c.agentAuthored)} with agents`, track: `${plural(c.total, 'commit')}`,
+      footer: `${fmt(c.withAgents + c.agentAuthored)} with agents · ${fmt(c.solo)} with no agent found`, track: `${plural(c.total, 'commit')}`,
       ...(s.monthly.some((n) => n > 0) ? { visual: peakBars(s.monthly, (i) => 'JFMAMJJASOND'[i]) } : {}),
     });
   }
@@ -168,7 +168,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
           ...s.agentCommits.filter((a) => a.commits > 0).slice(0, 5).map((a) => ({
             label: `feat(${a.agent.toLowerCase().replace(/\s+/g, '-')})`, value: sharePct(a.commits, c.total),
           })),
-          ...(c.solo > 0 ? [{ label: 'you, solo', value: sharePct(c.solo, c.total) }] : []),
+          ...(c.unnamedAgent > 0 ? [{ label: 'feat(an agent)', value: sharePct(c.unnamedAgent, c.total) }] : []),
+          ...(c.solo > 0 ? [{ label: 'no agent found', value: sharePct(c.solo, c.total) }] : []),
         ],
       },
       footer: `${plural(s.agentsCredited.length, 'guest')} on the record`, track: `feat. ${s.agentsCredited.slice(0, 3).join(', ')}`,
@@ -196,7 +197,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   if (s.goldenHour) {
     out.push({
       id: 'golden-hour', label: 'WHEN YOU PEAK', command: `$ git log --author=me ${since} --format=%ad --date=format:%H | sort | uniq -c`,
-      big: hourLabel(s.goldenHour.hour), caption: `${plural(s.goldenHour.commits, 'commit')} you wrote yourself landed in this hour`,
+      big: hourLabel(s.goldenHour.hour), caption: `${plural(s.goldenHour.commits, 'commit')} landed in this hour`,
       footer: 'by your own clock', track: `Golden hour: ${hourLabel(s.goldenHour.hour)}`,
     });
   }
@@ -298,7 +299,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'hours-with', label: 'HOURS WITH YOUR AGENTS', command: '$ agentsview sessions | union --hours',
       big: fmt(a.hours), caption: `hours with at least one agent open · ${plural(a.count, 'session')}`,
-      lines: agents.slice(0, 5).map(([name, n]) => ({ text: name, value: fmt(n) })),
+      lines: agents.slice(0, 5).map(([name, n]) => ({ text: name, value: plural(n, 'session') })),
       footer: 'overlapping sessions counted once', track: `${plural(a.hours, 'hour')} with your agents`,
     });
   }

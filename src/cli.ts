@@ -10,7 +10,8 @@ import { attribute } from './attribute.js';
 import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type CardId, type CardSelection } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
-import type { AgentsviewDbReader } from './connectors/agentsviewDb.js';
+import { readCommitMessages, type AgentsviewDbReader, type CommitMessageReader } from './connectors/agentsviewDb.js';
+import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector } from './connectors/codex.js';
 import { dedupeSessions } from './connectors/dedupe.js';
@@ -35,6 +36,8 @@ export type Deps = {
   agentsview?: AgentsviewRunner;
   /** Reads agentsview's archive directly; injectable for the same reason. */
   agentsviewDb?: AgentsviewDbReader;
+  /** Reads the git commit commands agents ran in agentsview's archive; injectable for the same reason. */
+  commitMessages?: CommitMessageReader;
   /** Reads agentsview's token usage cache; injectable for the same reason. */
   usageCache?: typeof readUsageCache;
   sleep?: (ms: number) => Promise<void>;
@@ -392,7 +395,18 @@ export async function main(
     const sessions = agentLogs.events;
 
     // 4. Numbers, then the privacy filter, then everything that renders.
-    const attributed = attribute(commits, prs, identity, opts.extraAgents);
+    const signed = attribute(commits, prs, identity, opts.extraAgents);
+    const searched = sessionsToSearch(signed, sessions);
+    const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
+    const credit = creditFromSessions(signed, sessions, subjects);
+    const attributed = credit.commits;
+    const inferred = credit.bySubject + credit.byTime + credit.unclear;
+    if (inferred > 0) {
+      caveats.push({
+        text: `${plural(inferred, 'commit')} with no agent signature credited by the agent session open at the time`,
+        detail: `${fmt(credit.bySubject)} matched the agent's own git commit command, ${fmt(credit.byTime)} had one agent open, ${fmt(credit.unclear)} had several (credited to "an agent")`,
+      });
+    }
     const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
     const stats = computeStats({
       year: opts.year,
@@ -427,7 +441,7 @@ export async function main(
       );
     } else {
       lines.push(
-        `${fmt(c.total)} commits: ${fmt(c.solo)} by you, ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents`,
+        `${fmt(c.total)} commits: ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents, ${fmt(c.solo)} with no agent found`,
       );
     }
     const contributors = full && stats.lines ? linesContributors(loc.src, counted) : null;

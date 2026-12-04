@@ -16,7 +16,7 @@ $ npx mergetape --repo ~/code/example-app
 
 mergetape 2026 · Ada Example
 
-1,284 commits: 402 by you, 812 with your agents, 70 by your agents
+1,284 commits: 812 with your agents, 70 by your agents, 402 with no agent found
 Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude-code: covered by agentsview · codex: covered by agentsview · lines: git (2.1 s)
 Sharing level: minimal
 Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
@@ -77,8 +77,8 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `hero` ★ | The single | git | your counted commits, "one every N minutes" over the year so far, and the share made with agents | minimal |
 | `credits` ★ | You feat. your agents | git | agents credited on your commits, as `feat(claude)` lines | minimal (your `--agent` names from standard) |
 | `biggest-day` ★ | Your hit single | git | the local date with the most commits; ties go to the earliest | minimal |
-| `golden-hour` | When you peak | git | the local hour with the most commits you wrote yourself (not agent-authored) | minimal |
-| `night-owl` ★ | After hours | git | commits you wrote yourself between midnight and 5 AM local time, and their share of all your counted commits | minimal |
+| `golden-hour` | When you peak | git | the local hour with the most commits made on your machine (not authored by a cloud agent) | minimal |
+| `night-owl` ★ | After hours | git | commits made on your machine between midnight and 5 AM local time, and their share of all your counted commits | minimal |
 | `streak` | Longest streak | git | longest run of days with a commit, plus a week-by-week grid (53 or 54 columns) in five shades | minimal |
 | `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
 | `areas` | Where you lived | git | top-level folders by commits | standard |

@@ -30,7 +30,7 @@ describe('computeStats', () => {
   const s = computeStats({ year: 2026, commits, sessions: [], caveats: [{ text: 'note' }, { text: 'shallow', detail: 'example-app' }, { text: 'note' }] });
 
   it('counts only your commits, splitting by mode', () => {
-    expect(s.commits).toEqual({ total: 8, solo: 5, withAgents: 2, agentAuthored: 1, unattributedAgent: 1 });
+    expect(s.commits).toEqual({ total: 8, solo: 5, withAgents: 2, agentAuthored: 1, unattributedAgent: 1, unnamedAgent: 0 });
   });
 
   it('computes days, streak across a month boundary and the busiest month', () => {

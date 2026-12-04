@@ -123,7 +123,7 @@ describe('main', () => {
       { ...deps, fetch: fetchImpl as typeof fetch, runGh: async () => null },
     );
     expect(code).toBe(0);
-    expect(c.out).toMatch(/^2 commits: 1 by you, 0 with your agents, 1 by your agents/m);
+    expect(c.out).toMatch(/^2 commits: 0 with your agents, 1 by your agents, 1 with no agent found/m);
     expect(queries.some((q) => q.includes('associatedPullRequests'))).toBe(true);
   });
 
@@ -363,7 +363,7 @@ describe('main', () => {
     const minimal = await run('minimal');
     expect(canaries.filter((x) => minimal.text.toLowerCase().includes(x))).toEqual([]);
     expect(minimal.html).toContain('Claude Opus 5.5');
-    expect(minimal.html).toContain('Other</span><span class="value">1</span>');
+    expect(minimal.html).toContain('Other</span><span class="value">1 session</span>');
     expect(minimal.stdout).toMatch(/GitHub query failed/);
     const full = await run('full');
     expect(full.html).toContain('CANARY-CUSTOM-AGENT');

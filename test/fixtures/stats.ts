@@ -9,7 +9,7 @@ export const CANARIES = [
 export function sensitiveStats(): YearStats {
   return {
     year: 2026,
-    commits: { total: 15400, solo: 3814, withAgents: 11586, agentAuthored: 0, unattributedAgent: 12 },
+    commits: { total: 15400, solo: 3814, withAgents: 11586, agentAuthored: 0, unattributedAgent: 12, unnamedAgent: 400 },
     agentsCredited: ['Claude', 'Codex', 'CANARY-AGENT'],
     topModels: [
       { model: 'Claude Opus 5.5', commits: 9000 },
