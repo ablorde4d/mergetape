@@ -57,7 +57,7 @@ class UsageError extends Error {}
 
 const HELP = `mergetape: your year in code, feat. your agents
 
-Usage: npx mergetape [options]
+Usage: npx github:ablorde4d/mergetape [options]
 
   --year <n>              Calendar year (default: this year)
   --repo <path>           Repository to read; repeat for several (default: current folder)

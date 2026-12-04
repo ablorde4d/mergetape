@@ -12,7 +12,7 @@ fingerprint (`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's 
 shows. It is not a commit id.
 
 ```
-$ npx mergetape --repo ~/code/example-app
+$ npx github:ablorde4d/mergetape --repo ~/code/example-app
 
 mergetape 2026 · Ada Example
 
@@ -42,8 +42,12 @@ Claude Code, Codex or agentsview.
 ## Usage
 
 ```
-npx mergetape [options]
+npx github:ablorde4d/mergetape [options]
 ```
+
+mergetape installs straight from this repository: the first run downloads and builds it (about half a
+minute), later runs start from npm's cache. It isn't published on npm, so a package called `mergetape`
+there is not this one.
 
 | Flag | What it does | Default |
 |---|---|---|
@@ -268,7 +272,7 @@ Aider's `aider (ollama/llama3.3)` counts as `llama3.3`, so open-source and self-
 For an agent the table doesn't know, pass a rule:
 
 ```
-npx mergetape --agent 'Llama=^local-llama' --agent 'HouseBot=@agents\.example\.com$'
+npx github:ablorde4d/mergetape --agent 'Llama=^local-llama' --agent 'HouseBot=@agents\.example\.com$'
 ```
 
 **Please send samples.** If your agent's commits look different from the table, open an issue or PR with a
