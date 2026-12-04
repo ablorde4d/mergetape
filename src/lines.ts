@@ -51,23 +51,45 @@ export function numstatRows(out: string): NumstatRow[] {
 }
 
 /** Sums `git log --numstat` rows; binary files (`-  -`) and excluded paths don't count. */
-export function parseNumstat(out: string): Lines {
+export const parseNumstat = (out: string): Lines => sumRows(numstatRows(out));
+
+/** GitHub pull-request files as counted rows: excluded paths are left out. */
+export const rowsFromFiles = (files: PrFile[]): NumstatRow[] =>
+  files.filter((f) => !isExcludedPath(f.path)).map((f) => ({ path: f.path, added: f.additions, deleted: f.deletions }));
+
+export const sumRows = (rows: Iterable<NumstatRow>): Lines => {
   const lines: Lines = { written: 0, deleted: 0 };
-  for (const r of numstatRows(out)) {
+  for (const r of rows) {
     lines.written += r.added;
     lines.deleted += r.deleted;
   }
   return lines;
-}
+};
 
-export function linesFromFiles(files: PrFile[]): Lines {
-  const lines: Lines = { written: 0, deleted: 0 };
-  for (const f of files) {
-    if (isExcludedPath(f.path)) continue;
-    lines.written += f.additions;
-    lines.deleted += f.deletions;
+export const linesFromFiles = (files: PrFile[]): Lines => sumRows(rowsFromFiles(files));
+
+export type Contributors = { folders: [string, number][]; extensions: [string, number][] };
+
+const TOP_CONTRIBUTORS = 5;
+
+/**
+ * The first folders and file extensions with the most lines written, so a surprising total can be
+ * traced to what inflated it. Paths: shown at `full` only.
+ */
+export function topContributors(rows: Iterable<NumstatRow>): Contributors {
+  const folders = new Map<string, number>();
+  const extensions = new Map<string, number>();
+  const bump = (m: Map<string, number>, k: string, n: number) => m.set(k, (m.get(k) ?? 0) + n);
+  for (const r of rows) {
+    if (r.added === 0) continue;
+    const slash = r.path.indexOf('/');
+    bump(folders, slash > 0 ? r.path.slice(0, slash + 1) : '(root)', r.added);
+    const name = r.path.slice(r.path.lastIndexOf('/') + 1);
+    const dot = name.lastIndexOf('.');
+    bump(extensions, dot > 0 ? name.slice(dot).toLowerCase() : '(none)', r.added);
   }
-  return lines;
+  const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, TOP_CONTRIBUTORS);
+  return { folders: top(folders), extensions: top(extensions) };
 }
 
 /** A blob-less (partial) clone: line counts would make git download every file's history. */
@@ -83,8 +105,8 @@ const RS = '\x1e';
  * detected so a moved file isn't counted as written and deleted. Shas go in on stdin. Per commit,
  * because which commits count is only settled once GitHub has answered.
  */
-export async function localLines(repo: string, shas: string[]): Promise<Map<string, Lines>> {
-  const out = new Map<string, Lines>();
+export async function localLineRows(repo: string, shas: string[]): Promise<Map<string, NumstatRow[]>> {
+  const out = new Map<string, NumstatRow[]>();
   if (shas.length === 0) return out;
   const r = await runGit(
     repo,
@@ -95,9 +117,14 @@ export async function localLines(repo: string, shas: string[]): Promise<Map<stri
   for (const rec of r.stdout.split(RS)) {
     const nl = rec.indexOf('\n');
     const sha = (nl < 0 ? rec : rec.slice(0, nl)).trim();
-    if (sha) out.set(sha, parseNumstat(nl < 0 ? '' : rec.slice(nl + 1)));
+    if (sha) out.set(sha, numstatRows(nl < 0 ? '' : rec.slice(nl + 1)));
   }
   return out;
+}
+
+/** Per-commit totals of `localLineRows`. */
+export async function localLines(repo: string, shas: string[]): Promise<Map<string, Lines>> {
+  return new Map([...(await localLineRows(repo, shas))].map(([sha, rows]) => [sha, sumRows(rows)]));
 }
 
 export function sumLines(parts: Iterable<Lines>): Lines {

@@ -18,7 +18,7 @@ import { NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
-import { githubAccess, readBSides, readLinesOfCode, totalLines } from './extras.js';
+import { githubAccess, linesContributors, readBSides, readLinesOfCode, totalLines } from './extras.js';
 import type { Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
@@ -420,6 +420,12 @@ export async function main(
       lines.push(
         `${fmt(c.total)} commits: ${fmt(c.solo)} by you, ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents`,
       );
+    }
+    const contributors = full && stats.lines ? linesContributors(loc.src, counted) : null;
+    if (contributors) {
+      const list = (xs: [string, number][]) => xs.map(([k, n]) => `${k} ${fmt(n)}`).join(' · ');
+      if (contributors.folders.length) lines.push(`Lines written by folder: ${list(contributors.folders)}`);
+      if (contributors.extensions.length) lines.push(`Lines written by extension: ${list(contributors.extensions)}`);
     }
     if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no pull request owner found)`);
     lines.push(`Sources: ${log.join(' · ')}`);

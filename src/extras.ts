@@ -2,7 +2,7 @@ import { runGit } from './connectors/git.js';
 import { parseGithubRemote, resolveToken, viewerLogin, type GithubDeps } from './connectors/github.js';
 import { countBSides, mergedPrFiles, type RepoRef } from './connectors/githubExtras.js';
 import type { Identity } from './identity.js';
-import { isPartialClone, linesFromFiles, localLines, sumLines, type Lines } from './lines.js';
+import { isPartialClone, localLineRows, rowsFromFiles, sumRows, topContributors, type Contributors, type Lines, type NumstatRow } from './lines.js';
 
 export type GithubAccess = { token: string; login: string | null };
 type Caveat = (text: string, detail?: string) => void;
@@ -66,10 +66,10 @@ export async function readBSides(
 }
 
 export type LinesSource = {
-  /** Per-commit counts for repos with file history; summed over your counted commits later. */
-  perSha: Map<string, Lines>;
-  /** Your merged pull requests' lines, for blob-less clones. */
-  fromGithub: Lines | null;
+  /** Per-commit counted file rows for repos with file history; summed over your counted commits later. */
+  perSha: Map<string, NumstatRow[]>;
+  /** Your merged pull requests' file rows, for blob-less clones. */
+  fromGithub: NumstatRow[] | null;
 };
 
 const SKIPPED = 'Lines of code need full file history or GitHub; the lines card is skipped';
@@ -86,7 +86,7 @@ export async function readLinesOfCode(
   deps: GithubDeps,
   caveat: Caveat,
 ): Promise<LinesSource | null> {
-  const perSha = new Map<string, Lines>();
+  const perSha = new Map<string, NumstatRow[]>();
   const partial: string[] = [];
   for (const [repo, shas] of shasByRepo) {
     if (await isPartialClone(repo)) {
@@ -94,7 +94,7 @@ export async function readLinesOfCode(
       continue;
     }
     try {
-      for (const [sha, l] of await localLines(repo, shas)) perSha.set(sha, l);
+      for (const [sha, rows] of await localLineRows(repo, shas)) perSha.set(sha, rows);
     } catch (err) {
       caveat(SKIPPED, (err as Error).message);
       return null;
@@ -112,20 +112,26 @@ export async function readLinesOfCode(
     const got = await mergedPrFiles({ repos, login: a.login, year, token: a.token }, deps);
     if (got.truncatedPrs > 0) caveat('Lines of code leave out files past the first 100 of very large pull requests');
     if (got.cappedMonths > 0) caveat('Lines of code may be low: GitHub search returns at most 1,000 pull requests a month');
-    return { perSha, fromGithub: linesFromFiles(got.files) };
+    return { perSha, fromGithub: rowsFromFiles(got.files) };
   } catch (err) {
     caveat(SKIPPED, (err as Error).message);
     return null;
   }
 }
 
+/** The counted rows behind your total: local rows for your counted commits, plus the GitHub part. */
+function countedRows(src: LinesSource, countedShas: Iterable<string>): NumstatRow[] {
+  const rows: NumstatRow[] = [];
+  for (const sha of countedShas) rows.push(...(src.perSha.get(sha) ?? []));
+  return src.fromGithub ? [...rows, ...src.fromGithub] : rows;
+}
+
 /** Your total: local counts for your counted commits, plus the GitHub part. */
 export function totalLines(src: LinesSource | null, countedShas: Iterable<string>): Lines | null {
-  if (!src) return null;
-  const local: Lines[] = [];
-  for (const sha of countedShas) {
-    const l = src.perSha.get(sha);
-    if (l) local.push(l);
-  }
-  return sumLines(src.fromGithub ? [...local, src.fromGithub] : local);
+  return src ? sumRows(countedRows(src, countedShas)) : null;
+}
+
+/** What contributes most to your "lines written": for the terminal at `full` only. */
+export function linesContributors(src: LinesSource | null, countedShas: Iterable<string>): Contributors | null {
+  return src ? topContributors(countedRows(src, countedShas)) : null;
 }

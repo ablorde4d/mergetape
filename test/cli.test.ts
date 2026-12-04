@@ -176,6 +176,23 @@ describe('main', () => {
     expect(c.out).toMatch(/lines: git \(\d+\.\d s\)/);
   });
 
+  it('at full, lists the top folders and extensions behind "lines written"; below full, never', async () => {
+    const repo = await makeRepo([
+      { ...ada, date: '2026-03-01T10:00:00+00:00', message: 'feat: one', files: { 'web/a.ts': '1\n2\n3\n', 'web/b.ts': '1\n', 'README.md': 'x\ny\n', 'tools/run': '1\n' } },
+      { ...ada, date: '2026-03-02T10:00:00+00:00', message: 'feat: two', files: { 'api/x.py': '1\n2\n3\n4\n5\n' } },
+    ]);
+    const args = ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--cards', 'all', '--out', outDir()];
+    const full = capture();
+    await main([...args, '--share', 'full'], {}, full.io, deps);
+    expect(full.out).toContain('Lines written by folder: api/ 5 · web/ 4 · (root) 2 · tools/ 1');
+    expect(full.out).toContain('Lines written by extension: .py 5 · .ts 4 · .md 2 · (none) 1');
+    for (const share of ['minimal', 'standard']) {
+      const c = capture();
+      await main([...args, '--share', share], {}, c.io, deps);
+      expect(c.out).not.toContain('Lines written by');
+    }
+  });
+
   it("doesn't count lines when the lines card isn't shown (the default deck)", async () => {
     const repo = await fixture();
     const c = capture();
