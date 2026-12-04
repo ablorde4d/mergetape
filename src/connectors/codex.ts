@@ -4,7 +4,7 @@ import { listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
 /** Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl */
-export const codexConnector: Connector = {
+export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connector => ({
   id: 'codex',
   async collect(ctx) {
     const root = join(ctx.home, '.codex', 'sessions');
@@ -16,6 +16,7 @@ export const codexConnector: Connector = {
     const year = String(ctx.year);
     const out: AgentSessionEvent[] = [];
     let skipped = 0;
+    let unreadable = 0;
     for (const file of files) {
       let id: string | null = null;
       let start: string | null = null;
@@ -23,7 +24,7 @@ export const codexConnector: Connector = {
       let model: string | null = null;
       let tokens: number | null = null;
       let last: string | null = null;
-      const r = await readJsonl(file, (row) => {
+      const r = await read(file, (row) => {
         const ts = str(row.timestamp);
         if (ts) last = ts;
         const payload = obj(row.payload);
@@ -37,7 +38,11 @@ export const codexConnector: Connector = {
           const total = obj(obj(payload.info)?.total_token_usage);
           tokens = num(total?.output_tokens) ?? tokens;
         }
+      }).catch(() => {
+        unreadable++;
+        return null;
       });
+      if (!r) continue;
       skipped += r.skipped;
       const startedAt = start as string | null;
       if (!id || !startedAt || startedAt.slice(0, 4) !== year) continue;
@@ -53,7 +58,10 @@ export const codexConnector: Connector = {
         project: cwd,
       });
     }
+    if (unreadable > 0) ctx.caveat(`Codex logs: ${plural(unreadable, 'file')} could not be read`);
     if (skipped > 0) ctx.caveat(`Codex logs: skipped ${plural(skipped, 'unreadable line')} (a session may still be running)`);
     return out.sort((x, y) => x.startedAt.localeCompare(y.startedAt));
   },
-};
+});
+
+export const codexConnector = makeCodexConnector();

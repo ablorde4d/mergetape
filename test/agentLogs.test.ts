@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { agentsviewConnector } from '../src/connectors/agentsview.js';
-import { claudeCodeConnector } from '../src/connectors/claudeCode.js';
-import { codexConnector } from '../src/connectors/codex.js';
+import { claudeCodeConnector, makeClaudeCodeConnector } from '../src/connectors/claudeCode.js';
+import { codexConnector, makeCodexConnector } from '../src/connectors/codex.js';
+import { readJsonl } from '../src/connectors/jsonl.js';
 import { dedupeSessions } from '../src/connectors/dedupe.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 import type { AgentSessionEvent } from '../src/events.js';
@@ -137,5 +138,27 @@ describe('dedupeSessions', () => {
   it('keeps the first copy when agentsview did not see it', () => {
     const out = dedupeSessions([base, { ...base, source: 'codex', outputTokens: 9 }]);
     expect(out).toEqual([base]);
+  });
+});
+
+describe('unreadable log files', () => {
+  const failOn = (part: string): typeof readJsonl => async (path, onRow, wanted) => {
+    if (path.includes(part)) throw new Error(`EACCES: permission denied, open '${path}'`);
+    return readJsonl(path, onRow, wanted);
+  };
+
+  it('Claude Code: counts files it could not read, keeps the rest, and names no path', async () => {
+    const caveats: string[] = [];
+    const out = await sessions(makeClaudeCodeConnector(failOn('s0.jsonl')).collect(ctx(HOME, caveats)));
+    expect(out).toHaveLength(1);
+    expect(caveats).toContain('Claude Code logs: 1 file could not be read');
+    expect(caveats.join(' ')).not.toMatch(/\/|s0\.jsonl|EACCES/);
+  });
+
+  it('Codex: counts files it could not read, keeps the rest, and names no path', async () => {
+    const caveats: string[] = [];
+    const out = await sessions(makeCodexConnector(failOn('rollout-2026')).collect(ctx(HOME, caveats)));
+    expect(out).toEqual([]);
+    expect(caveats).toEqual(['Codex logs: 1 file could not be read']);
   });
 });

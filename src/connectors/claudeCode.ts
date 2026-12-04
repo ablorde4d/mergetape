@@ -1,4 +1,4 @@
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
 import { listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
@@ -6,7 +6,7 @@ import type { Connector } from './types.js';
 type Acc = { start: string; end: string; tokens: number; sawTokens: boolean; models: Map<string, number>; cwd: string | null };
 
 /** Claude Code transcripts: ~/.claude/projects/<project>/<sessionId>.jsonl */
-export const claudeCodeConnector: Connector = {
+export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Connector => ({
   id: 'claude-code',
   async collect(ctx) {
     const root = join(ctx.home, '.claude', 'projects');
@@ -15,13 +15,14 @@ export const claudeCodeConnector: Connector = {
 
     const acc = new Map<string, Acc>();
     let skipped = 0;
+    let unreadable = 0;
     for (const file of files) {
-      const r = await readJsonl(
+      const r = await read(
         file,
         (row) => {
           if (row.type !== 'assistant') return;
           const ts = str(row.timestamp);
-          const id = str(row.sessionId) ?? file;
+          const id = str(row.sessionId) ?? basename(file, '.jsonl');
           if (!ts) return;
           const msg = obj(row.message);
           const usage = obj(msg?.usage);
@@ -42,7 +43,10 @@ export const claudeCodeConnector: Connector = {
           a.cwd ??= str(row.cwd);
         },
         (line) => line.includes('"assistant"'),
-      );
+      ).catch(() => {
+        unreadable++;
+        return { skipped: 0 };
+      });
       skipped += r.skipped;
     }
 
@@ -65,6 +69,7 @@ export const claudeCodeConnector: Connector = {
         project: a.cwd,
       });
     }
+    if (unreadable > 0) ctx.caveat(`Claude Code logs: ${plural(unreadable, 'file')} could not be read`);
     if (skipped > 0) ctx.caveat(`Claude Code logs: skipped ${plural(skipped, 'unreadable line')} (a session may still be running)`);
     if (oldest !== null && oldest.slice(0, 10) > `${ctx.year}-02-01`) {
       ctx.caveat(
@@ -73,4 +78,6 @@ export const claudeCodeConnector: Connector = {
     }
     return out.sort((x, y) => x.startedAt.localeCompare(y.startedAt));
   },
-};
+});
+
+export const claudeCodeConnector = makeClaudeCodeConnector();
