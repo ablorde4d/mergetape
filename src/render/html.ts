@@ -91,8 +91,22 @@ function cardHtml(c: Card): string {
 }
 
 /** One self-contained HTML file: the deck as slides you click or arrow through, with a break before each side. */
+/** Night colours: used when the system is dark, unless a host page sets data-theme="light" on the root (and always with data-theme="dark"). */
+const DARK = '--paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33; --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588;';
+
+/** The front cover: the first slide, before side A, like the sleeve of the album. */
+function coverHtml(cards: Card[], meta: { displayName: string; year: number }): string {
+  const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
+  const sides = [...new Set(cards.map((c) => c.side))].map((sd) => esc(SIDE_TITLES[sd])).join(' · ');
+  return `<section class="cover" aria-label="Front cover"><div class="vinyl" aria-hidden="true">${vinylSvg(600)}</div>
+  <header><span>MERGETAPE</span><span>${meta.year}</span></header>
+  <div class="body"><p class="cmd">$ mergetape --year ${meta.year}</p><h1>${esc(`MERGETAPE '${String(meta.year).slice(-2)}`)}</h1>
+  <p class="artist">${esc(meta.displayName)}</p><p class="caption">${esc(feat)}</p><p class="sides">${sides}</p></div>
+  <footer><span>tap or press \u2192 to play</span><span class="hash">${cards.length} tracks</span></footer></section>`;
+}
+
 export function renderHtml(cards: Card[], meta: { displayName: string; year: number }): string {
-  const slides: string[] = [];
+  const slides: string[] = cards.length ? [coverHtml(cards, meta)] : [];
   let side: Side | null = null;
   for (const c of cards) {
     if (c.side !== side) {
@@ -118,8 +132,8 @@ ${fontFaces()}
 :root { --paper: ${THEME.paper}; --ink: ${THEME.ink}; --brown: ${THEME.brown}; --rule: ${THEME.rule}; --accent: ${THEME.accent}; --scope: ${THEME.scope};
   ${THEME.shades.slice(0, 4).map((c, i) => `--s${i}: ${c};`).join(' ')} --s4: var(--ink);
   --serif: "Source Serif 4", Georgia, serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
-@media (prefers-color-scheme: dark) { :root { --paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33;
-  --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588; } }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${DARK} } }
+:root[data-theme="dark"] { ${DARK} }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--paper); color: var(--ink); overflow: hidden; user-select: none; font-family: var(--serif); }
@@ -153,6 +167,10 @@ footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 .card-hero footer, .card-back-cover footer { margin-right: 40vmin; }
 section.break { justify-content: center; }
 section.break h2 { font-weight: 600; font-size: clamp(40px, 9vw, 120px); margin: .2em 0 0; }
+section.cover h1 { font-weight: 600; font-size: clamp(56px, 13vw, 190px); line-height: .95; letter-spacing: -.02em; margin: .2em 0 0; }
+section.cover .artist { font-size: clamp(26px, 5vw, 64px); font-weight: 600; margin: .5em 0 0; }
+section.cover .sides { font: clamp(12px, 1.7vw, 17px) var(--mono); color: var(--brown); margin: 1.4em 0 0; }
+section.cover footer { margin-right: 40vmin; }
 .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 16px); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
 </style>

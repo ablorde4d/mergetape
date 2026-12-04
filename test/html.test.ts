@@ -28,18 +28,29 @@ describe('renderHtml', () => {
     expect(html).not.toMatch(/url\(\s*['"]?http/);
   });
 
-  it('supports dark mode and keyboard plus tap navigation', () => {
-    expect(html).toContain('prefers-color-scheme: dark');
+  it('supports dark mode, overridable by a host theme, and keyboard plus tap navigation', () => {
+    expect(html).toContain('@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --paper: #1c1712;');
+    expect(html).toContain(':root[data-theme="dark"] { --paper: #1c1712;');
     expect(html).toContain('ArrowRight');
     expect(html).toContain('ArrowLeft');
     expect(html).toMatch(/addEventListener\(['"]click/);
   });
 
-  it('has one section per card plus a break before each side, and one progress segment per slide', () => {
+  it('opens on a front cover, then a break before each side, one section per card, one progress segment per slide', () => {
+    expect(html.indexOf('<section class="cover"')).toBeGreaterThan(-1);
+    expect(html.indexOf('<section class="cover"')).toBeLessThan(html.indexOf('<section class="break"'));
     expect(html.match(/<section class="card /g)).toHaveLength(2);
     expect(html.match(/<section class="break"/g)).toHaveLength(1);
     expect(html).toContain('Side A — you');
-    expect(html.match(/class="seg"/g)).toHaveLength(3);
+    expect(html.match(/class="seg"/g)).toHaveLength(4);
+  });
+
+  it("puts the year, your name and your agents on the cover, escaped", () => {
+    const cover = html.slice(html.indexOf('<section class="cover"'), html.indexOf('</section>', html.indexOf('<section class="cover"')));
+    expect(cover).toContain('MERGETAPE &#39;26');
+    expect(cover).toContain('<p class="artist">&lt;b&gt;&amp;</p>');
+    expect(cover).toContain('tap or press');
+    expect(cover).toContain('Side A — you');
   });
 
   it('uses the A×C tokens and fonts, inlined', () => {
@@ -49,14 +60,15 @@ describe('renderHtml', () => {
     expect(html).toContain('#abc1234');
   });
 
-  it('draws the vinyl as SVG on the hero only (and the back cover)', () => {
-    expect(html.match(/<div class="vinyl"/g)).toHaveLength(1);
+  it('draws the vinyl as SVG on the cover and the hero (and the back cover)', () => {
+    expect(html.match(/<div class="vinyl"/g)).toHaveLength(2);
     expect(html).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
   });
 
   it('renders a friendly page when there are no cards', () => {
     const empty = renderHtml([], { displayName: 'Ada', year: 2026 });
     expect(empty).toContain('Nothing to show');
+    expect(empty).not.toContain('<section class="cover"');
   });
 
   it('draws a card visual with the page colour variables, so it follows dark mode', () => {

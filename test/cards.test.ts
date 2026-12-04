@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCards, CARD_IDS, DEFAULT_CARDS, fingerprint, sharePct, type CardOptions } from '../src/cards.js';
+import { buildCards, CARD_IDS, dailyShare, DEFAULT_CARDS, fingerprint, sharePct, type CardOptions } from '../src/cards.js';
 import { filterStats } from '../src/share.js';
 import type { YearStats } from '../src/stats.js';
 import { sensitiveStats } from './fixtures/stats.js';
@@ -199,7 +199,7 @@ describe('card copy', () => {
       ...sensitiveStats(),
       commits: { total: 0, solo: 0, withAgents: 0, agentAuthored: 0, unattributedAgent: 0, unnamedAgent: 0 },
       agentsCredited: [], topModels: [], activeDays: 0, longestStreak: null, busiestMonth: null, latestNight: null, topLanguages: [],
-      topAreas: [], repos: [], agentSessions: null, minutesPerCommit: null, biggestDay: null, goldenHour: null, nightOwl: null,
+      topAreas: [], repos: [], agentSessions: null, minutesPerCommit: null, daysElapsed: 1, biggestDay: null, goldenHour: null, nightOwl: null,
       weeklyGrid: [], genre: [], remixes: 0, openingClosing: null, modelDebuts: [], orchestra: null, studioTime: null, prompts: null,
       lines: null, bSides: null, spend: null, bandRoles: [], magnumOpus: null,
     };
@@ -213,5 +213,22 @@ describe('sharePct', () => {
     expect(sharePct(0, 100)).toBe('0%');
     expect(sharePct(84, 100)).toBe('84%');
     expect(sharePct(1, 0)).toBe('0%');
+  });
+});
+
+describe('dailyShare', () => {
+  it('turns year-long hours into an everyday picture', () => {
+    expect(dailyShare(6217, 338)).toBe('about 18 hours of every day');
+    expect(dailyShare(2400.5, 338)).toBe('about 7 hours of every day');
+    expect(dailyShare(9999, 365)).toBe('about 24 hours of every day');
+    expect(dailyShare(100, 365)).toBe('about 16 minutes a day');
+    expect(dailyShare(1, 365)).toBe('about 1 minute a day');
+    expect(dailyShare(10, 0)).toBe('about 10 hours of every day');
+  });
+
+  it('is what the hours-with card says, with the session count moved to the footer', () => {
+    const card = buildCards(filterStats(sensitiveStats(), 'minimal', { showSpend: false }), { displayName: 'Ada', drop: [], cards: 'all' }).find((c) => c.id === 'hours-with')!;
+    expect(card.caption).toBe('hours with at least one agent open · about 7 hours of every day');
+    expect(card.footer).toBe('overlapping sessions counted once · 1,200 sessions');
   });
 });

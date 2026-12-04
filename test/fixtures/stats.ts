@@ -32,6 +32,7 @@ export function sensitiveStats(): YearStats {
     repos: [{ name: 'private-repo', commits: 15400 }],
     agentSessions: { count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200, 'CANARY-TOOL': 3 }, outputTokens: 123456789 },
     minutesPerCommit: 34,
+    daysElapsed: 338,
   biggestDay: { date: '2026-03-10', commits: 120 },
   goldenHour: { hour: 22, commits: 1400 },
   nightOwl: { commits: 900, pct: 6 },
