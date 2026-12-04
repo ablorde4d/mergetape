@@ -129,6 +129,13 @@ function years(hours: number): string {
   return y >= 1 ? y.toFixed(1) : y.toFixed(2);
 }
 
+/** A share for display; a credited agent with a sliver of the commits shows "<1%", never "0%". */
+export function sharePct(part: number, whole: number): string {
+  if (whole <= 0 || part <= 0) return '0%';
+  const pct = (part / whole) * 100;
+  return pct < 1 ? '<1%' : `${Math.round(pct)}%`;
+}
+
 export function fingerprint(id: string, values: unknown[]): string {
   return createHash('sha256').update(JSON.stringify([id, ...values])).digest('hex').slice(0, 7);
 }
@@ -158,7 +165,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       visual: {
         kind: 'notes', title: 'LINER NOTES',
         rows: s.agentCommits.slice(0, 6).map((a) => ({
-          label: `feat(${a.agent.toLowerCase().replace(/\s+/g, '-')})`, value: `${c.total ? Math.round((a.commits / c.total) * 100) : 0}%`,
+          label: `feat(${a.agent.toLowerCase().replace(/\s+/g, '-')})`, value: sharePct(a.commits, c.total),
         })),
       },
       footer: `${plural(s.agentsCredited.length, 'guest')} on the record`, track: `feat. ${s.agentsCredited.slice(0, 3).join(', ')}`,

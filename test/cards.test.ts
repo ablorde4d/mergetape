@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCards, CARD_IDS, DEFAULT_CARDS, fingerprint, type CardOptions } from '../src/cards.js';
+import { buildCards, CARD_IDS, DEFAULT_CARDS, fingerprint, sharePct, type CardOptions } from '../src/cards.js';
 import { filterStats } from '../src/share.js';
 import type { YearStats } from '../src/stats.js';
 import { sensitiveStats } from './fixtures/stats.js';
@@ -201,5 +201,14 @@ describe('card copy', () => {
       lines: null, bSides: null, spend: null, bandRoles: [], magnumOpus: null,
     };
     expect(cards(s, 'full', { cards: 'all', showSpend: true })).toEqual([]);
+  });
+});
+
+describe('sharePct', () => {
+  it('never shows a credited agent as 0%', () => {
+    expect(sharePct(3, 23_468)).toBe('<1%');
+    expect(sharePct(0, 100)).toBe('0%');
+    expect(sharePct(84, 100)).toBe('84%');
+    expect(sharePct(1, 0)).toBe('0%');
   });
 });
