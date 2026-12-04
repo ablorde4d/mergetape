@@ -43,7 +43,8 @@ export type CardLine = { accent?: string; text: string; value?: string };
 export type Visual =
   | { kind: 'bars'; bars: { value: number; label?: string; accent?: boolean }[] }
   | { kind: 'dots'; solid: number; faded: number }
-  | { kind: 'split'; parts: { label: string; value: number; faded?: boolean }[] }
+  /** `hours` labels parts in years of round-the-clock work with a tick per year; `count` labels plain counts. */
+  | { kind: 'split'; unit: 'hours' | 'count'; parts: { label: string; value: number; faded?: boolean }[] }
   | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[] }
   | { kind: 'meters'; rows: { label: string; value: number; note?: string }[] }
   | { kind: 'notes'; title: string; rows: { label: string; value: string }[] }
@@ -340,7 +341,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'bug-feature', label: 'BUGS VS. FEATURES', command: '$ mergetape --tickets <export> | grep -c --label=bug,feature',
       big: `${fmt(t.bugs)} : ${fmt(t.features)}`, caption: `bugs fixed : features shipped · ${sharePct(t.bugs, t.bugs + t.features)} bugs`,
       visual: {
-        kind: 'split',
+        kind: 'split', unit: 'count',
         parts: [
           ...(t.bugs ? [{ label: 'bugs', value: t.bugs }] : []),
           ...(t.features ? [{ label: 'features', value: t.features, faded: true }] : []),
@@ -392,7 +393,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       caption: `agent hours: ${years(st.topHours)} years of round-the-clock work${st.allHours === null ? '' : ` · ${fmt(st.allHours)} with subagents`}`,
       footer: 'every session added up, each capped at 12 hours', track: `Studio time: ${plural(st.topHours, 'agent hour')}`,
       visual: {
-        kind: 'split',
+        kind: 'split', unit: 'hours',
         parts: [
           { label: 'top-level', value: st.topHours },
           ...(st.allHours !== null && st.allHours > st.topHours ? [{ label: 'subagents', value: st.allHours - st.topHours, faded: true }] : []),
@@ -453,7 +454,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     // The title is yours (--opus-title) or, from standard, the ticket key. Without one the commit
     // count is the headline.
     const title = opts.opusTitle?.trim() || m.key || null;
-    const rest = [plural(m.weeks, 'week'), m.sessions === null ? null : plural(m.sessions, 'agent session')];
+    const rest = [plural(m.weeks, 'week'), m.sessions === null ? null : plural(m.sessions, 'agent session'), m.open ? 'still in progress' : null];
     const big = title ?? plural(m.commits, 'commit');
     out.push({
       id: 'magnum-opus', label: 'YOUR MAGNUM OPUS', command: '$ git log --grep=<ticket> | agentsview sessions --branch=<ticket>',

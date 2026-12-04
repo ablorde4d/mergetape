@@ -42,6 +42,25 @@ describe('projectStats', () => {
     expect(p.rows.map((r) => [r.name, r.commits])).toEqual([['Web', 2], ['Mobile', 1]]);
   });
 
+  it('a repo with 90% or more of your commits gives way to ticket projects; under 90%, repos', () => {
+    const tickets = new Map([['EX-1', 'Web'], ['EX-2', 'Mobile']]);
+    const app = [
+      ...Array.from({ length: 6 }, (_, i) => commit('app', 1 + i, { subject: 'feat: EX-1 a' })),
+      ...Array.from({ length: 3 }, (_, i) => commit('app', 1 + i, { subject: 'fix: EX-2 b' })),
+    ];
+    const dominant = projectStats([...app, commit('side', 2)], { ticketProjects: tickets })!;
+    expect(dominant).toMatchObject({ source: 'tickets', total: 2 });
+    expect(dominant.rows.map((r) => r.name)).toEqual(['Web', 'Mobile']);
+    const spread = projectStats([...app, commit('side', 2), commit('side', 3)], { ticketProjects: tickets })!;
+    expect(spread.source).toBe('repos');
+  });
+
+  it('a dominant repo stays by repo when tickets name fewer than two projects', () => {
+    const app = Array.from({ length: 9 }, (_, i) => commit('app', 1 + i, { subject: 'feat: EX-1 a' }));
+    expect(projectStats([...app, commit('side', 2)], { ticketProjects: new Map([['EX-1', 'Web']]) })!.source).toBe('repos');
+    expect(projectStats([...app, commit('side', 2)])!.source).toBe('repos');
+  });
+
   it('else its top-level folders; null with nothing to group', () => {
     const files = (...paths: string[]) => ({ files: paths.map((path) => ({ path })) });
     const mine = [commit('app', 1, files('web/a.ts', 'web/b.ts', 'api/x.py')), commit('app', 2, files('web/c.ts')), commit('app', 3, files('README.md'))];

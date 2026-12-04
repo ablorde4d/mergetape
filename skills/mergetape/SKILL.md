@@ -78,13 +78,16 @@ open it yourself. If they can't run it there, copying `~/.codex/sessions` and
 
 Only if the user asked for ticket cards. With a Linear or Jira CSV export, pass it with `--tickets`. Without
 one, if you have a Linear, Jira or other tracker MCP server or CLI available, write
-`~/mergetape-<year>/tickets.jsonl` with only the user's tickets completed this year, one per line:
+`~/mergetape-<year>/tickets.jsonl` with the user's tickets completed this year, plus their open tickets
+(no `completedAt`) worked on this year, one per line:
 
 ```json
 {"key": "EX-12", "title": "…", "status": "Done", "type": "Story", "labels": ["ui"], "assignee": "<their email>", "createdAt": "2026-11-01", "startedAt": "2026-11-02", "completedAt": "2026-11-05", "project": "Web"}
 ```
 
-`key` and `completedAt` are required; dates are ISO 8601. Then pass `--tickets ~/mergetape-<year>/tickets.jsonl`.
+`key` is required; leave `completedAt` out for an open ticket (it can still be the magnum opus, shown as
+"still in progress", but never counts as shipped). Dates are ISO 8601. Leave `title` out unless the user
+wants a `--share full` copy. Then pass `--tickets ~/mergetape-<year>/tickets.jsonl`.
 
 Privacy for this step: prefer a CLI whose output you redirect straight into the file without reading it.
 Anything you read, MCP results included, passes through your model provider, so fetch only the fields
@@ -121,7 +124,13 @@ Read the minimal run's `Sources:` and `Caveats:` lines, then look at its `cards/
 | Large "unattributed agent commits" line | no GitHub login available | `gh auth login`, or pass `--github-login` |
 | Claude Code hours cover only recent weeks | Claude Code deletes logs after 30 days | say so; agentsview keeps a full year |
 | Big `feat(an agent)` or `no agent found` share | an agent that doesn't sign commits, with its logs elsewhere | `mergetape export` on the other machine, then `--sessions-file`; `--sessions-file` for cloud sessions too |
-| A card that looks wrong or tiny (often the magnum opus) | thin data | rerun with `--drop <id>`, or `--opus-title "<name>"` |
+| Magnum opus says "N commits · one project" | its ticket key and title are hidden at `minimal` | suggest a title (below) |
+| A card that looks wrong or tiny | thin data | rerun with `--drop <id>` |
+
+**Name the magnum opus.** At `minimal` it has no name. If you can see what its ticket is about (the
+user's tracker, or the commit subjects in their repo), propose a short plain-words title with no ticket
+keys, customer names or internal IDs, e.g. "The billing rewrite", and ask before using it. Rerun every copy
+with `--opus-title "<title>"`; it shows at every level, so it must be something they're happy to post.
 
 Report the headline numbers and any fix in a few lines. Don't rerun without telling them why.
 

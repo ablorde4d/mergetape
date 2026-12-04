@@ -120,6 +120,8 @@ export type MagnumOpus = {
   key: string; commits: number; sessions: number | null; first: string; last: string; weeks: number; weekly: number[];
   /** From a `--tickets` file when the key is in it: the title is free text (`full`), the project shows from `standard`. */
   title?: string; project?: string;
+  /** True when the tickets file has this ticket and it isn't done yet: safe at every level. */
+  open?: boolean;
 };
 
 /**

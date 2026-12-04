@@ -314,7 +314,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `streak` | Longest streak | git | longest run of days with a commit, plus a week-by-week grid (53 or 54 columns) in five shades | minimal |
 | `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
 | `areas` | Where you lived | git | top-level folders by commits | standard |
-| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more; else the projects of tickets your commits name (`--tickets`); else the repo's top-level folders. Each row: share of your commits, share made with agents, first to last month, and the agent credited most | minimal, with names hidden (see below) |
+| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more and none holds 90% of your commits; else the projects of tickets your commits name (`--tickets`; two or more when they'd replace a by-repo view); else your repos; else the repo's top-level folders. Each row: share of your commits, share made with agents, first to last month, and the agent credited most | minimal, with names hidden (see below) |
 | `lines` | Lines on the record | git or GitHub | lines written and deleted (see below) | minimal |
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
@@ -365,7 +365,7 @@ in `.jsonl` or `.ndjson` or the first line starts with `{`:
 {"key": "EX-12", "title": "Settings page", "status": "Done", "type": "Story", "labels": ["ui"], "assignee": "ada@example.com", "createdAt": "2026-11-01", "startedAt": "2026-11-02T09:00:00Z", "completedAt": "2026-11-05T17:30:00Z", "project": "Web"}
 ```
 
-`key` and `completedAt` are required; everything else is optional. Dates are ISO 8601, and `labels` is a
+`key` is required; everything else is optional. A ticket with no `completedAt` is still open: it can name your magnum opus (which then says "still in progress") but never counts as shipped. Dates are ISO 8601, and `labels` is a
 list or a comma-separated string. A coding agent can write this file from whatever tracker it can reach
 (an MCP server, the `jira` or `linear` CLI, or a tracker's API), so mergetape needs no tracker code.
 

@@ -276,6 +276,7 @@ export function computeStats(input: {
   const opusTicket = opus ? input.tickets?.all.find((t) => t.key === opus.key) : undefined;
   if (opus && opusTicket?.title) opus.title = opusTicket.title;
   if (opus && opusTicket?.project) opus.project = opusTicket.project;
+  if (opus && opusTicket && !opusTicket.completed) opus.open = true;
 
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 

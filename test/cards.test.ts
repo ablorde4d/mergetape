@@ -131,6 +131,15 @@ describe('card copy', () => {
     });
   });
 
+  it('magnum opus: says "still in progress" at every level when its ticket is open', () => {
+    const open = { ...sensitiveStats(), magnumOpus: { ...sensitiveStats().magnumOpus!, open: true } };
+    expect(byId(open, 'minimal', { opusTitle: 'The ARS migration' })['magnum-opus']).toMatchObject({
+      big: 'The ARS migration', caption: '310 commits · 16 weeks · 88 agent sessions · still in progress',
+    });
+    expect(byId(open, 'minimal')['magnum-opus']!.caption).toBe('one project · 16 weeks · 88 agent sessions · still in progress');
+    expect(byId(sensitiveStats(), 'minimal')['magnum-opus']!.caption).not.toContain('in progress');
+  });
+
   it('magnum opus: your title, else the ticket key from standard; with no title, the commit count', () => {
     expect(byId(sensitiveStats(), 'standard')['magnum-opus']).toMatchObject({
       label: 'YOUR MAGNUM OPUS', big: 'ACME-CORP-SECRET-42', caption: '310 commits · 16 weeks · 88 agent sessions',
@@ -176,7 +185,7 @@ describe('card copy', () => {
 
   it('bug-feature: bugs to features from labels, skipped when neither shows up', () => {
     expect(c['bug-feature']).toMatchObject({ big: '40 : 60', caption: 'bugs fixed : features shipped · 40% bugs' });
-    expect(c['bug-feature']!.visual).toEqual({ kind: 'split', parts: [{ label: 'bugs', value: 40 }, { label: 'features', value: 60, faded: true }] });
+    expect(c['bug-feature']!.visual).toEqual({ kind: 'split', unit: 'count', parts: [{ label: 'bugs', value: 40 }, { label: 'features', value: 60, faded: true }] });
     const st = sensitiveStats();
     st.tickets = { ...st.tickets!, bugs: 0, features: 0 };
     expect(byId(st)['bug-feature']).toBeUndefined();
@@ -222,7 +231,7 @@ describe('card copy', () => {
     );
     expect(c.orchestra!.visual).toEqual({ kind: 'dots', solid: 9, faded: 22 });
     expect(c['studio-time']!.visual).toEqual({
-      kind: 'split', parts: [{ label: 'top-level', value: 5400.2 }, { label: 'subagents', value: 9100.7 - 5400.2, faded: true }],
+      kind: 'split', unit: 'hours', parts: [{ label: 'top-level', value: 5400.2 }, { label: 'subagents', value: 9100.7 - 5400.2, faded: true }],
     });
     const opus = c['magnum-opus']!.visual!;
     expect(opus.kind === 'bars' && opus.bars.map((b) => b.value)).toEqual(sensitiveStats().magnumOpus!.weekly);
