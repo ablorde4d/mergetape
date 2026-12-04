@@ -14,6 +14,7 @@ import { readCommitMessages, type AgentsviewDbReader, type CommitMessageReader }
 import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from './connectors/codex.js';
+import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
 import { dedupeSessions } from './connectors/dedupe.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
@@ -73,6 +74,8 @@ Usage: npx mergetape [options]
   --no-agentsview         Don't run agentsview; read Claude Code and Codex logs directly
   --codex-logs <dir>      Also read Codex logs copied from another machine (e.g. the Codex app on
                           your laptop: ~/.codex/sessions); repeatable
+  --sessions-file <path> Also count agent sessions listed in a JSON-lines file (cloud sessions,
+                          other accounts): one {"agent","id","startedAt","endedAt"} per line; repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   -h, --help              Show this help
@@ -95,6 +98,7 @@ type Options = {
   agentsview: boolean;
   extraAgents: AgentRule[];
   codexLogs: string[];
+  sessionsFiles: string[];
   showSpend: boolean;
   help: boolean;
 };
@@ -123,6 +127,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         'no-agentsview': { type: 'boolean' },
         agent: { type: 'string', multiple: true },
         'codex-logs': { type: 'string', multiple: true },
+        'sessions-file': { type: 'string', multiple: true },
         'show-spend': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
@@ -178,6 +183,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     agentsview: !v['no-agentsview'],
     extraAgents,
     codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)),
+    sessionsFiles: (v['sessions-file'] ?? []).map((f) => resolve(cwd, f)),
     showSpend: v['show-spend'] ?? false,
     help: v.help ?? false,
   };
@@ -231,6 +237,7 @@ async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): P
     }
   }
   if (opts.codexLogs.length) parts.push(await optional<AgentSessionEvent>(makeCodexConnector(undefined, opts.codexLogs), ctx));
+  if (opts.sessionsFiles.length) parts.push(await optional<AgentSessionEvent>(makeSessionsFileConnector(opts.sessionsFiles), ctx));
   return {
     events: dedupeSessions(parts.flatMap((p) => p.events)),
     caveats: parts.flatMap((p) => p.caveats),

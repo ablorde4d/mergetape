@@ -299,3 +299,28 @@ describe('Codex logs copied from another machine', () => {
     expect(caveats).toEqual([]);
   });
 });
+
+describe('sessions file', () => {
+  it('reads one session per line, keeps the year asked for, and counts lines it cannot use', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-sessions-file-'));
+    const file = join(dir, 'cloud.jsonl');
+    writeFileSync(
+      file,
+      [
+        { agent: 'Claude', id: 'c1', startedAt: '2026-11-03T14:00:00Z', endedAt: '2026-11-03T16:30:00Z', project: 'app' },
+        { agent: 'Codex', id: 'x1', startedAt: '2026-11-04T09:00:00Z' },
+        { agent: 'Claude', id: 'old', startedAt: '2025-12-30T09:00:00Z' },
+        { agent: 'Claude', startedAt: '2026-11-05T09:00:00Z' },
+        { agent: 'Claude', id: 'bad', startedAt: 'yesterday' },
+      ].map((r) => JSON.stringify(r)).join('\n') + '\nnot json\n',
+    );
+    const caveats: string[] = [];
+    const { makeSessionsFileConnector } = await import('../src/connectors/sessionsFile.js');
+    const out = await sessions(makeSessionsFileConnector([file]).collect(ctx('/nonexistent', caveats)));
+    expect(out).toEqual([
+      expect.objectContaining({ source: 'file', agent: 'Claude', sessionId: 'c1', endedAt: '2026-11-03T16:30:00Z', project: 'app', topLevel: true }),
+      expect.objectContaining({ agent: 'Codex', sessionId: 'x1', endedAt: null, project: null }),
+    ]);
+    expect(caveats).toEqual(['Sessions file: skipped 3 lines without an agent, id and valid start time']);
+  });
+});

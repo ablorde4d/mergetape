@@ -26,7 +26,7 @@ export type PullRequestEvent = {
   commitShas: string[];
 };
 
-export type AgentSessionSource = 'claude-code' | 'codex' | 'agentsview';
+export type AgentSessionSource = 'claude-code' | 'codex' | 'agentsview' | 'file';
 
 export type AgentSessionEvent = {
   kind: 'agent_session';
