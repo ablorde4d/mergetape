@@ -30,6 +30,8 @@ type MinimalStats = {
   orchestra: YearStats['orchestra'];
   studioTime: YearStats['studioTime'];
   prompts: YearStats['prompts'];
+  lines: YearStats['lines'];
+  bSides: number | null;
 };
 
 export type FilteredStats = MinimalStats & {
@@ -93,6 +95,8 @@ export function filterStats(s: YearStats, level: ShareLevel): Shareable {
     orchestra: copy(s.orchestra),
     studioTime: copy(s.studioTime),
     prompts: copy(s.prompts),
+    lines: copy(s.lines),
+    bSides: s.bSides,
   };
   if (level === 'standard') {
     // Custom agent names and model labels are the user's own free text: shown from `standard` up.

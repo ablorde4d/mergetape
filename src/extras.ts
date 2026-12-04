@@ -1,0 +1,131 @@
+import { runGit } from './connectors/git.js';
+import { parseGithubRemote, resolveToken, viewerLogin, type GithubDeps } from './connectors/github.js';
+import { countBSides, mergedPrFiles, type RepoRef } from './connectors/githubExtras.js';
+import type { Identity } from './identity.js';
+import { isPartialClone, linesFromFiles, localLines, sumLines, type Lines } from './lines.js';
+
+export type GithubAccess = { token: string; login: string | null };
+type Caveat = (text: string, detail?: string) => void;
+
+/**
+ * The GitHub token and your login, looked up once and shared by every GitHub reader.
+ * A login found from the token is added to `identity`, as the PR lookup does.
+ */
+export function githubAccess(
+  env: Record<string, string | undefined>,
+  identity: Identity,
+  deps: GithubDeps,
+): () => Promise<GithubAccess | null> {
+  let pending: Promise<GithubAccess | null> | null = null;
+  return () =>
+    (pending ??= (async () => {
+      const token = await resolveToken(env, deps.runGh);
+      if (!token) return null;
+      let login = identity.githubLogins[0] ?? null;
+      if (!login) {
+        login = await viewerLogin(deps.fetch ?? fetch, token);
+        if (login && !identity.githubLogins.includes(login)) identity.githubLogins.push(login);
+      }
+      return { token, login };
+    })());
+}
+
+export async function repoRef(repoPath: string): Promise<RepoRef | null> {
+  const r = await runGit(repoPath, ['remote', 'get-url', 'origin']);
+  const gh = r.code === 0 ? parseGithubRemote(r.stdout) : null;
+  return gh && { owner: gh.owner, name: gh.repo };
+}
+
+async function refsOf(paths: string[]): Promise<RepoRef[]> {
+  const seen = new Map<string, RepoRef>();
+  for (const p of paths) {
+    const ref = await repoRef(p);
+    if (ref) seen.set(`${ref.owner}/${ref.name}`.toLowerCase(), ref);
+  }
+  return [...seen.values()];
+}
+
+/** B-sides across the GitHub repos read; null when GitHub isn't available or the repos aren't on it. */
+export async function readBSides(
+  repoPaths: string[],
+  year: number,
+  access: () => Promise<GithubAccess | null>,
+  deps: GithubDeps,
+  caveat: Caveat,
+): Promise<number | null> {
+  const repos = await refsOf(repoPaths);
+  if (repos.length === 0) return null;
+  const a = await access();
+  if (!a?.login) return null;
+  try {
+    return await countBSides({ repos, login: a.login, year, token: a.token }, deps);
+  } catch (err) {
+    caveat('Closed pull requests could not be counted; the B-sides card is skipped', (err as Error).message);
+    return null;
+  }
+}
+
+export type LinesSource = {
+  /** Per-commit counts for repos with file history; summed over your counted commits later. */
+  perSha: Map<string, Lines>;
+  /** Your merged pull requests' lines, for blob-less clones. */
+  fromGithub: Lines | null;
+};
+
+const SKIPPED = 'Lines of code need full file history or GitHub; the lines card is skipped';
+
+/**
+ * Lines written and deleted. Repos with file history: `git log --numstat` over the candidate commits.
+ * Blob-less (partial) clones: your merged pull requests' files on GitHub. If a partial clone can't be
+ * read either way, the card is skipped rather than shown low.
+ */
+export async function readLinesOfCode(
+  shasByRepo: Map<string, string[]>,
+  year: number,
+  access: () => Promise<GithubAccess | null>,
+  deps: GithubDeps,
+  caveat: Caveat,
+): Promise<LinesSource | null> {
+  const perSha = new Map<string, Lines>();
+  const partial: string[] = [];
+  for (const [repo, shas] of shasByRepo) {
+    if (await isPartialClone(repo)) {
+      partial.push(repo);
+      continue;
+    }
+    try {
+      for (const [sha, l] of await localLines(repo, shas)) perSha.set(sha, l);
+    } catch (err) {
+      caveat(SKIPPED, (err as Error).message);
+      return null;
+    }
+  }
+  if (partial.length === 0) return { perSha, fromGithub: null };
+
+  const repos = await refsOf(partial);
+  const a = await access();
+  if (repos.length < partial.length || !a?.login) {
+    caveat(SKIPPED);
+    return null;
+  }
+  try {
+    const got = await mergedPrFiles({ repos, login: a.login, year, token: a.token }, deps);
+    if (got.truncatedPrs > 0) caveat('Lines of code leave out files past the first 100 of very large pull requests');
+    if (got.cappedMonths > 0) caveat('Lines of code may be low: GitHub search returns at most 1,000 pull requests a month');
+    return { perSha, fromGithub: linesFromFiles(got.files) };
+  } catch (err) {
+    caveat(SKIPPED, (err as Error).message);
+    return null;
+  }
+}
+
+/** Your total: local counts for your counted commits, plus the GitHub part. */
+export function totalLines(src: LinesSource | null, countedShas: Iterable<string>): Lines | null {
+  if (!src) return null;
+  const local: Lines[] = [];
+  for (const sha of countedShas) {
+    const l = src.perSha.get(sha);
+    if (l) local.push(l);
+  }
+  return sumLines(src.fromGithub ? [...local, src.fromGithub] : local);
+}

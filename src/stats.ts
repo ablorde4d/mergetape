@@ -40,6 +40,9 @@ export type YearStats = {
   studioTime: { topHours: number; allHours: number } | null;
   /** Prompts you sent in top-level sessions. */
   prompts: { total: number; perDay: number } | null;
+  lines: { written: number; deleted: number } | null;
+  /** Your pull requests created in the year and closed without merging. */
+  bSides: number | null;
   caveats: string[];
 };
 
@@ -119,6 +122,8 @@ export function computeStats(input: {
   caveats: Caveat[];
   /** The clock for "the year so far"; defaults to the end of the year so results are reproducible. */
   now?: Date;
+  lines?: { written: number; deleted: number } | null;
+  bSides?: number | null;
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
@@ -213,6 +218,8 @@ export function computeStats(input: {
     orchestra: topPeak && allPeak ? { top: topPeak, all: allPeak } : null,
     studioTime: input.sessions.length ? { topHours: summedHours(topSessions), allHours: summedHours(input.sessions) } : null,
     prompts: promptStats(topSessions, input.year, now),
+    lines: input.lines ?? null,
+    bSides: input.bSides ?? null,
     caveats: caveatLines(input.caveats, 'full'),
   };
 }

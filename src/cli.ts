@@ -18,6 +18,7 @@ import { NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
+import { githubAccess, readBSides, readLinesOfCode, totalLines } from './extras.js';
 import type { Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
@@ -287,9 +288,35 @@ export async function main(
       return optional<PullRequestEvent>(githubConnector(requests, { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh }), ctx);
     };
 
-    // 3. Local agent session logs, read while GitHub answers. Results are joined in a fixed order.
-    const [github, agentLogs] = await Promise.all([readPrs(), readSessions(opts, ctx, deps)]);
-    for (const g of [github, agentLogs]) {
+    // 3. Local agent session logs, line counts and B-sides, read while GitHub answers. Results are
+    // joined in a fixed order. Line counts are timed on their own: on a big repo they are the slow part.
+    const ghDeps = { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh };
+    const access = githubAccess(env, identity, ghDeps);
+    const noGithub = async () => null;
+    const candidates = new Map<string, string[]>();
+    for (const c of attribute(commits, [], identity, opts.extraAgents)) {
+      if (c.owner === 'other') continue;
+      const repo = repoOf.get(c.sha)!;
+      candidates.set(repo, [...(candidates.get(repo) ?? []), c.sha]);
+    }
+    const readLines = async () => {
+      const out = gathered<never>();
+      const t0 = Date.now();
+      const src = await readLinesOfCode(candidates, opts.year, opts.github ? access : noGithub, ghDeps, (t, d) =>
+        out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }),
+      );
+      out.log.push(`lines: ${src ? `${src.fromGithub ? 'git + GitHub' : 'git'} (${((Date.now() - t0) / 1000).toFixed(1)} s)` : 'skipped'}`);
+      return { ...out, src };
+    };
+    const readB = async () => {
+      const out = gathered<never>();
+      const n = opts.github
+        ? await readBSides(opts.repos, opts.year, access, ghDeps, (t, d) => out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }))
+        : null;
+      return { ...out, n };
+    };
+    const [github, agentLogs, loc, bSides] = await Promise.all([readPrs(), readSessions(opts, ctx, deps), readLines(), readB()]);
+    for (const g of [github, agentLogs, loc, bSides]) {
       caveats.push(...g.caveats);
       log.push(...g.log);
     }
@@ -298,7 +325,16 @@ export async function main(
 
     // 4. Numbers, then the privacy filter, then everything that renders.
     const attributed = attribute(commits, prs, identity, opts.extraAgents);
-    const stats = computeStats({ year: opts.year, commits: attributed, sessions, caveats, now: (deps.now ?? (() => new Date()))() });
+    const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
+    const stats = computeStats({
+      year: opts.year,
+      commits: attributed,
+      sessions,
+      caveats,
+      now: (deps.now ?? (() => new Date()))(),
+      lines: totalLines(loc.src, counted),
+      bSides: bSides.n,
+    });
     const shareable = filterStats(stats, opts.share);
     const cards = buildCards(shareable, { displayName, drop: opts.drop });
 

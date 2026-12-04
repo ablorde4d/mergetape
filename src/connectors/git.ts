@@ -12,13 +12,18 @@ export class NotAGitRepoError extends Error {
 
 export type GitResult = { code: number; stdout: string; stderr: string };
 
-export function runGit(cwd: string, args: string[]): Promise<GitResult> {
+/** Runs git; `input`, when given, is written to its stdin. */
+export function runGit(cwd: string, args: string[], input?: string): Promise<GitResult> {
   return new Promise((resolve) => {
-    const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('git', args, { cwd, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+    if (input !== undefined) {
+      child.stdin!.on('error', () => {});
+      child.stdin!.end(input);
+    }
     const out: Buffer[] = [];
     const err: Buffer[] = [];
-    child.stdout.on('data', (b: Buffer) => out.push(b));
-    child.stderr.on('data', (b: Buffer) => err.push(b));
+    child.stdout!.on('data', (b: Buffer) => out.push(b));
+    child.stderr!.on('data', (b: Buffer) => err.push(b));
     child.on('error', (e) => resolve({ code: -1, stdout: '', stderr: e.message }));
     child.on('close', (code) =>
       resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }),

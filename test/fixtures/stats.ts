@@ -46,6 +46,8 @@ export function sensitiveStats(): YearStats {
   orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } },
   studioTime: { topHours: 5400.2, allHours: 9100.7 },
   prompts: { total: 48000, perDay: 142 },
+  lines: { written: 812345, deleted: 402311 },
+  bSides: 23,
   caveats: ['private-repo: history is shallow', 'project /home/u/clientco skipped'],
   };
 }
