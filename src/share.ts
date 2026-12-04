@@ -1,4 +1,5 @@
 import { isKnownModelLabel, KNOWN_AGENTS, KNOWN_SESSION_AGENTS } from './agents.js';
+import { canonicalModel } from './models.js';
 
 export { isKnownModelLabel };
 import type { ProjectRow } from './projects.js';
@@ -39,6 +40,7 @@ type MinimalStats = {
   bSides: number | null;
   spend?: YearStats['spend'];
   bandRoles: YearStats['bandRoles'];
+  bandGuests: YearStats['bandGuests'];
   magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key' | 'title' | 'project'> & { key?: string; title?: string; project?: string } | null;
   reviews: YearStats['reviews'];
   projects: YearStats['projects'];
@@ -96,27 +98,31 @@ function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
 
 export const ANOTHER_MODEL = 'another model';
 
+/**
+ * A known label as its public name only ("Claude Opus 5.5 @acme-gw" → "Claude Opus 5.5"): the check
+ * reads past prefixes and suffixes, so the raw text may carry free text around a known name.
+ */
+const publicName = (label: string): string => (isKnownModelLabel(label) && canonicalModel(label)) || ANOTHER_MODEL;
+
 /** Unknown labels become "another model", merged into one row; most commits first, then by name. */
 function minimalTopModels(models: YearStats['topModels']): YearStats['topModels'] {
   const merged = new Map<string, number>();
   for (const m of models) {
     if (m.custom) continue;
-    const key = isKnownModelLabel(m.model) ? m.model : ANOTHER_MODEL;
+    const key = publicName(m.model);
     merged.set(key, (merged.get(key) ?? 0) + m.commits);
   }
   return [...merged].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([model, commits]) => ({ model, commits }));
 }
 
-/** Unknown labels become one "another model" debut, on the earliest of their dates. */
+/**
+ * Unknown labels are each renamed "another model" on their own date, so the card's count stays true
+ * while their names wait for `standard`.
+ */
 function minimalDebuts(debuts: YearStats['modelDebuts']): YearStats['modelDebuts'] {
-  const out: YearStats['modelDebuts'] = [];
-  for (const d of debuts) {
-    const model = isKnownModelLabel(d.model) ? d.model : ANOTHER_MODEL;
-    const seen = out.find((x) => x.model === model);
-    if (!seen) out.push({ model, date: d.date });
-    else if (d.date < seen.date) seen.date = d.date;
-  }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.model.localeCompare(b.model));
+  return debuts
+    .map((d) => ({ model: publicName(d.model), date: d.date }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.model.localeCompare(b.model));
 }
 
 /**
@@ -168,6 +174,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     ...spendPart,
     // Agent names outside the built-in lists are free text: those rows wait for `standard`.
     bandRoles: copy(s.bandRoles.filter((r) => KNOWN_SESSION_AGENTS.has(r.agent))),
+    bandGuests: copy(s.bandGuests.filter((g) => KNOWN_SESSION_AGENTS.has(g.agent))),
     magnumOpus: s.magnumOpus
       ? {
           commits: s.magnumOpus.commits, sessions: s.magnumOpus.sessions, first: s.magnumOpus.first, last: s.magnumOpus.last,
@@ -205,6 +212,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     out.topAreas = copy(s.topAreas);
     if (out.latestNight && s.latestNight) out.latestNight.repo = s.latestNight.repo;
     out.bandRoles = copy(s.bandRoles);
+    out.bandGuests = copy(s.bandGuests);
     // Picked, not copied: the ticket title is free text and waits for `full`.
     if (out.magnumOpus && s.magnumOpus) {
       out.magnumOpus.key = s.magnumOpus.key;

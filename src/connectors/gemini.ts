@@ -17,6 +17,8 @@ type Session = {
   last: string | null;
   kind: string | null;
   model: string | null;
+  /** Per model: message ids (rows can be rewritten by $patch) and the first timestamp. */
+  models: Map<string, { ids: Set<string>; first: string | null }>;
   prompts: Set<string>;
   output: Map<string, number>;
   subjects: Set<string>;
@@ -55,6 +57,12 @@ function absorb(s: Session, row: Record<string, unknown>) {
     }
     if (msg.type === 'gemini') {
       s.model = str(msg.model) ?? s.model;
+      const model = str(msg.model);
+      if (model) {
+        const m = s.models.get(model) ?? s.models.set(model, { ids: new Set(), first: null }).get(model)!;
+        m.ids.add(id);
+        if (ts && (!m.first || ts < m.first)) m.first = ts;
+      }
       const out = num(obj(msg.tokens)?.output);
       if (out !== null) s.output.set(id, out);
     }
@@ -78,7 +86,7 @@ export const makeGeminiConnector = (read: typeof readJsonl = readJsonl): Connect
     let unreadable = 0;
     for (const file of files) {
       const s: Session = {
-        id: null, start: null, last: null, kind: null, model: null, prompts: new Set(), output: new Map(), subjects: new Set(), first: null, directory: null,
+        id: null, start: null, last: null, kind: null, model: null, models: new Map(), prompts: new Set(), output: new Map(), subjects: new Set(), first: null, directory: null,
       };
       try {
         if (file.endsWith('.json')) absorb(s, JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>);
@@ -94,7 +102,11 @@ export const makeGeminiConnector = (read: typeof readJsonl = readJsonl): Connect
       out.push({
         kind: 'agent_session', source: 'gemini', agent: 'Gemini', sessionId: s.id, startedAt, endedAt: s.last,
         outputTokens: s.output.size ? [...s.output.values()].reduce((a, b) => a + b, 0) : null,
-        model: s.model, project: s.directory ?? basename(chats), topLevel: !subagent, prompts: s.prompts.size, firstMessage: s.first,
+        model: s.model,
+        ...(s.models.size
+          ? { modelUses: [...s.models].map(([model, m]) => ({ model, first: m.first ?? startedAt, uses: m.ids.size })) }
+          : {}),
+        project: s.directory ?? basename(chats), topLevel: !subagent, prompts: s.prompts.size, firstMessage: s.first,
         ...(s.subjects.size ? { commitSubjects: [...s.subjects] } : {}),
       });
     }

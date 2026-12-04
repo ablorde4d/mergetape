@@ -80,7 +80,8 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 - **Total agent hours:** parallel sessions summed, each capped at 12 hours so an idle tab doesn't inflate it.
 - **How you use each agent:** each agent's share of plan, build, fix, review and test work, worked out
   locally from your first prompts. Prompt text never leaves your machine.
-- **Models on your record:** the first date each recognized model co-authored a commit.
+- **Models on your record:** every model that debuted on your record this year, from commit trailers and
+  agent sessions, as dots on the year coloured by maker.
 - **Plus:** prompts sent, hours with at least one agent open, and an opt-in **studio bill**
   (`--show-spend`): your token usage at API list prices.
 
@@ -343,9 +344,9 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
-| `discography` | Models on your record | git | the first day each recognised model appeared as a co-author; up to 12 | minimal |
+| `discography` | Models on your record | git, agent sessions | every model's first commit or session of the year, one dot each on the year, coloured and counted by maker (Claude, OpenAI, Google, open models, other), with the five newest listed. Models only sessions used need 20 messages or turns; one that signed a commit always counts. With agentsview, one extra read of its messages, made only when this card is shown | minimal |
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
-| `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions: median minutes and prompts, and the share of first prompts that read as plan, build, fix, review or test. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
+| `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known: its typical (median) session length and prompts, and the share of first prompts that read as plan, build, fix, review or test. Agents with fewer get a line of their own ("also on the record: Antigravity (8 sessions)"). Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
 | `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key, and the ticket's project from `--tickets`, from standard; at full, the ticket's title as the headline; below full, `--opus-title` |
 | `musician` ★ | The musician you're most like | your stats | see below | minimal |
@@ -457,8 +458,8 @@ anything else, so no card can show a field its level doesn't allow.
 
 | Level | Shows |
 |---|---|
-| `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus without its title, the musician, and the names of public GitHub repos on the albums card |
-| `standard` | minimal, plus repository names, top folders, ticket keys, ticket project or team names, and agent names and model labels from your own `--agent` rules |
+| `minimal` (default) | counts, dates and times, shares, credits, named public models (other model names show as "another model"), languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus without its title, the musician, and the names of public GitHub repos on the albums card |
+| `standard` | minimal, plus repository names, top folders, ticket keys, ticket project or team names, and agent names and model labels from your own `--agent` rules, and every other model name |
 | `full` | everything, including the magnum opus ticket's title, caveats and, in the terminal, the top 5 folders and file extensions behind "lines written"; for private viewing |
 
 **Repo names on the albums card.** At `minimal` the albums card names a repository only when GitHub says
@@ -487,11 +488,11 @@ prints the details.
 | Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (plain or `.zst`, as the Codex app writes them) | sessions, hours, models, output tokens, the `git commit` commands each session ran |
 | Codex on another machine (optional) | `--codex-logs <dir>`: a copy of that machine's `~/.codex/sessions` (and `archived_sessions`) | the same, for the Codex app or CLI on a laptop you don't run mergetape on |
 | Gemini CLI (optional) | `~/.gemini/tmp/<project>/chats/*.jsonl`, subagents included | sessions, hours, models, output tokens, prompts, `git commit` commands. Format from gemini-cli's source; not yet checked against a heavy user's files |
-| Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart. Its transcripts are binary, so no commit matching yet |
+| Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart, and each conversation's title and preview (for band roles, like a first prompt). Its transcripts are binary, so no commit matching yet |
 | Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys and commit-message hashes (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
-| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
+| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
 
@@ -563,6 +564,29 @@ without that guard.
 
 Model names come from the co-author line: `Claude Opus 5.5 (1M context)` counts as `Claude Opus 5.5`, and
 Aider's `aider (ollama/llama3.3)` counts as `llama3.3`, so open-source and self-hosted models show up too.
+
+The discography also reads the models your agent sessions used (agentsview's archive, Claude Code, Codex
+and Gemini CLI logs, and the `model` of `--sessions-file` lines), so models that never sign commits, such
+as Codex's, get a debut too. One function, `canonicalModel` in [`src/models.ts`](src/models.ts), gives
+every spelling one name, so a trailer and a session id merge:
+
+| Seen as | Named |
+|---|---|
+| `claude-opus-4-6`, `claude-opus-4-6-20260101`, `Claude Opus 4.6` | Claude Opus 4.6 |
+| `claude-haiku-4-5-20251001` | Claude Haiku 4.5 |
+| `gpt-6.1-sol`, `GPT-6.1 Sol` | GPT-6.1 Sol |
+| `gpt-5.3-codex-spark` | GPT-5.3 Codex Spark |
+| `Gemini 4 Neon (High)`, `gemini-4-neon-high` | Gemini 4 Neon |
+| `z-ai/glm-5.2` | GLM-5.2 |
+| `deepseek/deepseek-v4-flash-0731` | DeepSeek V4 Flash |
+
+Placeholders (`<synthetic>`) and ids without a version (`codex-auto-review`) are not models. A model only
+sessions saw needs 5 uses in the year if it is a named public model, 20 for any other name (uses are
+messages, turns, or sessions where a source records one model per session), so one-off test calls stay off the card.
+
+Named public models from every maker count at `minimal`: Claude, OpenAI (GPT, o-series, Codex), Gemini,
+and open models (GLM, DeepSeek, Qwen, Llama, Mistral, Kimi, Gemma). Any other model name is your own free
+text (a proxy, a fine-tune) and shows as "another model" until `standard`.
 
 For an agent the table doesn't know, pass a rule:
 

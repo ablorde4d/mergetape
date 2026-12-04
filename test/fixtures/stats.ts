@@ -54,6 +54,7 @@ export function sensitiveStats(): YearStats {
     { agent: 'Claude', sessions: 900, medianMinutes: 42.5, medianPrompts: 7, shares: { plan: 20, build: 35, fix: 25, review: 5, test: 10 }, role: 'build' },
     { agent: 'CANARY-TOOL', sessions: 30, medianMinutes: 12, medianPrompts: 2, shares: { plan: 0, build: 0, fix: 80, review: 0, test: 0 }, role: 'fix' },
   ],
+  bandGuests: [{ agent: 'Antigravity', sessions: 8 }, { agent: 'CANARY-GUEST', sessions: 3 }],
   magnumOpus: {
     key: 'ACME-CORP-SECRET-42', commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16,
     weekly: [4, 12, 30, 26, 18, 40, 52, 33, 20, 25, 61, 44, 30, 12, 8, 3],

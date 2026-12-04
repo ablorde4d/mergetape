@@ -42,6 +42,10 @@ describe('claudeCodeConnector', () => {
         endedAt: '2026-03-02T11:00:00.000Z',
         outputTokens: 600,
         model: 'claude-opus-5-5',
+        modelUses: [
+          { model: 'claude-opus-5-5', first: '2026-03-02T10:00:00.000Z', uses: 2 },
+          { model: 'claude-sonnet-5-5', first: '2026-03-02T11:00:00.000Z', uses: 1 },
+        ],
         project: '/work/example-app',
         prompts: 2,
         firstMessage: 'Add a settings page',
@@ -86,6 +90,7 @@ describe('codexConnector', () => {
         endedAt: '2026-03-02T08:25:00.000Z',
         outputTokens: 75,
         model: 'gpt-5-codex',
+        modelUses: [{ model: 'gpt-5-codex', first: '2026-03-02T08:00:01.000Z', uses: 1 }],
         project: '/work/example-app',
         prompts: 1,
         firstMessage: 'fix the EX-4 export bug',
@@ -345,6 +350,32 @@ describe('antigravityConnector', () => {
     const top = out.find((s) => s.sessionId === 'top')!;
     expect(top).toMatchObject({ agent: 'Antigravity', source: 'antigravity', endedAt: '2026-12-03T05:00:00.123Z', project: '/home/me/worktrees/app', topLevel: true });
     expect(out.find((s) => s.sessionId === 'child')).toMatchObject({ topLevel: false, startedAt: '2026-12-03T04:30:00.000Z' });
+    // An index without title and preview columns can't say what any conversation was about.
+    expect(out.every((s) => !('firstMessage' in s))).toBe(true);
+  });
+
+  it("uses each conversation's title and preview as its first prompt, so band roles can classify it", async () => {
+    const { DatabaseSync } = (await import('node:sqlite' as string)) as { DatabaseSync: new (p: string) => { exec(s: string): void; close(): void } };
+    const home = mkdtempSync(join(tmpdir(), 'mt-antigravity-titles-'));
+    const dir = join(home, '.gemini', 'antigravity-cli');
+    mkdirSync(join(dir, 'brain'), { recursive: true });
+    const db = new DatabaseSync(join(dir, 'conversation_summaries.db'));
+    db.exec(`CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, preview TEXT, step_count INT, last_modified_time TEXT, workspace_uris TEXT, parent_conversation_id TEXT);
+      INSERT INTO conversation_summaries VALUES
+        ('a', 'Fix login crash', 'the app crashes after sign-in', 9, '2026-11-03 05:00:00+00:00', '[]', ''),
+        ('b', '', 'Plan the settings redesign', 9, '2026-11-04 05:00:00+00:00', '[]', ''),
+        ('c', 'Review PR 12', NULL, 9, '2026-11-05 05:00:00+00:00', '[]', ''),
+        ('d', '', '  ', 9, '2026-11-06 05:00:00+00:00', '[]', '');`);
+    db.close();
+    const { antigravityConnector } = await import('../src/connectors/antigravity.js');
+    const { sessionRoles } = await import('../src/deckStats.js');
+    const by = Object.fromEntries((await sessions(antigravityConnector.collect(ctx(home, [])))).map((s) => [s.sessionId, s]));
+    expect(by.a!.firstMessage).toBe('Fix login crash the app crashes after sign-in');
+    expect(sessionRoles(by.a!)).toEqual(['fix']);
+    expect(sessionRoles(by.b!)).toEqual(['plan']);
+    expect(sessionRoles(by.c!)).toEqual(['review']);
+    expect('firstMessage' in by.d!).toBe(false);
+    expect(sessionRoles(by.d!)).toBeNull();
   });
 });
 
@@ -379,6 +410,8 @@ describe('geminiConnector', () => {
       agent: 'Gemini', source: 'gemini', startedAt: '2026-06-01T09:00:00Z', endedAt: '2026-06-01T09:30:00Z', model: 'gemini-3-pro',
       outputTokens: 40, prompts: 2, firstMessage: 'fix the export', project: '/home/me/app', topLevel: true, commitSubjects: ['fix export every row'],
     });
+    // The rewritten message g1 counts once.
+    expect(out[1]!.modelUses).toEqual([{ model: 'gemini-3-pro', first: '2026-06-01T09:02:00Z', uses: 1 }]);
     expect(out[2]).toMatchObject({ topLevel: false, project: 'app' });
     expect(out[0]).toMatchObject({ endedAt: '2026-02-01T08:20:00Z', prompts: 1 });
   });
@@ -403,5 +436,17 @@ describe('Codex app sessions', () => {
     expect(by['rollout-b.jsonl']!.topLevel).toBe(false);
     expect(by['rollout-c.jsonl']!.topLevel).toBe(false);
     expect(by['rollout-d.jsonl']!.topLevel).toBe(false);
+  });
+
+  it('lists every model the turns used, with its first turn and turn count', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-models-'));
+    const turn = (model: string, ts: string) => row('turn_context', { model }, ts);
+    write(dir, 'rollout-m.jsonl', {}, turn('gpt-6.1-sol', '2026-08-01T10:01:00Z'), turn('gpt-6.1-sol', '2026-08-01T10:05:00Z'), turn('gpt-6.2-sol', '2026-08-01T10:09:00Z'));
+    const [s] = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    expect(s!.model).toBe('gpt-6.2-sol');
+    expect(s!.modelUses).toEqual([
+      { model: 'gpt-6.1-sol', first: '2026-08-01T10:01:00Z', uses: 2 },
+      { model: 'gpt-6.2-sol', first: '2026-08-01T10:09:00Z', uses: 1 },
+    ]);
   });
 });

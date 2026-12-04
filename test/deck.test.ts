@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributedCommit } from '../src/attribute.js';
-import { bandRoles, classify, magnumOpus, ticketKeys } from '../src/deckStats.js';
+import { bandGuests, bandRoles, classify, magnumOpus, ticketKeys } from '../src/deckStats.js';
 import type { AgentSessionEvent } from '../src/events.js';
 import { MUSICIANS, matchMusician, musicianScores, type MusicianInput } from '../src/musicians.js';
 import { computeStats } from '../src/stats.js';
@@ -60,6 +60,22 @@ describe('bandRoles', () => {
       return x;
     });
     expect(bandRoles(unknown)).toEqual([]);
+  });
+
+  it('agents without a row are guests, with their top-level session count; subagents do not count', () => {
+    const sessions = [
+      ...Array.from({ length: 10 }, () => s('Claude', 30, { firstMessage: 'fix it' })),
+      ...Array.from({ length: 8 }, () => s('Antigravity', 20, { firstMessage: 'plan it' })),
+      ...Array.from({ length: 3 }, () => s('Antigravity', 20, { topLevel: false })),
+      ...Array.from({ length: 12 }, () => {
+        const x = s('Codex', 30);
+        delete x.firstMessage;
+        return x;
+      }),
+    ];
+    const roles = bandRoles(sessions);
+    expect(roles.map((r) => r.agent)).toEqual(['Claude']);
+    expect(bandGuests(sessions, roles)).toEqual([{ agent: 'Codex', sessions: 12 }, { agent: 'Antigravity', sessions: 8 }]);
   });
 
   it('an unmatched agent that is not the longest-running one is a session player', () => {

@@ -15,6 +15,29 @@ function ac(authoredAt: string, over: Partial<AttributedCommit> = {}): Attribute
 const withClaude = { mode: 'with-agent' as const, agents: ['Claude'], models: ['Claude Opus 5.5'] };
 
 describe('computeStats', () => {
+  it('model debuts: trailers, each session\'s model list (or its one model) and the archive counts, merged', () => {
+    const session = (over: Partial<AgentSessionEvent>): AgentSessionEvent => ({
+      kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId: 'x', startedAt: '2026-05-01T10:00:00Z', endedAt: null,
+      outputTokens: null, model: null, project: null, ...over,
+    });
+    const st = computeStats({
+      year: 2026,
+      commits: [ac('2026-06-01T10:00:00+00:00', { models: ['Claude Opus 5.5'] })],
+      sessions: [
+        session({ model: 'claude-opus-5-5', modelUses: [{ model: 'claude-opus-5-5', first: '2026-05-01T10:00:00Z', uses: 3 }, { model: 'gpt-6.1-sol', first: '2026-05-02T10:00:00Z', uses: 25 }] }),
+        ...Array.from({ length: 20 }, (_, i) => session({ sessionId: `f${i}`, source: 'file', model: 'glm-5.3', startedAt: `2026-07-${String(i + 1).padStart(2, '0')}T10:00:00Z` })),
+      ],
+      caveats: [],
+      modelUses: [{ model: 'deepseek-4.1-flash', first: '2026-09-27T22:43:19Z', uses: 366 }, { model: 'gpt-5.6', first: '2026-07-11T04:07:26Z', uses: 1 }],
+    });
+    expect(st.modelDebuts).toEqual([
+      { model: 'Claude Opus 5.5', date: '2026-05-01' },
+      { model: 'GPT-6.1 Sol', date: '2026-05-02' },
+      { model: 'GLM-5.3', date: '2026-07-01' },
+      { model: 'DeepSeek 4.1 Flash', date: '2026-09-27' },
+    ]);
+  });
+
   const commits: AttributedCommit[] = [
     ac('2026-01-30T10:00:00+00:00', { files: [{ path: 'src/a.ts', added: 1, deleted: 0 }] }),
     ac('2026-01-31T23:50:00+00:00', { ...withClaude, files: [{ path: 'api/x.py', added: 1, deleted: 0 }, { path: 'api/y.py', added: 1, deleted: 0 }] }),

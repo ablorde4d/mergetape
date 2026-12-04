@@ -40,6 +40,11 @@ export type AgentSessionEvent = {
   endedAt: string | null;
   outputTokens: number | null;
   model: string | null;
+  /**
+   * Every model the session used, as the source spells it: its first timestamp and how many
+   * messages or turns used it. Absent when the source only knows one model per session (`model`).
+   */
+  modelUses?: { model: string; first: string; uses: number }[];
   project: string | null;
   /**
    * False for subagent, automated and one-shot sessions. They count only toward the "including

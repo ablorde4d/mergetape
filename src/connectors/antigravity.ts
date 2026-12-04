@@ -19,10 +19,24 @@ export async function antigravityDbPaths(home: string): Promise<string[]> {
   return out.filter((p) => existsSync(p));
 }
 
-type Row = { id: string; steps: number | null; modified: string | null; workspaces: string | null; parent: string | null };
+type Row = {
+  id: string; steps: number | null; modified: string | null; workspaces: string | null; parent: string | null;
+  title?: string | null; preview?: string | null;
+};
 
-const SQL = `SELECT conversation_id AS id, step_count AS steps, last_modified_time AS modified,
-  workspace_uris AS workspaces, parent_conversation_id AS parent FROM conversation_summaries`;
+/**
+ * The conversation's title and preview, where the index has them, stand in for its first prompt:
+ * Antigravity's transcripts are binary. Like every first prompt, the text stays in the stats module.
+ */
+const sqlFor = (cols: Set<string>) => `SELECT conversation_id AS id, step_count AS steps, last_modified_time AS modified,
+  workspace_uris AS workspaces, parent_conversation_id AS parent${cols.has('title') ? ', title' : ''}${cols.has('preview') ? ', preview' : ''}
+  FROM conversation_summaries`;
+
+/** Title and preview as one text; undefined (unknown) when the index has neither. */
+function firstPromptOf(r: Row): string | undefined {
+  const text = [r.title, r.preview].map((t) => (typeof t === 'string' ? t.trim() : '')).filter(Boolean).join(' ');
+  return text || undefined;
+}
 
 /** "2026-12-04 05:06:13.408901483+00:00" → ISO, or null for Go's zero time and anything unparseable. */
 function isoOf(t: string | null): string | null {
@@ -54,7 +68,8 @@ export const makeAntigravityConnector = (paths: (ctx: ConnectorContext) => Promi
       try {
         const db = new sqlite.DatabaseSync(file, { readOnly: true });
         try {
-          rows = db.prepare(SQL).all() as Row[];
+          const cols = new Set((db.prepare('PRAGMA table_info(conversation_summaries)').all() as { name: string }[]).map((c) => c.name));
+          rows = db.prepare(sqlFor(cols)).all() as Row[];
         } finally {
           db.close();
         }
@@ -73,10 +88,12 @@ export const makeAntigravityConnector = (paths: (ctx: ConnectorContext) => Promi
         } catch {
           project = null;
         }
+        const first = firstPromptOf(r);
         out.push({
           kind: 'agent_session', source: 'antigravity', agent: 'Antigravity', sessionId: r.id,
           startedAt: startedAt <= endedAt ? startedAt : endedAt, endedAt, outputTokens: null, model: null, project,
           topLevel: !r.parent,
+          ...(first === undefined ? {} : { firstMessage: first }),
         });
       }
     }

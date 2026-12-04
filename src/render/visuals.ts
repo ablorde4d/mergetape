@@ -124,23 +124,32 @@ function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox, p: number)
   ]);
 }
 
-const TINTS = [THEME.shades[4], THEME.shades[3], THEME.shades[2], THEME.shades[1], THEME.rule];
+/** One clearly different colour per class from the A×C palette; the first (plan) in ink, the darkest. */
+export const TINTS = [THEME.ink, THEME.blue, THEME.accent, THEME.shades[2], THEME.scope];
 
 /** A bar per row split into classes; a swatch legend on top. */
 function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox, p: number): Node {
   const legendH = box.text * 1.2 + 16;
+  const footH = v.footnote ? box.text * 1.2 + 12 : 0;
   // Rows share the height as if there were at least three, so one agent doesn't become a slab.
-  const rowH = Math.min(box.text * 6.5, (box.height - legendH) / Math.max(3, v.rows.length));
+  const rowH = Math.min(box.text * 6.5, (box.height - legendH - footH) / Math.max(3, v.rows.length));
   const barH = Math.max(10, Math.round(rowH * 0.42));
-  const text = Math.round(Math.min(box.text * 1.15, rowH / 3));
+  // Each row's label and note share a line when a slightly smaller size lets every row fit; otherwise
+  // every note goes under its label, so the rows stay alike.
+  const longest = Math.max(...v.rows.map((r) => (r.accent ? r.accent.length + 1 : 0) + r.label.length + 2 + (r.note?.length ?? 0)));
+  const base = Math.min(box.text * 1.15, rowH / 3);
+  const fit = box.width / (longest * 0.6);
+  const text = Math.floor(fit >= base * 0.85 ? Math.min(base, fit) : base);
+  const oneLine = longest * 0.6 * text <= box.width;
   return col({ width: '100%' }, [
     row({ width: '100%', gap: text * 1.5, marginBottom: 16, flexWrap: 'wrap' }, v.legend.map((l, i) =>
       row({ alignItems: 'center', gap: 6 }, [el('div', { display: 'flex', width: text, height: text, backgroundColor: TINTS[i % TINTS.length] }), label(l, text)]),
     )),
     ...v.rows.map((r) => {
       const sum = r.parts.reduce((s, x) => s + x, 0);
-      return col({ width: '100%', height: rowH, justifyContent: 'center' }, [
-        row({ width: '100%', justifyContent: 'space-between', marginBottom: 6 }, [
+      // With the note under the label the row grows to fit it.
+      return col({ width: '100%', minHeight: rowH, justifyContent: 'center', paddingTop: Math.round(text * 0.5) }, [
+        (oneLine ? row : col)({ width: '100%', justifyContent: 'space-between', marginBottom: 6 }, [
           row({ gap: text * 0.6 }, [...(r.accent ? [label(r.accent, text, THEME.accent)] : []), label(r.label, text, THEME.ink)]),
           ...(r.note ? [label(r.note, text)] : []),
         ]),
@@ -153,6 +162,7 @@ function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox, p: num
             : [])),
       ]);
     }),
+    ...(v.footnote ? [label(v.footnote, Math.round(box.text * 0.9), THEME.brown, { marginTop: 12, flexWrap: 'wrap' })] : []),
   ]);
 }
 
@@ -221,8 +231,60 @@ function notes(v: Extract<Visual, { kind: 'notes' }>, box: VisualBox, p: number)
   ]);
 }
 
+/** Group colours by tone: red, ink, blue, green, then a muted brown for everything else. */
+const TONES = [THEME.accent, THEME.ink, THEME.blue, THEME.scope, THEME.brown];
+
+/**
+ * The year as a rule with month ticks and a dot per point, coloured by group. Points too close to
+ * share the rule stack upwards in columns, so a busy week stays countable; the groups and their
+ * counts sit above.
+ */
+function groupedTimeline(v: Extract<Visual, { kind: 'timeline' }>, groups: { label: string; count: number; tone: number }[], box: VisualBox, progress: number): Node {
+  const key = Math.round(box.text * 0.9);
+  const legendH = key * 1.2 + 14;
+  const monthsH = box.text * 1.2 + 8;
+  const plotH = box.height - legendH - monthsH - 10;
+  // The largest dot (up to the label size) at which the tallest column of stacked dots still fits.
+  const stacks = (d: number) => {
+    const step = (d * 1.15) / box.width;
+    const cols = new Map<number, number>();
+    return v.points.map((p) => {
+      const c = Math.round(Math.min(1, Math.max(0, p.at)) / step);
+      const k = cols.get(c) ?? 0;
+      cols.set(c, k + 1);
+      return { c, k, step, tone: p.tone ?? 1 };
+    });
+  };
+  let d = Math.round(box.text * 1.1);
+  let placed = stacks(d);
+  while (d > 6 && Math.max(...placed.map((p) => p.k + 1)) * d * 1.15 > plotH) placed = stacks(--d);
+  return col({ width: '100%', height: box.height }, [
+    row({ width: '100%', flexWrap: 'wrap', columnGap: key, rowGap: 6, marginBottom: 10 }, groups.map((g) =>
+      row({ alignItems: 'center', gap: Math.round(key * 0.4) }, [
+        el('div', { display: 'flex', width: key * 0.8, height: key * 0.8, borderRadius: key * 0.4, backgroundColor: TONES[g.tone] ?? THEME.brown }),
+        label(`${g.label} ${g.count.toLocaleString('en-US')}`, key, THEME.ink),
+      ]),
+    )),
+    row({ width: '100%', height: plotH, position: 'relative' }, [
+      el('div', { display: 'flex', position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: THEME.rule }),
+      ...Array.from({ length: 13 }, (_, m) => el('div', {
+        display: 'flex', position: 'absolute', left: `${(m / 12) * 100}%`, bottom: 0, width: 2, height: 10, backgroundColor: THEME.rule,
+      })),
+      ...placed.map((p, i) => animated('pop', el('div', {
+        display: 'flex', position: 'absolute', left: `${Math.min(1, p.c * p.step) * 100}%`, bottom: 6 + p.k * Math.round(d * 1.15),
+        width: d, height: d, borderRadius: d / 2, marginLeft: -d / 2, backgroundColor: TONES[p.tone] ?? THEME.brown,
+        ...fade(stagger(progress, i, placed.length)),
+      }))),
+    ]),
+    row({ width: '100%', marginTop: 8 }, 'JFMAMJJASOND'.split('').map((m) =>
+      el('div', { display: 'flex', flexGrow: 1, flexBasis: 0 }, [label(m, Math.round(box.text * 0.85))]),
+    )),
+  ]);
+}
+
 /** The year as a rule with month ticks; a dot per debut, numbered in order. */
 function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox, p: number): Node {
+  if (v.groups) return groupedTimeline(v, v.groups, box, p);
   const d = Math.round(box.text * 1.8);
   const lineY = Math.round(d * 0.5) + 4;
   return col({ width: '100%', height: box.height, justifyContent: 'center' }, [

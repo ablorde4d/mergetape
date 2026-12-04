@@ -20,7 +20,7 @@ const ALWAYS_PRIVATE = [
   'canary-parent', 'canary-repo-dir', 'canary-trunk', 'canary-prfile', 'canary-ticket-title',
 ];
 /** Shared from standard: repo and folder names, and model labels from co-author lines. */
-const MINIMAL_ONLY = ['canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-area'];
+const MINIMAL_ONLY = ['canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-area', 'canary-session-model', 'canary-gw-model'];
 /** Ticket ids and custom agent names are allowed from standard. */
 const STANDARD_OK = ['canarytix-77', 'canarytoolz', 'canary-ticket-project'];
 
@@ -61,6 +61,10 @@ async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {
     {
       ...ada, date: '2026-04-01T10:00:00+00:00', message: 'feat: proxy work\n\nCo-Authored-By: Claude (canary-coauthor-model) <noreply@anthropic.com>',
       files: { 'canary-area/p.ts': '1\n' },
+    },
+    {
+      ...ada, date: '2026-04-02T10:00:00+00:00', message: 'feat: gateway work\n\nCo-Authored-By: Claude via canary-gw-model/claude-opus-5-5 <noreply@anthropic.com>',
+      files: { 'canary-area/q.ts': '1' },
     },
     { ...ada, date: '2026-12-01T23:00:00+00:00', message: 'Revert "CANARY-SUBJECT closing"\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>', files: { 'c.ts': '1' } },
   ];
@@ -111,6 +115,11 @@ async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {
       { model: 'claude-opus-5-5', input: 1_000_000, output: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, longPrompt: false },
       { model: 'canary-model-x', input: 5, output: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, longPrompt: false },
     ],
+    // A model only sessions used, named in free text, used often enough to make the discography.
+    modelUses: async () => [
+      { model: 'canary-session-model-7', first: '2026-05-01T10:00:00Z', uses: 50 },
+      { model: 'claude-opus-5-5', first: '2026-02-01T10:00:00Z', uses: 500 },
+    ],
     now: () => new Date('2026-12-04T00:00:00Z'),
     onCards: (c: Card[]) => (cards = c),
   };
@@ -125,7 +134,7 @@ async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {
     );
     expect(code).toBe(0);
     const html = readFileSync(join(out, 'index.html'), 'utf8');
-    return { text: (c.out + html + JSON.stringify(cards)).toLowerCase(), html, stdout: c.out };
+    return { text: (c.out + html + JSON.stringify(cards)).toLowerCase(), html, stdout: c.out, cards };
   };
   // `mergetape export` on the same machine; the archive says session s1 ran the opening commit.
   const exportFile = async () => {
@@ -150,6 +159,8 @@ describe('v0.2 leak test, end to end', () => {
     expect(prFilesRead() > 0).toBe(partial);
     // Positive control: the albums card did render, from the tickets file's projects, so its names were scanned.
     const r = await run('minimal');
+    // Positive control: the discography did read the session-only model, counted but unnamed.
+    expect(r.cards.find((c) => c.id === 'discography')?.lines?.map((l) => l.text)).toContain('another model');
     expect(r.html).toContain('YOUR ALBUMS');
     expect(r.html).toContain('group --by=ticket-project');
     expect(r.html).toContain('project 1');
@@ -200,7 +211,9 @@ describe('v0.2 leak test, end to end', () => {
   it.each([false, true])('full (partial clone: %s): the canaries do reach the output, so the scan can see them', async (partial) => {
     const { run } = await setup({ partial });
     const r = await run('full');
-    for (const x of ['canary-subject', 'canary-trunk', 'canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-ticket-title']) expect(r.text).toContain(x);
+    for (const x of ['canary-subject', 'canary-trunk', 'canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-ticket-title', 'canary-session-model-7']) {
+      expect(r.text).toContain(x);
+    }
     expect(r.text).toContain(partial ? 'canary-prfile/' : 'canary-area/');
   });
 

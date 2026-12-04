@@ -88,6 +88,17 @@ export function bandRoles(sessions: AgentSessionEvent[]): BandRole[] {
 }
 
 /**
+ * Agents on the record without a band-role row: fewer than 10 top-level sessions whose first prompt is
+ * known. Each with its count of top-level sessions, most first, so light users still get a credit.
+ */
+export function bandGuests(sessions: AgentSessionEvent[], rows: BandRole[]): { agent: string; sessions: number }[] {
+  const full = new Set(rows.map((r) => r.agent));
+  const counts = new Map<string, number>();
+  for (const s of sessions) if (isTopLevel(s) && !full.has(s.agent)) counts.set(s.agent, (counts.get(s.agent) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([agent, n]) => ({ agent, sessions: n }));
+}
+
+/**
  * Ticket keys in uppercase: a project key of up to 10 letters and digits with at least one letter
  * (`EX-12`, `9X-1234`). A lowercase pair such as `http-proxy-3` in a subject is usually a package name.
  */

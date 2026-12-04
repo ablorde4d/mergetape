@@ -1,4 +1,5 @@
 import type { AttributedCommit } from './attribute.js';
+import type { ModelSighting } from './models.js';
 
 /** Conventional-commit prefixes the genre card knows; anything else is "other". */
 export const PREFIXES = ['feat', 'fix', 'test', 'docs', 'refactor', 'perf', 'chore', 'ci', 'build', 'style', 'revert'] as const;
@@ -100,19 +101,9 @@ export function genreOf(commits: AttributedCommit[]): { prefix: Prefix; pct: num
     .map(([prefix, n]) => ({ prefix, pct: pct1(n, commits.length) }));
 }
 
-const MAX_DEBUTS = 12;
-
-/** The first day each built-in model label appeared on one of your commits, oldest first. */
-export function modelDebuts(commits: AttributedCommit[]): { model: string; date: string }[] {
-  const first = new Map<string, string>();
-  for (const c of commits) {
-    const d = localDate(c.authoredAt);
-    for (const m of c.models) if (!first.has(m) || d < first.get(m)!) first.set(m, d);
-  }
-  return [...first]
-    .sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
-    .slice(0, MAX_DEBUTS)
-    .map(([model, date]) => ({ model, date }));
+/** Each model label a commit trailer carried, on the day of the commit: these models signed your work. */
+export function trailerSightings(commits: AttributedCommit[]): ModelSighting[] {
+  return commits.flatMap((c) => c.models.map((model) => ({ model, first: localDate(c.authoredAt), uses: 1, signed: true })));
 }
 
 /** "One commit every N minutes": minutes of the year elapsed by `now` (UTC), over the total. */

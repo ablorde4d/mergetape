@@ -1,13 +1,14 @@
 import type { AttributedCommit } from './attribute.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import {
-  biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localTime, minutesPerCommit, modelDebuts, monthly, nightOwl,
-  openingClosing, weekAround, weeklyGrid, type Moment, type Prefix,
+  biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localTime, minutesPerCommit, monthly, nightOwl,
+  openingClosing, trailerSightings, weekAround, weeklyGrid, type Moment, type Prefix,
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
-import { bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
+import { bandGuests, bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
 import { isKnownModelLabel } from './agents.js';
+import { mergeDebuts, type ModelSighting } from './models.js';
 import { matchMusician, musicianScores, type MusicianInput } from './musicians.js';
 import { projectStats, topFolders, type ProjectStats } from './projects.js';
 import { ticketStats, type Ticket, type TicketStats } from './tickets.js';
@@ -46,6 +47,7 @@ export type YearStats = {
   remixes: number;
   /** Subjects are free text: `full` only. */
   openingClosing: { opening: Moment; closing: Moment } | null;
+  /** The first day each model appeared in a commit trailer or an agent session, oldest first (see mergeDebuts). */
   modelDebuts: { model: string; date: string }[];
   /**
    * Peak concurrent sessions: top-level only, and including subagents and automated sessions. `all`
@@ -63,6 +65,8 @@ export type YearStats = {
   spend: { usd: number; savedUsd: number; unpricedModels: number; priceDate: string } | null;
   /** Per agent: medians and keyword-class shares only; prompt text never leaves the stats module. */
   bandRoles: BandRole[];
+  /** Agents with sessions but no band-role row (too few known first prompts): named, with a session count. */
+  bandGuests: { agent: string; sessions: number }[];
   /** The ticket key is free text: `standard` and up. */
   magnumOpus: MagnumOpus | null;
   /** From `--tickets` files: your tickets completed in the year. Counts at `minimal`, project names from `standard`. */
@@ -138,6 +142,11 @@ function activeHours(sessions: AgentSessionEvent[]): number {
   return Math.round(ms / 360_000) / 10;
 }
 
+/** Models the sessions used: every one a source lists, or the session's one model, once, at its start. */
+function sessionSightings(sessions: AgentSessionEvent[]): ModelSighting[] {
+  return sessions.flatMap((s) => s.modelUses ?? (s.model ? [{ model: s.model, first: s.startedAt, uses: 1 }] : []));
+}
+
 function sessionStats(sessions: AgentSessionEvent[]): YearStats['agentSessions'] {
   if (sessions.length === 0) return null;
   let tokens = 0;
@@ -168,6 +177,8 @@ export function computeStats(input: {
   reviews?: YearStats['reviews'];
   /** Repository names (as commits carry them) that GitHub says are public. */
   publicRepos?: ReadonlySet<string>;
+  /** Per-model message counts from agentsview's archive, read only when the discography card is shown. */
+  modelUses?: ModelSighting[] | null;
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
@@ -272,6 +283,7 @@ export function computeStats(input: {
   };
   const musician = matchMusician(musicianInput);
 
+  const roles = bandRoles(input.sessions);
   const opus = magnumOpus(mine, input.sessions);
   const opusTicket = opus ? input.tickets?.all.find((t) => t.key === opus.key) : undefined;
   if (opus && opusTicket?.title) opus.title = opusTicket.title;
@@ -303,7 +315,7 @@ export function computeStats(input: {
     genre,
     remixes: mine.filter((c) => isRevert(c.subject)).length,
     openingClosing: openingClosing(mine),
-    modelDebuts: modelDebuts(mine),
+    modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions), ...(input.modelUses ?? [])]),
     orchestra: topPeak ? { top: topPeak, all: allPeak } : null,
     studioTime: input.sessions.length
       ? { topHours: summedHours(topSessions), allHours: subagentsKnown ? summedHours(input.sessions) : null }
@@ -312,7 +324,8 @@ export function computeStats(input: {
     lines: input.lines ?? null,
     bSides: input.bSides ?? null,
     spend: input.spend ?? null,
-    bandRoles: bandRoles(input.sessions),
+    bandRoles: roles,
+    bandGuests: bandGuests(input.sessions, roles),
     magnumOpus: opus,
     tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
     reviews: input.reviews ?? null,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributedCommit } from '../src/attribute.js';
 import {
-  biggestDay, genreOf, goldenHour, isRevert, minutesPerCommit, modelDebuts, nightOwl, openingClosing, prefixOf, weeklyGrid,
+  biggestDay, genreOf, goldenHour, isRevert, minutesPerCommit, nightOwl, openingClosing, prefixOf, trailerSightings, weeklyGrid,
 } from '../src/commitStats.js';
 import { readCommits } from '../src/connectors/git.js';
 import { computeStats } from '../src/stats.js';
@@ -90,16 +90,12 @@ describe('commit-level stats', () => {
     ]);
   });
 
-  it('model debuts: first use per built-in model label, oldest first, at most 12', () => {
-    expect(modelDebuts(commits)).toEqual([
-      { model: 'Claude Opus 5.5', date: '2026-03-11' },
-      { model: 'Claude Opus 5', date: '2026-12-31' },
-    ]);
+  it('trailer sightings: each built-in model label a commit carried, on its local date, as signed', () => {
+    expect(trailerSightings(commits).filter((x) => x.model === 'Claude Opus 5')).toEqual([{ model: 'Claude Opus 5', first: '2026-12-31', uses: 1, signed: true }]);
     const many = Array.from({ length: 15 }, (_, i) => ac(`2026-02-${String(i + 1).padStart(2, '0')}T10:00:00Z`, { models: [`Model ${i}`], customModels: ['Custom 1'] }));
-    const d = modelDebuts(many);
-    expect(d).toHaveLength(12);
+    const d = trailerSightings(many);
+    expect(d).toHaveLength(15);
     expect(d.map((x) => x.model)).not.toContain('Custom 1');
-    expect(d[0]).toEqual({ model: 'Model 0', date: '2026-02-01' });
   });
 
   it('minutes per commit over the year so far', () => {

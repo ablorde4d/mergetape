@@ -152,7 +152,7 @@ function gridHtml(grid: number[][]): string {
 /** THEME colours to page variables; ink first, since the darkest shade is the ink itself. */
 const COLOR_VARS: Record<string, string> = {
   [THEME.ink]: 'var(--ink)', [THEME.paper]: 'var(--paper)', [THEME.brown]: 'var(--brown)', [THEME.rule]: 'var(--rule)',
-  [THEME.accent]: 'var(--accent)', [THEME.scope]: 'var(--scope)',
+  [THEME.accent]: 'var(--accent)', [THEME.scope]: 'var(--scope)', [THEME.blue]: 'var(--blue)',
   ...Object.fromEntries(THEME.shades.slice(0, 4).map((c, i) => [c, `var(--s${i})`])),
 };
 
@@ -162,7 +162,7 @@ const COLOR_VARS: Record<string, string> = {
  */
 function visualHtml(c: Card): string {
   if (!c.visual) return '';
-  const height = c.visual.kind === 'timeline' ? 120 : 260;
+  const height = c.visual.kind === 'timeline' ? (c.visual.groups ? 190 : 120) : 260;
   return `<div class="viz">${toHtml(visualNode(c.visual, { width: 340, height, text: 15 }), COLOR_VARS)}</div>`;
 }
 
@@ -184,7 +184,7 @@ function cardHtml(c: Card): string {
 
 /** One self-contained HTML file: the deck as slides you click or arrow through, with a break before each side. */
 /** Night colours: used when the system is dark, unless a host page sets data-theme="light" on the root (and always with data-theme="dark"). */
-const DARK = '--paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33; --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588;';
+const DARK = '--paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33; --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588; --blue: #7fa7c9;';
 
 /** The front cover: the first slide, before side A, like the sleeve of the album. */
 function coverHtml(cards: Card[], meta: { displayName: string; year: number }): string {
@@ -221,7 +221,7 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
 <title>${esc(meta.displayName)} · mergetape ${meta.year}</title>
 <style>
 ${fontFaces()}
-:root { --paper: ${THEME.paper}; --ink: ${THEME.ink}; --brown: ${THEME.brown}; --rule: ${THEME.rule}; --accent: ${THEME.accent}; --scope: ${THEME.scope};
+:root { --paper: ${THEME.paper}; --ink: ${THEME.ink}; --brown: ${THEME.brown}; --rule: ${THEME.rule}; --accent: ${THEME.accent}; --scope: ${THEME.scope}; --blue: ${THEME.blue};
   ${THEME.shades.slice(0, 4).map((c, i) => `--s${i}: ${c};`).join(' ')} --s4: var(--ink);
   --serif: "Source Serif 4", Georgia, serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${DARK} } }
