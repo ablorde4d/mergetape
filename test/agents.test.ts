@@ -6,6 +6,10 @@ describe('agentOf', () => {
     ['Claude Opus 5.5', 'noreply@anthropic.com', 'Claude'],
     ['Claude', 'noreply@anthropic.com', 'Claude'],
     ['Codex', 'codex@openai.com', 'Codex'],
+    ['Codex', 'noreply@openai.com', 'Codex'],
+    ['GPT (Codex)', 'noreply@openai.com', 'Codex'],
+    ['OpenAI Codex', 'codex@openai.com', 'Codex'],
+    ['Codex', 'noreply@anthropic.com', 'Codex'],
     ['Gemini', 'gemini@google.com', 'Gemini'],
     ['gemini-code-assist[bot]', '176961590+gemini-code-assist[bot]@users.noreply.github.com', 'Gemini'],
     ['Copilot', '198982749+Copilot@users.noreply.github.com', 'Copilot'],
@@ -51,7 +55,7 @@ describe('agentOf', () => {
   });
 
   it('marks only rules seen in real commits as verified', () => {
-    expect(AGENT_RULES.filter((r) => r.verified).map((r) => r.agent)).toEqual(['Claude', 'Copilot']);
+    expect(AGENT_RULES.filter((r) => r.verified).map((r) => r.agent)).toEqual(['Claude', 'Codex', 'Copilot']);
   });
 });
 
@@ -78,6 +82,7 @@ describe('modelOf', () => {
     ['aider (gpt-4o)', 'gpt-4o'],
     ['Claude', null],
     ['Codex', null],
+    ['GPT (Codex)', null],
     ['Jane Example (aider)', null],
     ['Bob Sample', null],
   ])('%s → %s', (name, model) => {

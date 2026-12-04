@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributedCommit } from '../src/attribute.js';
-import { commitSubjectsIn } from '../src/connectors/agentsviewDb.js';
 import type { AgentSessionEvent } from '../src/events.js';
-import { creditFromSessions, sessionsToSearch, subjectKey } from '../src/sessionCredit.js';
+import { commitSubjectsIn, creditFromSessions, sessionsToSearch, subjectKey } from '../src/sessionCredit.js';
 
 const commit = (over: Partial<AttributedCommit> = {}): AttributedCommit => ({
   kind: 'commit', repo: 'app', sha: 'a1', subject: 'fix: Handle the empty list', authorName: 'Ada', authorEmail: 'ada@example.com',
@@ -18,23 +17,42 @@ const codex = session('cx', 'Codex', '2026-05-01T11:00:00Z', '2026-05-01T13:00:0
 const claude = session('cl', 'Claude', '2026-05-01T11:30:00Z', '2026-05-01T12:30:00Z');
 
 describe('creditFromSessions', () => {
-  it('credits the one agent whose session was open when the commit was written', () => {
-    const r = creditFromSessions([commit()], [codex], new Map());
-    expect(r.commits[0]).toMatchObject({ mode: 'with-agent', agents: ['Codex'] });
-    expect(r).toMatchObject({ byTime: 1, bySubject: 0, unclear: 0 });
+  const ran = (id: string, subject: string) => new Map([[id, new Set([subjectKey(subject)])]]);
+
+  it('never credits on timing alone: one agent open with no evidence gives "an agent", unnamed', () => {
+    const r = creditFromSessions([commit()], [claude], new Map());
+    expect(r.commits[0]).toMatchObject({ mode: 'with-agent', agents: [] });
+    expect(r).toMatchObject({ unclear: 1, bySubject: 0, byBranch: 0 });
   });
 
-  it('with several agents open, credits the one that ran git commit with this subject', () => {
-    const subjects = new Map([['cx', new Set([subjectKey('Fix: handle the empty list!')])]]);
-    const r = creditFromSessions([commit()], [codex, claude], subjects);
+  it('credits the agent whose session ran git commit with this subject', () => {
+    const r = creditFromSessions([commit()], [codex, claude], ran('cx', 'Fix: handle the empty list!'));
     expect(r.commits[0]).toMatchObject({ mode: 'with-agent', agents: ['Codex'] });
     expect(r.bySubject).toBe(1);
   });
 
-  it('with several agents open and no matching command, credits an unnamed agent', () => {
-    const r = creditFromSessions([commit()], [codex, claude], new Map());
-    expect(r.commits[0]).toMatchObject({ mode: 'with-agent', agents: [] });
-    expect(r.unclear).toBe(1);
+  it('credits a session from another machine by its own commit commands, even when the VM had another agent open', () => {
+    const laptop = { ...session('mac', 'Codex', '2026-05-01T08:00:00Z', '2026-05-01T09:00:00Z', '/Users/ada/code/app'), commitSubjects: [subjectKey('fix: Handle the empty list')] };
+    const r = creditFromSessions([commit()], [claude, laptop], new Map());
+    expect(r.commits[0]).toMatchObject({ agents: ['Codex'] });
+  });
+
+  it('leaves it unnamed when two agents ran the same commit subject', () => {
+    const subjects = new Map([['cx', new Set([subjectKey('fix: Handle the empty list')])], ['cl', new Set([subjectKey('fix: Handle the empty list')])]]);
+    expect(creditFromSessions([commit()], [codex, claude], subjects).commits[0]!.agents).toEqual([]);
+  });
+
+  it("credits an agent's cloud branch first", () => {
+    const r = creditFromSessions([commit()], [claude], new Map(), new Map([['a1', 'Codex']]));
+    expect(r.commits[0]).toMatchObject({ mode: 'with-agent', agents: ['Codex'] });
+    expect(r.byBranch).toBe(1);
+  });
+
+  it('also credits the agent that ran a commit signed by another', () => {
+    const signed = commit({ mode: 'with-agent', agents: ['Claude'] });
+    const r = creditFromSessions([signed], [codex], ran('cx', 'fix: Handle the empty list'));
+    expect(r.commits[0]!.agents).toEqual(['Claude', 'Codex']);
+    expect(r.alsoCredited).toBe(1);
   });
 
   it('leaves a commit solo when no session was open, including just before one starts or after it ends', () => {
@@ -45,15 +63,14 @@ describe('creditFromSessions', () => {
   });
 
   it('compares times across UTC offsets', () => {
-    const r = creditFromSessions([commit({ authoredAt: '2026-05-01T07:00:00-05:00' })], [codex], new Map());
+    const r = creditFromSessions([commit({ authoredAt: '2026-05-01T07:00:00-05:00' })], [codex], ran('cx', 'fix: Handle the empty list'));
     expect(r.commits[0]!.agents).toEqual(['Codex']);
   });
 
-  it("prefers sessions in the commit's own repo over other projects", () => {
+  it("matches the commit's repo by folder name in a session's path", () => {
     const elsewhere = session('ot', 'Claude', '2026-05-01T11:00:00Z', '2026-05-01T13:00:00Z', 'other-repo');
-    const r = creditFromSessions([commit()], [codex, elsewhere], new Map());
-    expect(r.commits[0]).toMatchObject({ agents: ['Codex'] });
-    expect(r.byTime).toBe(1);
+    const worktree = session('wt', 'Codex', '2026-05-01T11:00:00Z', '2026-05-01T13:00:00Z', '/home/me/worktrees/app/t3-1');
+    expect(sessionsToSearch([commit()], [elsewhere, worktree])).toEqual(['wt']);
   });
 
   it('ignores sessions open for over a week', () => {
@@ -61,11 +78,11 @@ describe('creditFromSessions', () => {
     expect(creditFromSessions([commit()], [forever], new Map()).commits[0]!.mode).toBe('solo');
   });
 
-  it("never touches signed commits or other people's commits", () => {
-    const signed = commit({ mode: 'with-agent', agents: ['Claude'] });
+  it("never touches agent-authored commits or other people's commits", () => {
+    const authored = commit({ mode: 'agent-authored', agents: ['Claude'] });
     const theirs = commit({ owner: 'other' });
-    const r = creditFromSessions([signed, theirs], [codex], new Map());
-    expect(r.commits).toEqual([signed, theirs]);
+    const r = creditFromSessions([authored, theirs], [codex], ran('cx', 'fix: Handle the empty list'), new Map([['a1', 'Codex']]));
+    expect(r.commits).toEqual([authored, theirs]);
   });
 
   it('searches only the sessions open during an unsigned commit of yours', () => {

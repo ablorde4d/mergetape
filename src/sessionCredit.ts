@@ -9,6 +9,18 @@ export function subjectKey(subject: string): string {
   return subject.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 50);
 }
 
+/** Undoes the one or two layers of string escaping that tool inputs are stored under. */
+function unescape(s: string): string {
+  return s.replace(/\\\\/g, '\\').replace(/\\"/g, '"').replace(/\\n/g, '\n');
+}
+
+const COMMIT_MESSAGE = /commit\b[^\n]*?(?:-m|--message)[= ]\s*(?:"\$\(cat <<'?EOF'?\n)?["']?([^\n"']{6,200})/g;
+
+/** The `git commit -m` subjects in one tool call's input, as subject keys. */
+export function commitSubjectsIn(inputJson: string): string[] {
+  return [...unescape(unescape(inputJson)).matchAll(COMMIT_MESSAGE)].map((m) => subjectKey(m[1]!)).filter((k) => k.length >= 6);
+}
+
 type Window = { agent: string; id: string; project: string | null; start: number; end: number };
 
 /**
@@ -38,7 +50,7 @@ export function sessionIndex(sessions: AgentSessionEvent[]): (c: AttributedCommi
     }
     const open: Window[] = [];
     for (let i = lo - 1; i >= 0 && windows[i]!.start >= t - longest; i--) if (windows[i]!.end >= t) open.push(windows[i]!);
-    const sameRepo = open.filter((w) => w.project === c.repo);
+    const sameRepo = open.filter((w) => w.project !== null && (w.project === c.repo || w.project.split(/[\\/]/).includes(c.repo)));
     return sameRepo.length ? sameRepo : open;
   };
 }
@@ -51,39 +63,69 @@ export function sessionsToSearch(commits: AttributedCommit[], sessions: AgentSes
   return [...ids];
 }
 
-export type SessionCredit = { commits: AttributedCommit[]; bySubject: number; byTime: number; unclear: number };
+export type SessionCredit = { commits: AttributedCommit[]; byBranch: number; bySubject: number; alsoCredited: number; unclear: number };
 
 /**
- * Credits your commits that carry no agent signature (Codex, for one, adds no Co-authored-by line).
- * In order: a session that ran `git commit` with this subject; else the one agent with sessions open
- * at the time; else, with several agents open, "an agent" without a name. With none open it stays solo.
+ * Credits your commits on evidence, not on who happened to be running. Codex, for one, often adds no
+ * Co-authored-by line, and sometimes copies another agent's.
+ *
+ * - Unsigned, merged from an agent's cloud branch (e.g. "codex/…"): that agent.
+ * - Unsigned, and exactly one agent ran `git commit` with this subject: that agent.
+ * - Signed, but only another agent ran that exact commit: that agent is credited too (the signature
+ *   may have been copied, but the signing agent may still have written the code).
+ * - Unsigned with an agent session open in the repo but no evidence of which: "an agent", unnamed.
+ * - Otherwise it stays solo.
+ *
+ * `subjectsBySession` holds commit subjects read per session (agentsview's archive, for the sessions
+ * open at the time); sessions that carry `commitSubjects` themselves count whenever they ran.
  */
 export function creditFromSessions(
   commits: AttributedCommit[],
   sessions: AgentSessionEvent[],
   subjectsBySession: Map<string, Set<string>>,
+  branchAgent: Map<string, string> = new Map(),
 ): SessionCredit {
   const openAt = sessionIndex(sessions);
+  const ranAnywhere = new Map<string, Set<string>>();
+  for (const s of sessions) for (const k of s.commitSubjects ?? []) (ranAnywhere.get(k) ?? ranAnywhere.set(k, new Set()).get(k)!).add(s.agent);
+  const agentOfSession = new Map(sessions.map((s) => [s.sessionId, s.agent]));
+  const ranBy = (key: string, open: Window[]): Set<string> => {
+    const out = new Set(ranAnywhere.get(key) ?? []);
+    if (key.length < 6) return out;
+    for (const w of open) if (subjectsBySession.get(w.id)?.has(key)) out.add(w.agent);
+    for (const [id, keys] of subjectsBySession) if (keys.has(key) && !open.some((w) => w.id === id)) out.add(agentOfSession.get(id) ?? '');
+    out.delete('');
+    return out;
+  };
+
+  let byBranch = 0;
   let bySubject = 0;
-  let byTime = 0;
+  let alsoCredited = 0;
   let unclear = 0;
   const out = commits.map((c): AttributedCommit => {
-    if (c.owner !== 'you' || c.mode !== 'solo') return c;
+    if (c.owner !== 'you' || c.mode === 'agent-authored') return c;
     const open = openAt(c);
-    if (open.length === 0) return c;
-    const key = subjectKey(c.subject);
-    const said = new Set(open.filter((w) => key.length >= 6 && subjectsBySession.get(w.id)?.has(key)).map((w) => w.agent));
+    const said = ranBy(subjectKey(c.subject), open);
+    if (c.mode === 'with-agent') {
+      const [only] = said;
+      if (said.size === 1 && c.agents.length > 0 && !c.agents.includes(only!)) {
+        alsoCredited++;
+        return { ...c, agents: [...c.agents, only!] };
+      }
+      return c;
+    }
+    const branch = branchAgent.get(c.sha);
+    if (branch) {
+      byBranch++;
+      return { ...c, mode: 'with-agent', agents: [branch] };
+    }
     if (said.size === 1) {
       bySubject++;
       return { ...c, mode: 'with-agent', agents: [...said] };
     }
-    const agents = new Set(open.map((w) => w.agent));
-    if (agents.size === 1) {
-      byTime++;
-      return { ...c, mode: 'with-agent', agents: [...agents] };
-    }
+    if (open.length === 0 && said.size === 0) return c;
     unclear++;
     return { ...c, mode: 'with-agent', agents: [] };
   });
-  return { commits: out, bySubject, byTime, unclear };
+  return { commits: out, byBranch, bySubject, alsoCredited, unclear };
 }

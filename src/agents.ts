@@ -20,7 +20,14 @@ export type AgentRule = {
 
 export const AGENT_RULES: AgentRule[] = [
   { agent: 'Claude', emails: [/^noreply@anthropic\.com$/i], names: [/^claude\b/i], verified: true },
-  { agent: 'Codex', emails: [/^codex@openai\.com$/i], names: [/^codex\b/i], verified: false },
+  {
+    agent: 'Codex',
+    emails: [/^codex@openai\.com$/i, /^noreply@openai\.com$/i],
+    names: [/^codex\b/i],
+    // Codex signs inconsistently ("Codex", "OpenAI Codex", "GPT (Codex)"), sometimes with another vendor's address.
+    markers: [/^(openai )?codex$/i, /\(codex\)$/i],
+    verified: true,
+  },
   {
     agent: 'Gemini',
     emails: [/^gemini@google\.com$/i, /^(\d+\+)?gemini-code-assist\[bot\]@users\.noreply\.github\.com$/i],
@@ -67,7 +74,10 @@ function matches(rule: AgentRule, name: string, email: string): boolean {
 function matchingRule(name: string, email: string, extra: AgentRule[]): AgentRule | null {
   const n = name.trim();
   const e = email.trim();
-  for (const rule of [...extra, ...AGENT_RULES]) if (matches(rule, n, e)) return rule;
+  const rules = [...extra, ...AGENT_RULES];
+  // A marker is the agent's own name, so it beats an email: "Codex <noreply@anthropic.com>" is Codex.
+  for (const rule of rules) if (rule.markers?.some((r) => r.test(n))) return rule;
+  for (const rule of rules) if (matches(rule, n, e)) return rule;
   return null;
 }
 
@@ -92,7 +102,7 @@ export function modelOf(name: string): string | null {
   const paren = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(n);
   if (paren) {
     const inner = paren[2]!.trim();
-    if (/^aider$/i.test(inner)) return null;
+    if (/^(aider|codex)$/i.test(inner)) return null;
     const last = inner.split('/').pop()!.trim();
     return last || null;
   }

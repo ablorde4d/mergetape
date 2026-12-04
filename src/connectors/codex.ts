@@ -1,17 +1,25 @@
 import { join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
+import { commitSubjectsIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
-/** Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl */
-export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connector => ({
-  id: 'codex',
+const isRollout = (n: string) => n.startsWith('rollout-') && n.endsWith('.jsonl');
+
+/**
+ * Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl, or, with `dirs`, every rollout under
+ * those folders (logs copied from another machine, e.g. the Codex app on a laptop).
+ */
+export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: string[] | null = null): Connector => ({
+  id: dirs ? 'codex-logs' : 'codex',
   async collect(ctx) {
-    const root = join(ctx.home, '.codex', 'sessions');
     const listed: string[] = [];
-    // Folders are named by local date; read the neighbouring years too so sessions near midnight on 31 Dec aren't lost.
-    for (const y of [ctx.year - 1, ctx.year, ctx.year + 1]) {
-      listed.push(...(await listFiles(join(root, String(y)), (n) => n.startsWith('rollout-') && n.endsWith('.jsonl'))));
+    if (dirs) {
+      for (const d of dirs) listed.push(...(await listFiles(d, isRollout)));
+    } else {
+      const root = join(ctx.home, '.codex', 'sessions');
+      // Folders are named by local date; read the neighbouring years too so sessions near midnight on 31 Dec aren't lost.
+      for (const y of [ctx.year - 1, ctx.year, ctx.year + 1]) listed.push(...(await listFiles(join(root, String(y)), isRollout)));
     }
     const { files } = await changedSince(listed, ctx.year);
     const year = String(ctx.year);
@@ -28,6 +36,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connecto
       let branch: string | null = null;
       let first: string | null = null;
       let prompts = 0;
+      const subjects = new Set<string>();
       const r = await read(file, (row) => {
         const ts = str(row.timestamp);
         if (ts) last = ts;
@@ -42,6 +51,9 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connecto
           first ??= str(payload.message);
         } else if (row.type === 'turn_context' && payload) {
           model = str(payload.model) ?? model;
+        } else if (/call$/.test(str(payload?.type) ?? '')) {
+          const call = JSON.stringify(payload);
+          if (call.includes('commit')) for (const k of commitSubjectsIn(call)) subjects.add(k);
         } else if (payload?.type === 'token_count') {
           const total = obj(obj(payload.info)?.total_token_usage);
           tokens = num(total?.output_tokens) ?? tokens;
@@ -67,6 +79,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connecto
         prompts,
         firstMessage: first,
         gitBranch: branch,
+        ...(subjects.size ? { commitSubjects: [...subjects] } : {}),
       });
     }
     if (unreadable > 0) ctx.caveat(`Codex logs: ${plural(unreadable, 'file')} could not be read`);

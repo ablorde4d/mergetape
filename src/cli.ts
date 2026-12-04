@@ -13,9 +13,9 @@ import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsv
 import { readCommitMessages, type AgentsviewDbReader, type CommitMessageReader } from './connectors/agentsviewDb.js';
 import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
-import { codexConnector } from './connectors/codex.js';
+import { codexConnector, makeCodexConnector } from './connectors/codex.js';
 import { dedupeSessions } from './connectors/dedupe.js';
-import { NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
+import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
@@ -71,6 +71,8 @@ Usage: npx mergetape [options]
   --no-github             Don't call the GitHub API
   --no-agents             Don't read local agent session logs
   --no-agentsview         Don't run agentsview; read Claude Code and Codex logs directly
+  --codex-logs <dir>      Also read Codex logs copied from another machine (e.g. the Codex app on
+                          your laptop: ~/.codex/sessions); repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   -h, --help              Show this help
@@ -92,6 +94,7 @@ type Options = {
   agents: boolean;
   agentsview: boolean;
   extraAgents: AgentRule[];
+  codexLogs: string[];
   showSpend: boolean;
   help: boolean;
 };
@@ -119,6 +122,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         'no-agents': { type: 'boolean' },
         'no-agentsview': { type: 'boolean' },
         agent: { type: 'string', multiple: true },
+        'codex-logs': { type: 'string', multiple: true },
         'show-spend': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
@@ -173,6 +177,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     agents: !v['no-agents'],
     agentsview: !v['no-agentsview'],
     extraAgents,
+    codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)),
     showSpend: v['show-spend'] ?? false,
     help: v.help ?? false,
   };
@@ -225,6 +230,7 @@ async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): P
       parts[1]!.caveats.push({ text: "Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out" });
     }
   }
+  if (opts.codexLogs.length) parts.push(await optional<AgentSessionEvent>(makeCodexConnector(undefined, opts.codexLogs), ctx));
   return {
     events: dedupeSessions(parts.flatMap((p) => p.events)),
     caveats: parts.flatMap((p) => p.caveats),
@@ -398,16 +404,19 @@ export async function main(
     const signed = attribute(commits, prs, identity, opts.extraAgents);
     const searched = sessionsToSearch(signed, sessions);
     const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
-    const credit = creditFromSessions(signed, sessions, subjects);
+    const branches = new Map<string, string>();
+    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, opts.year)) branches.set(sha, agent);
+    const credit = creditFromSessions(signed, sessions, subjects, branches);
     const attributed = credit.commits;
-    const inferred = credit.bySubject + credit.byTime + credit.unclear;
-    if (inferred > 0) {
+    const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
+    const named = credit.byBranch + credit.bySubject;
+    if (named + credit.unclear + credit.alsoCredited > 0) {
       caveats.push({
-        text: `${plural(inferred, 'commit')} with no agent signature credited by the agent session open at the time`,
-        detail: `${fmt(credit.bySubject)} matched the agent's own git commit command, ${fmt(credit.byTime)} had one agent open, ${fmt(credit.unclear)} had several (credited to "an agent")`,
+        text: `${plural(named + credit.unclear, 'commit')} with no agent signature credited from agent sessions and branches`,
+        detail: `${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
       });
     }
-    const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
+
     const stats = computeStats({
       year: opts.year,
       commits: attributed,

@@ -144,16 +144,16 @@ export async function readCommits(
   return events;
 }
 
-const PR_MERGE = /^Merge pull request #(\d+)\b/;
+const PR_MERGE = /^Merge pull request #(\d+)\b(?: from [^/\s]+\/(\S+))?/;
 
 /**
- * Commit → pull request number, from GitHub's "Merge pull request #N" merge commits on the default
- * branch, with no network. A merge brings in the commits reachable from its second parent and not
- * from its first. One `git log` pass; the walk is in memory: mainline merges are processed oldest
- * first, and each claims the side commits no earlier merge (or the mainline itself) reached.
+ * Each "Merge pull request #N from owner/branch" merge on the default branch, with the commits it
+ * brought in: those reachable from its second parent and not from its first. One `git log` pass; the
+ * walk is in memory: mainline merges are processed oldest first, and each claims the side commits no
+ * earlier merge (or the mainline itself) reached.
  */
-export async function prNumbersFromMerges(repoPath: string, year: number): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+async function pullRequestMerges(repoPath: string, year: number): Promise<{ pr: number; branch: string | null; commits: string[] }[]> {
+  const out: { pr: number; branch: string | null; commits: string[] }[] = [];
   const branch = await defaultBranch(repoPath, '', () => {});
   const tip = await runGit(repoPath, ['rev-parse', '-q', '--verify', `${branch}^{commit}`]);
   if (tip.code !== 0) return out;
@@ -188,7 +188,33 @@ export async function prNumbersFromMerges(repoPath: string, year: number): Promi
       stack.push(...parents.get(c)!);
     }
     const m = PR_MERGE.exec(subject.get(merge) ?? '');
-    if (m) for (const c of brought) out.set(c, Number(m[1]));
+    if (m) out.push({ pr: Number(m[1]), branch: m[2] ?? null, commits: brought });
+  }
+  return out;
+}
+
+/** Commit → pull request number, from GitHub's merge commits on the default branch, with no network. */
+export async function prNumbersFromMerges(repoPath: string, year: number): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const m of await pullRequestMerges(repoPath, year)) for (const c of m.commits) out.set(c, m.pr);
+  return out;
+}
+
+/** Branch prefixes agents' cloud products push to, e.g. Codex's "codex/…". */
+const AGENT_BRANCHES: [RegExp, string][] = [
+  [/^codex[/-]/i, 'Codex'],
+  [/^claude\//i, 'Claude'],
+  [/^copilot\//i, 'Copilot'],
+  [/^cursor\//i, 'Cursor'],
+  [/^jules[/-]/i, 'Jules'],
+];
+
+/** Commit → agent, for commits merged from a branch an agent's cloud product created. */
+export async function agentBranchCommits(repoPath: string, year: number): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const m of await pullRequestMerges(repoPath, year)) {
+    const agent = m.branch ? AGENT_BRANCHES.find(([re]) => re.test(m.branch!))?.[1] : undefined;
+    if (agent) for (const c of m.commits) out.set(c, agent);
   }
   return out;
 }

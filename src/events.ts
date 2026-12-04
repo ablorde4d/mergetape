@@ -53,6 +53,11 @@ export type AgentSessionEvent = {
    */
   firstMessage?: string | null;
   gitBranch?: string | null;
+  /**
+   * Subject keys of the `git commit` commands the session ran, when the source carries them inline
+   * (Codex logs). Used only to credit commits; never leaves attribution.
+   */
+  commitSubjects?: string[];
 };
 
 export type MergetapeEvent = CommitEvent | PullRequestEvent | AgentSessionEvent;
