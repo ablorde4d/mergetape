@@ -293,8 +293,12 @@ archive.
 Copying `~/.codex/sessions` over and passing it with `--codex-logs` still works too, but those logs hold
 your prompts in full.
 
-Open `index.html` to preview every card (arrow keys or tap to move), then drop any you don't want and run
-again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
+Open `index.html` to play the deck. Like a Wrapped story it plays on its own: each card runs about five
+seconds (the cover and side breaks half that) while its segment in the top bar fills, big numbers count up
+and charts draw in. Tap the middle of the screen or press space to pause, tap the left or right third to go
+back or skip, or use the arrow keys, Home and End. If your system asks for reduced motion, nothing moves or
+advances by itself and taps step through. Without JavaScript the cards stack into one long page. Drop any
+card you don't want and run again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
 
 Every number on a card is computed by code and can be reproduced. Each card's footer carries a fingerprint
 (`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it shows, so a shared

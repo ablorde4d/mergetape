@@ -1,8 +1,14 @@
 import { readFileSync } from 'node:fs';
 import type { Card, CardLine, Side } from '../cards.js';
+import { countAt, countParts, countsUp } from './countUp.js';
 import { toHtml } from './nodes.js';
 import { SIDE_TITLES, THEME, vinylSvg } from './theme.js';
 import { visualNode } from './visuals.js';
+
+/** How long each slide plays: cards, then the cover and side breaks; and the count-up. */
+export const CARD_MS = 5000;
+export const BREAK_MS = 2500;
+export const COUNT_MS = 1000;
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -22,28 +28,114 @@ function fontFaces(): string {
   ].join('\n');
 }
 
+/**
+ * The player. Slides play on their own, Wrapped-style: each runs for a few seconds while its segment
+ * in the top bar fills, big numbers count up from the text already on the page, and charts draw in.
+ * Tap the middle (or press space) to pause, the sides to go back or on; arrows, Home and End still
+ * move. With reduced motion asked for, nothing moves or advances: taps and keys step through.
+ * The count-up functions are the TS ones in countUp.ts, embedded as source.
+ */
 const SCRIPT = `(() => {
+  /*count-up*/${countParts.toString()}
+  ${countAt.toString()}/*end count-up*/
   const slides = [...document.querySelectorAll('section')];
   const segs = [...document.querySelectorAll('.seg')];
   if (!slides.length) return;
-  let i = 0;
+  const still = !window.matchMedia || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const counter = document.getElementById('count');
+  const runs = new Map();
+  let i = 0, elapsed = 0, paused = false, last = 0;
+  const length = (s) => (s.classList.contains('card') ? ${CARD_MS} : ${BREAK_MS});
+  slides.forEach((s) => {
+    const parts = s.querySelectorAll('[data-anim], .lines li');
+    const step = Math.min(70, 700 / Math.max(1, parts.length));
+    parts.forEach((p, k) => { p.style.animationDelay = Math.round(200 + k * step) + 'ms'; });
+  });
+  const countUp = (slide) => slide.querySelectorAll('.big[data-count]').forEach((el) => {
+    const final = el.dataset.final || (el.dataset.final = el.textContent);
+    const run = {};
+    runs.set(el, run);
+    el.textContent = countAt(final, 0);
+    const t0 = performance.now();
+    const step = (now) => {
+      if (runs.get(el) !== run) return;
+      const t = Math.min(1, Math.max(0, now - t0) / ${COUNT_MS});
+      el.textContent = countAt(final, 1 - Math.pow(1 - t, 3));
+      if (t < 1) requestAnimationFrame(step); else runs.delete(el);
+    };
+    requestAnimationFrame(step);
+  });
+  const settle = (slide) => slide.querySelectorAll('.big[data-final]').forEach((el) => { runs.delete(el); el.textContent = el.dataset.final; });
+  const label = () => { counter.textContent = (i + 1) + ' / ' + slides.length + (paused ? ' · paused' : ''); };
+  const pause = (on) => { paused = on; document.body.classList.toggle('paused', on); label(); };
   const show = (n) => {
+    settle(slides[i]);
     i = Math.max(0, Math.min(slides.length - 1, n));
-    slides.forEach((c, k) => c.classList.toggle('on', k === i));
-    segs.forEach((s, k) => s.classList.toggle('done', k <= i));
-    document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
+    elapsed = 0;
+    slides.forEach((c, k) => { c.classList.toggle('on', k === i); c.classList.remove('play'); });
+    segs.forEach((s, k) => { s.style.removeProperty('--fill'); s.classList.toggle('done', still ? k <= i : k < i); });
+    if (!still) {
+      void slides[i].offsetWidth;
+      slides[i].classList.add('play');
+      countUp(slides[i]);
+    }
+    pause(false);
+  };
+  const tick = (now) => {
+    const dt = Math.min(100, Math.max(0, now - (last || now)));
+    last = now;
+    if (!paused) {
+      const d = length(slides[i]);
+      elapsed = Math.min(d, elapsed + dt);
+      if (segs[i]) segs[i].style.setProperty('--fill', String(elapsed / d));
+      if (elapsed >= d && i < slides.length - 1) show(i + 1);
+    }
+    requestAnimationFrame(tick);
   };
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(i + 1); }
+    if (e.key === ' ') { e.preventDefault(); if (still) show(i + 1); else pause(!paused); }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); show(i + 1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(i - 1); }
     if (e.key === 'Home') show(0);
     if (e.key === 'End') show(slides.length - 1);
   });
   document.addEventListener('click', (e) => {
-    show(e.clientX < window.innerWidth / 3 ? i - 1 : i + 1);
+    const x = e.clientX / window.innerWidth;
+    if (x < 1 / 3) show(i - 1);
+    else if (still || x > 2 / 3) show(i + 1);
+    else pause(!paused);
   });
   show(0);
+  if (!still) requestAnimationFrame(tick);
 })();`;
+
+/**
+ * Motion, only when the system allows it. Pieces start hidden only while their slide plays, so the
+ * page without JavaScript (or with reduced motion) shows every chart and number as rendered.
+ */
+const MOTION_CSS = `@media (prefers-reduced-motion: no-preference) {
+  section.play .big[data-count] { font-variant-numeric: tabular-nums; }
+  section.play [data-anim=grow] { transform-origin: bottom; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; }
+  section.play [data-anim=fill] { transform-origin: left; animation: fill .8s cubic-bezier(.2,.8,.2,1) both; }
+  section.play [data-anim=sweep], section.play .grid { animation: sweep 1s cubic-bezier(.2,.8,.2,1) both; }
+  section.play [data-anim=pop] { animation: pop .35s ease-out both; }
+  section.play [data-anim=fade], section.play .lines li { animation: fade .5s ease-out both; }
+  section.cover.play h1 { animation: sweep 1.1s cubic-bezier(.2,.8,.2,1) both; }
+  section.cover.play .artist { animation: fade .6s ease-out .6s both; }
+  section.on .vinyl svg { animation: spin 7s linear infinite; }
+  body.paused section * { animation-play-state: paused !important; }
+  @keyframes grow { from { transform: scaleY(0); } }
+  @keyframes fill { from { transform: scaleX(0); } }
+  @keyframes sweep { from { clip-path: inset(0 100% 0 0); } }
+  @keyframes pop { from { transform: scale(0); opacity: 0; } }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+}
+@media (prefers-reduced-motion: reduce) { .hint-motion { display: none; } }
+@media (prefers-reduced-motion: no-preference) { .hint-still { display: none; } }`;
+
+/** Without JavaScript the slides stack into one long page. */
+const NOSCRIPT_CSS = 'section { display: flex; position: relative; min-height: 100vh; } body { overflow: auto; } .bar, #count, .hint-motion, .hint-still { display: none; }';
 
 function lineHtml(l: CardLine): string {
   const scope = l.accent === 'feat' ? /^\((.*)\)$/.exec(l.text) : null;
@@ -75,12 +167,12 @@ function visualHtml(c: Card): string {
 }
 
 function cardHtml(c: Card): string {
-  const vinyl = c.id === 'hero' || c.id === 'back-cover' ? `<div class="vinyl" aria-hidden="true">${vinylSvg(600)}</div>` : '';
+  const vinyl = c.id === 'hero' || c.id === 'back-cover' ? `<div class="vinyl" aria-hidden="true">${vinylSvg(600, { print: true })}</div>` : '';
   return `<section class="card card-${c.id}" aria-label="${esc(c.label)}">
   ${vinyl}<header><span>${esc(c.label)}</span><span>${esc(c.tag)}</span></header>
   <p class="cmd">${esc(c.command)}</p>
   <div class="body">
-    <h2 class="big${c.big.length > 12 ? ' long' : ''}">${esc(c.big)}</h2>
+    <h2 class="big${c.big.length > 12 ? ' long' : ''}"${countsUp(c) ? ' data-count' : ''}>${esc(c.big)}</h2>
     <p class="caption">${esc(c.caption)}</p>
     ${c.lines?.length ? `<ul class="lines">${c.lines.map(lineHtml).join('')}</ul>` : ''}
     ${c.grid?.length ? gridHtml(c.grid) : ''}
@@ -98,11 +190,11 @@ const DARK = '--paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f3
 function coverHtml(cards: Card[], meta: { displayName: string; year: number }): string {
   const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
   const sides = [...new Set(cards.map((c) => c.side))].map((sd) => esc(SIDE_TITLES[sd])).join(' · ');
-  return `<section class="cover" aria-label="Front cover"><div class="vinyl" aria-hidden="true">${vinylSvg(600)}</div>
+  return `<section class="cover" aria-label="Front cover"><div class="vinyl" aria-hidden="true">${vinylSvg(600, { print: true })}</div>
   <header><span>MERGETAPE</span><span>${meta.year}</span></header>
   <div class="body"><p class="cmd">$ mergetape --year ${meta.year}</p><h1>${esc(`MERGETAPE '${String(meta.year).slice(-2)}`)}</h1>
   <p class="artist">${esc(meta.displayName)}</p><p class="caption">${esc(feat)}</p><p class="sides">${sides}</p></div>
-  <footer><span>tap or press \u2192 to play</span><span class="hash">${cards.length} tracks</span></footer></section>`;
+  <footer><span><span class="hint-motion">plays on its own · tap or press space to pause</span><span class="hint-still">tap or press \u2192 to play</span></span><span class="hash">${cards.length} tracks</span></footer></section>`;
 }
 
 export function renderHtml(cards: Card[], meta: { displayName: string; year: number }): string {
@@ -138,8 +230,9 @@ ${fontFaces()}
 html, body { margin: 0; height: 100%; }
 body { background: var(--paper); color: var(--ink); overflow: hidden; user-select: none; font-family: var(--serif); }
 .bar { position: fixed; top: 10px; left: 16px; right: 16px; display: flex; gap: 4px; z-index: 2; }
-.seg { flex: 1; height: 3px; background: var(--rule); transition: background .2s; }
-.seg.done { background: var(--ink); }
+.seg { flex: 1; height: 3px; background: var(--rule); overflow: hidden; }
+.seg::after { content: ""; display: block; height: 100%; background: var(--ink); transform-origin: left; transform: scaleX(var(--fill, 0)); }
+.seg.done { --fill: 1; }
 #count { position: fixed; bottom: 12px; right: 16px; font: 12px var(--mono); color: var(--brown); background: var(--paper); padding: 2px 6px; z-index: 2; }
 section { position: fixed; inset: 0; display: none; flex-direction: column; padding: 6vh max(6vw, 16px) 5vh; background: var(--paper); overflow: hidden; }
 section.on { display: flex; animation: in .35s ease-out; }
@@ -173,7 +266,9 @@ section.cover .sides { font: clamp(12px, 1.7vw, 17px) var(--mono); color: var(--
 section.cover footer { margin-right: 40vmin; }
 .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 16px); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
+${MOTION_CSS}
 </style>
+<noscript><style>${NOSCRIPT_CSS}</style></noscript>
 </head>
 <body>
 <div class="bar" aria-hidden="true">${segs}</div>

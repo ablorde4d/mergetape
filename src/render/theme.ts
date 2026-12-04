@@ -18,8 +18,12 @@ export const SIDE_TITLES = { A: 'Side A — you', B: 'Side B — the band', bonu
  * A vinyl record as SVG: dark grooves, the red label and a spindle hole. Drawn as an image (not CSS
  * gradients) so satori and browsers render it the same.
  */
-export function vinylSvg(size: number): string {
+export function vinylSvg(size: number, { print = false } = {}): string {
   const r = size / 2;
+  // Print on the label: lines of "text" that show the record turning when the page spins it.
+  const ink = (y: number, w: number) =>
+    `<rect x="${(r - (r * w) / 2).toFixed(1)}" y="${(r + r * y).toFixed(1)}" width="${(r * w).toFixed(1)}" height="${(r * 0.025).toFixed(1)}" rx="${(r * 0.012).toFixed(1)}" fill="${THEME.paper}" fill-opacity="0.75"/>`;
+  const label = print ? [ink(-0.22, 0.3), ink(-0.15, 0.4), ink(0.13, 0.22)].join('') : '';
   const grooves: string[] = [];
   for (let g = r * 0.42; g < r * 0.97; g += r * 0.035) {
     grooves.push(`<circle cx="${r}" cy="${r}" r="${g.toFixed(1)}" fill="none" stroke="#3a3029" stroke-width="${(r * 0.006).toFixed(2)}"/>`);
@@ -28,7 +32,7 @@ export function vinylSvg(size: number): string {
     + `<circle cx="${r}" cy="${r}" r="${r}" fill="#16110d"/>${grooves.join('')}`
     + `<circle cx="${r}" cy="${r}" r="${(r * 0.36).toFixed(1)}" fill="${THEME.accent}"/>`
     + `<circle cx="${r}" cy="${r}" r="${(r * 0.3).toFixed(1)}" fill="none" stroke="#f3ead8" stroke-opacity="0.35" stroke-width="${(r * 0.008).toFixed(2)}"/>`
-    + `<circle cx="${r}" cy="${r}" r="${(r * 0.035).toFixed(1)}" fill="${THEME.paper}"/></svg>`;
+    + label + `<circle cx="${r}" cy="${r}" r="${(r * 0.035).toFixed(1)}" fill="${THEME.paper}"/></svg>`;
 }
 
 export const vinylDataUri = (size: number) => `data:image/svg+xml;base64,${Buffer.from(vinylSvg(size)).toString('base64')}`;
