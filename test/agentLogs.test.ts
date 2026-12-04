@@ -347,3 +347,39 @@ describe('antigravityConnector', () => {
     expect(out.find((s) => s.sessionId === 'child')).toMatchObject({ topLevel: false, startedAt: '2026-12-03T04:30:00.000Z' });
   });
 });
+
+describe('geminiConnector', () => {
+  it('reads Gemini CLI sessions, subagents and legacy files, with prompts, tokens and commit commands', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mt-gemini-'));
+    const chats = join(home, '.gemini', 'tmp', 'app', 'chats');
+    mkdirSync(join(chats, 's1'), { recursive: true });
+    const lines = (rows: object[]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+    writeFileSync(
+      join(chats, 'session-2026-06-01T09-00-s1abcdef.jsonl'),
+      lines([
+        { sessionId: 's1', projectHash: 'h', startTime: '2026-06-01T09:00:00Z', kind: 'main', directories: ['/home/me/app'] },
+        { id: 'u1', timestamp: '2026-06-01T09:00:05Z', type: 'user', content: [{ text: 'fix the export' }] },
+        { id: 'g1', timestamp: '2026-06-01T09:02:00Z', type: 'gemini', content: '', model: 'gemini-3-pro', tokens: { input: 10, output: 40, cached: 0, total: 50 },
+          toolCalls: [{ id: 't1', name: 'run_shell_command', args: { command: "git commit -m 'fix: Export every row'" }, status: 'success', timestamp: '2026-06-01T09:02:00Z' }] },
+        { id: 'g1', timestamp: '2026-06-01T09:02:00Z', type: 'gemini', content: '', model: 'gemini-3-pro', tokens: { input: 10, output: 40, cached: 0, total: 50 } },
+        { id: 'u2', timestamp: '2026-06-01T09:10:00Z', type: 'user', content: 'thanks' },
+        { $set: { lastUpdated: '2026-06-01T09:30:00Z' } },
+      ]),
+    );
+    writeFileSync(join(chats, 's1', 'sub1.jsonl'), lines([{ sessionId: 'sub1', startTime: '2026-06-01T09:05:00Z', kind: 'subagent' }]));
+    writeFileSync(join(chats, 'session-2026-02-01T08-00-old.json'), JSON.stringify({
+      sessionId: 'old', startTime: '2026-02-01T08:00:00Z', lastUpdated: '2026-02-01T08:20:00Z', messages: [{ id: 'u', timestamp: '2026-02-01T08:00:01Z', type: 'user', content: 'hi' }],
+    }));
+    writeFileSync(join(chats, 'session-2025-12-01T08-00-prev.jsonl'), lines([{ sessionId: 'prev', startTime: '2025-12-01T08:00:00Z' }]));
+
+    const { geminiConnector } = await import('../src/connectors/gemini.js');
+    const out = await sessions(geminiConnector.collect(ctx(home, [])));
+    expect(out.map((s) => s.sessionId)).toEqual(['old', 's1', 'sub1']);
+    expect(out[1]).toMatchObject({
+      agent: 'Gemini', source: 'gemini', startedAt: '2026-06-01T09:00:00Z', endedAt: '2026-06-01T09:30:00Z', model: 'gemini-3-pro',
+      outputTokens: 40, prompts: 2, firstMessage: 'fix the export', project: '/home/me/app', topLevel: true, commitSubjects: ['fix export every row'],
+    });
+    expect(out[2]).toMatchObject({ topLevel: false, project: 'app' });
+    expect(out[0]).toMatchObject({ endedAt: '2026-02-01T08:20:00Z', prompts: 1 });
+  });
+});

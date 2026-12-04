@@ -32,8 +32,10 @@ export const AGENT_RULES: AgentRule[] = [
     agent: 'Gemini',
     emails: [/^gemini@google\.com$/i, /^(\d+\+)?gemini-code-assist\[bot\]@users\.noreply\.github\.com$/i],
     names: [/^gemini\b/i],
+    markers: [/^gemini( cli)?$/i, /\(gemini( cli)?\)$/i],
     verified: false,
   },
+  { agent: 'Antigravity', emails: [], names: [/^antigravity\b/i], markers: [/^antigravity( agent)?$/i, /\(antigravity\)$/i], verified: false },
   {
     agent: 'Jules',
     emails: [/^(\d+\+)?google-labs-jules\[bot\]@users\.noreply\.github\.com$/i],
@@ -102,7 +104,7 @@ export function modelOf(name: string): string | null {
   const paren = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(n);
   if (paren) {
     const inner = paren[2]!.trim();
-    if (/^(aider|codex)$/i.test(inner)) return null;
+    if (/^(aider|codex|gemini( cli)?|antigravity)$/i.test(inner)) return null;
     const last = inner.split('/').pop()!.trim();
     return last || null;
   }

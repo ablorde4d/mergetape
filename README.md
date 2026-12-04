@@ -186,7 +186,11 @@ prints the details.
 | git (required) | `git log` on each repo's default branch | commits, co-author lines, files touched, time of day |
 | GitHub (optional) | GitHub GraphQL API, reads only | who opened the PR each agent-authored commit landed in; your closed-unmerged PR count (B-sides); merged-PR files for line counts on blob-less clones |
 | Claude Code (optional) | `~/.claude/projects/*/*.jsonl` | sessions, hours, models, output tokens |
-| Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | sessions, hours, models, output tokens |
+| Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (plain or `.zst`, as the Codex app writes them) | sessions, hours, models, output tokens, the `git commit` commands each session ran |
+| Codex on another machine (optional) | `--codex-logs <dir>`: a copy of that machine's `~/.codex/sessions` (and `archived_sessions`) | the same, for the Codex app or CLI on a laptop you don't run mergetape on |
+| Gemini CLI (optional) | `~/.gemini/tmp/<project>/chats/*.jsonl`, subagents included | sessions, hours, models, output tokens, prompts, `git commit` commands. Format from gemini-cli's source; not yet checked against a heavy user's files |
+| Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart. Its transcripts are binary, so no commit matching yet |
+| Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
@@ -208,7 +212,13 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    reads the pull request number from local "Merge pull request #N" merge commits, then asks GitHub for
    the pull request of each remaining commit (which covers squash and rebase merges), 50 commits per
    query, and fetches authors only for the pull requests it needs.
-5. The year is cut on each commit's own date and time zone: a commit at 23:30 on 31 December in New York
+5. Many agents don't sign their commits (Codex often doesn't; some copy another agent's signature). A
+   commit of yours with no agent signature is credited on evidence only: merged from an agent's cloud
+   branch (`codex/…`, `claude/…`, `copilot/…`), or exactly one agent's session ran `git commit` with
+   that subject. With an agent session open but no such evidence, it counts as **with an agent** without
+   a name. A signed commit whose exact commit command another agent ran credits that agent too. Who
+   happened to be running at the time is never enough on its own.
+6. The year is cut on each commit's own date and time zone: a commit at 23:30 on 31 December in New York
    belongs to that year. Golden hour and after hours use the commit's own clock, and only commits you
    wrote yourself (alone or with an agent co-author): an agent's own commits carry its clock, usually UTC.
 
@@ -237,8 +247,9 @@ Any agent or model gets credit; recognition lives in one table, [`src/agents.ts`
 |---|---|---|
 | Claude | `noreply@anthropic.com`, or a name starting "Claude"* | yes |
 | Copilot | `Copilot@users.noreply.github.com`, or the name "Copilot"* | yes |
-| Codex | `codex@openai.com`, or a name starting "Codex"* | not yet |
-| Gemini | `gemini@google.com`, `gemini-code-assist[bot]`, or a name starting "Gemini"* | not yet |
+| Codex | `codex@openai.com`, `noreply@openai.com`, the names "Codex", "OpenAI Codex" or "… (Codex)" with any email, or a name starting "Codex"* | yes |
+| Gemini | `gemini@google.com`, `gemini-code-assist[bot]`, the names "Gemini", "Gemini CLI" or "… (Gemini)" with any email, or a name starting "Gemini"* | not yet |
+| Antigravity | the name "Antigravity" or "… (Antigravity)" with any email, or a name starting "Antigravity"* | not yet |
 | Jules | `google-labs-jules[bot]` | not yet |
 | Cursor | `cursoragent@cursor.com`, or the name "Cursor Agent"* | not yet |
 | Aider | `noreply@aider.chat`, a name ending "(aider)", or a name starting "aider"* | not yet |

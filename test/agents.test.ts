@@ -10,6 +10,8 @@ describe('agentOf', () => {
     ['GPT (Codex)', 'noreply@openai.com', 'Codex'],
     ['OpenAI Codex', 'codex@openai.com', 'Codex'],
     ['Codex', 'noreply@anthropic.com', 'Codex'],
+    ['Gemini CLI', 'noreply@google.com', 'Gemini'],
+    ['Antigravity', 'noreply@google.com', 'Antigravity'],
     ['Gemini', 'gemini@google.com', 'Gemini'],
     ['gemini-code-assist[bot]', '176961590+gemini-code-assist[bot]@users.noreply.github.com', 'Gemini'],
     ['Copilot', '198982749+Copilot@users.noreply.github.com', 'Copilot'],
@@ -83,6 +85,7 @@ describe('modelOf', () => {
     ['Claude', null],
     ['Codex', null],
     ['GPT (Codex)', null],
+    ['Jane (Gemini CLI)', null],
     ['Jane Example (aider)', null],
     ['Bob Sample', null],
   ])('%s → %s', (name, model) => {
