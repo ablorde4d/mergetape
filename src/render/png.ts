@@ -146,8 +146,11 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
         // On vinyl cards the footer stops where the disc begins.
         { position: 'absolute', left: k.pad, right: vinyl ? disc * 0.58 + 24 : k.pad, bottom: k.pad * 0.7, justifyContent: 'space-between', borderTop: `2px solid ${THEME.rule}`, paddingTop: 12, fontFamily: MONO, fontSize: k.footer, color: THEME.brown },
         [
-          el('span', {}, clip(`mergetape · ${card.footer}`, (vinyl ? width - k.pad - disc * 0.58 - 24 : inner) - 11 * k.footer * MONO_EM, k.footer)),
-          el('span', { color: THEME.accent }, `#${card.hash}`),
+          // Beside the disc the footer has little room, so it wraps there instead of losing its end.
+          vinyl
+            ? el('div', { display: 'flex', flexShrink: 1, flexWrap: 'wrap', marginRight: k.footer }, `mergetape · ${card.footer}`)
+            : el('span', {}, clip(`mergetape · ${card.footer}`, inner - 11 * k.footer * MONO_EM, k.footer)),
+          el('span', { color: THEME.accent, flexShrink: 0, alignSelf: 'flex-end' }, `#${card.hash}`),
         ],
       ),
     ],

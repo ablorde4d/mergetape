@@ -143,7 +143,7 @@ header { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 .scope { color: var(--scope); } .value { color: var(--brown); white-space: nowrap; }
 .grid { display: flex; flex-direction: column; gap: 2px; margin-top: 1.4em; max-width: 46rem; }
 .viz { display: flex; width: 100%; max-width: 46rem; margin-top: 1.6em; }
-.card-hero .viz, .card-back-cover .viz { max-width: min(46rem, 55vw); }
+@media (min-width: 700px) { .card-hero .viz, .card-back-cover .viz { max-width: min(46rem, 55vw); } }
 .grow { display: flex; gap: 2px; } .grow i { flex: 1; aspect-ratio: 1; } ${shades}
 footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11px, 1.4vw, 14px) var(--mono); color: var(--brown);
   border-top: 2px solid var(--rule); padding-top: .8em; position: relative; }

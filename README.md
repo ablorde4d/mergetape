@@ -167,7 +167,7 @@ anything else, so no card can show a field its level doesn't allow.
 |---|---|
 | `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus without its title, the musician |
 | `standard` | minimal, plus repository names, top folders, ticket keys, and agent names and model labels from your own `--agent` rules |
-| `full` | everything, including caveats; for private viewing |
+| `full` | everything, including caveats and, in the terminal, the top 5 folders and file extensions behind "lines written"; for private viewing |
 
 Below `full`, the outputs never include commit subjects, branch names, prompt text, repository paths,
 commit hashes, pull request titles, teammates or token counts; `minimal` also leaves out repository names,
