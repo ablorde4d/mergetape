@@ -55,24 +55,42 @@ function streakOf(days: string[]): YearStats['longestStreak'] {
   return best;
 }
 
+/** Hours with at least one session open: overlapping sessions are merged, not summed. */
+function activeHours(sessions: AgentSessionEvent[]): number {
+  const spans: [number, number][] = [];
+  for (const s of sessions) {
+    if (!s.endedAt) continue;
+    const start = Date.parse(s.startedAt);
+    const end = Math.min(Date.parse(s.endedAt), start + MAX_SESSION_HOURS * 3_600_000);
+    if (Number.isFinite(start) && Number.isFinite(end) && end > start) spans.push([start, end]);
+  }
+  spans.sort((a, b) => a[0] - b[0]);
+  let ms = 0;
+  let open: [number, number] | null = null;
+  for (const [start, end] of spans) {
+    if (open && start <= open[1]) open[1] = Math.max(open[1], end);
+    else {
+      if (open) ms += open[1] - open[0];
+      open = [start, end];
+    }
+  }
+  if (open) ms += open[1] - open[0];
+  return Math.round(ms / 360_000) / 10;
+}
+
 function sessionStats(sessions: AgentSessionEvent[]): YearStats['agentSessions'] {
   if (sessions.length === 0) return null;
-  let ms = 0;
   let tokens = 0;
   let sawTokens = false;
   const byAgent: Record<string, number> = {};
   for (const s of sessions) {
     byAgent[s.agent] = (byAgent[s.agent] ?? 0) + 1;
-    if (s.endedAt) {
-      const d = Date.parse(s.endedAt) - Date.parse(s.startedAt);
-      if (Number.isFinite(d) && d > 0) ms += Math.min(d, MAX_SESSION_HOURS * 3_600_000);
-    }
     if (s.outputTokens !== null) {
       tokens += s.outputTokens;
       sawTokens = true;
     }
   }
-  return { count: sessions.length, hours: Math.round(ms / 360_000) / 10, byAgent, outputTokens: sawTokens ? tokens : null };
+  return { count: sessions.length, hours: activeHours(sessions), byAgent, outputTokens: sawTokens ? tokens : null };
 }
 
 export function computeStats(input: {

@@ -146,7 +146,29 @@ describe('computeStats', () => {
       caveats: [],
     });
     expect(m.topModels.map((x) => x.model)).toEqual(['Claude Beta 2', 'Claude Alpha 1']);
-    expect(m.agentSessions).toEqual({ count: 3, hours: 4.5, byAgent: { Claude: 3 }, outputTokens: 30 });
+    // Three sessions over the same 90 minutes: 1.5 hours of your time, not 4.5.
+    expect(m.agentSessions).toEqual({ count: 3, hours: 1.5, byAgent: { Claude: 3 }, outputTokens: 30 });
+  });
+
+  it('counts hours as the union of active time, so parallel sessions are not summed', () => {
+    const sess = (id: string, startedAt: string, endedAt: string): AgentSessionEvent => ({
+      kind: 'agent_session', source: 'agentsview', agent: 'Claude', sessionId: id, startedAt, endedAt, outputTokens: null, model: null, project: null,
+    });
+    const m = computeStats({
+      year: 2026,
+      commits: [],
+      sessions: [
+        sess('a', '2026-03-01T10:00:00Z', '2026-03-01T12:00:00Z'),
+        sess('b', '2026-03-01T11:00:00Z', '2026-03-01T13:00:00Z'),
+        sess('c', '2026-03-01T11:30:00Z', '2026-03-01T11:45:00Z'),
+        sess('d', '2026-03-01T15:00:00Z', '2026-03-01T16:00:00Z'),
+        // Left open for two days: counts 12 hours from its start, overlapping nothing else.
+        sess('e', '2026-03-05T00:00:00Z', '2026-03-07T00:00:00Z'),
+      ],
+      caveats: [],
+    });
+    expect(m.agentSessions!.hours).toBe(3 + 1 + 12);
+    expect(m.agentSessions!.count).toBe(5);
   });
 
   it('caps a session left open for days at 12 hours and keeps unknown tokens null', () => {

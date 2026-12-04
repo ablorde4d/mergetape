@@ -84,6 +84,8 @@ export function agentsviewConnector(run: (args: string[]) => Promise<string | nu
           continue;
         }
         if (startedAt.slice(0, 4) !== year) continue;
+        // Subagent and automated sessions aren't time you spent with an agent.
+        if (str(row.parent_session_id) || row.is_automated === true) continue;
         out.push({
           kind: 'agent_session',
           source: 'agentsview',

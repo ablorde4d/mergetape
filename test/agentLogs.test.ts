@@ -109,6 +109,18 @@ describe('agentsviewConnector', () => {
     expect(caveats).toEqual(['agentsview: skipped 1 unreadable line']);
   });
 
+  it('leaves out subagent (child) and automated sessions', async () => {
+    const rows = [
+      { id: 'top', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' },
+      { id: 'child', agent: 'claude', started_at: '2026-03-02T10:10:00Z', ended_at: '2026-03-02T10:20:00Z', parent_session_id: 'top' },
+      { id: 'bot', agent: 'claude', started_at: '2026-03-02T12:00:00Z', ended_at: '2026-03-02T13:00:00Z', is_automated: true },
+      { id: 'plain', agent: 'codex', started_at: '2026-03-03T10:00:00Z', ended_at: null, parent_session_id: null, is_automated: false },
+    ];
+    const text = rows.map((r) => JSON.stringify(r)).join('\n');
+    const out = await sessions(agentsviewConnector(async () => text).collect(ctx(HOME, [])));
+    expect(out.map((s) => s.sessionId)).toEqual(['top', 'plain']);
+  });
+
   it('returns nothing and no caveat when agentsview is not installed', async () => {
     const caveats: string[] = [];
     expect(await agentsviewConnector(async () => null).collect(ctx(HOME, caveats))).toEqual([]);
