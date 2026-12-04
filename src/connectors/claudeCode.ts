@@ -68,7 +68,7 @@ export const claudeCodeConnector: Connector = {
     if (skipped > 0) ctx.caveat(`Claude Code logs: skipped ${plural(skipped, 'unreadable line')} (a session may still be running)`);
     if (oldest !== null && oldest.slice(0, 10) > `${ctx.year}-02-01`) {
       ctx.caveat(
-        `Claude Code logs only from ${oldest.slice(0, 10)}; older sessions were removed by Claude Code's log retention (raise cleanupPeriodDays in ~/.claude/settings.json to keep more)`,
+        `Claude Code logs only from ${oldest.slice(0, 10)}; older sessions were removed by Claude Code's log retention (raise cleanupPeriodDays in Claude Code's settings to keep more)`,
       );
     }
     return out.sort((x, y) => x.startedAt.localeCompare(y.startedAt));

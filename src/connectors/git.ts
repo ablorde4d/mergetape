@@ -82,7 +82,7 @@ function parseRecord(repo: string, rec: string): CommitEvent | null {
 export async function readCommits(
   repoPath: string,
   year: number,
-  caveat: (m: string) => void,
+  caveat: (text: string, detail?: string) => void,
 ): Promise<CommitEvent[]> {
   const inside = await runGit(repoPath, ['rev-parse', '--is-inside-work-tree']);
   if (inside.code !== 0 || inside.stdout.trim() !== 'true') throw new NotAGitRepoError(repoPath);
@@ -95,7 +95,7 @@ export async function readCommits(
 
   const shallow = await runGit(repoPath, ['rev-parse', '--is-shallow-repository']);
   if (shallow.stdout.trim() === 'true') {
-    caveat(`${repoName}: history is shallow; counts may be low (run \`git fetch --unshallow\` for full history)`);
+    caveat('A repository has shallow history; counts may be low (run `git fetch --unshallow` for full history)', repoName);
   }
 
   const branch = await defaultBranch(repoPath);
@@ -126,7 +126,7 @@ export const gitConnector: Connector = {
   id: 'git',
   async collect(ctx) {
     const all: CommitEvent[] = [];
-    for (const repo of ctx.repos) all.push(...(await readCommits(repo, ctx.year, (m) => ctx.caveat(m))));
+    for (const repo of ctx.repos) all.push(...(await readCommits(repo, ctx.year, (t, d) => ctx.caveat(t, d))));
     return all;
   },
 };

@@ -27,7 +27,7 @@ describe('computeStats', () => {
     ac('2026-02-10T12:00:00+00:00', { owner: 'other' }),
     ac('2026-02-11T12:00:00+00:00', { owner: 'unattributed', mode: 'agent-authored', agents: ['Claude'] }),
   ];
-  const s = computeStats({ year: 2026, commits, sessions: [], caveats: ['note'] });
+  const s = computeStats({ year: 2026, commits, sessions: [], caveats: [{ text: 'note' }, { text: 'shallow', detail: 'example-app' }, { text: 'note' }] });
 
   it('counts only your commits, splitting by mode', () => {
     expect(s.commits).toEqual({ total: 8, solo: 5, withAgents: 2, agentAuthored: 1, unattributedAgent: 1 });
@@ -65,7 +65,7 @@ describe('computeStats', () => {
 
   it('credits agents by commit count and passes caveats through', () => {
     expect(s.agentsCredited).toEqual(['Claude', 'Codex']);
-    expect(s.caveats).toEqual(['note']);
+    expect(s.caveats).toEqual(['note', 'shallow (example-app)']);
     expect(s.agentSessions).toBeNull();
   });
 

@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { main } from '../src/cli.js';
-import { makeRepo } from './helpers/fixtureRepo.js';
+import { makeRepo, shallowClone } from './helpers/fixtureRepo.js';
+import { mkdirSync, writeFileSync, renameSync } from 'node:fs';
 
 const HOME = fileURLToPath(new URL('./fixtures/home', import.meta.url));
 const deps = { agentsview: async () => null };
@@ -111,6 +112,52 @@ describe('main', () => {
     expect(code).toBe(2);
     expect(c.err).toMatch(message);
     expect(c.err).not.toMatch(/\n\s+at /);
+  });
+
+  it('keeps repo names, paths and emails out of the terminal at minimal and standard', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'mergetape-leak-'));
+    const parent = join(base, 'CANARY-PATH-SEGMENT');
+    mkdirSync(parent);
+    const shallow = shallowClone(await fixture());
+    const repo = join(parent, 'CANARY-REPO-NAME');
+    renameSync(shallow, repo);
+    const home = join(base, 'CANARY-HOME');
+    const proj = join(home, '.claude', 'projects', 'p');
+    mkdirSync(proj, { recursive: true });
+    writeFileSync(join(proj, 's.jsonl'), '{"type":"assistant", broken\n');
+    const canaries = ['CANARY-PATH-SEGMENT', 'CANARY-REPO-NAME', 'CANARY-HOME', 'ada@example.com', 'canary-alias@example.com'];
+    for (const share of ['minimal', 'standard']) {
+      const c = capture();
+      const code = await main(
+        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--email', 'canary-alias@example.com', '--no-github', '--share', share, '--out', join(base, `out-${share}`)],
+        { HOME: home },
+        c.io,
+        { agentsview: async () => { throw new Error('boom at /CANARY-HOME/x'); } },
+      );
+      expect(code).toBe(0);
+      expect(c.out).toMatch(/Caveats:/);
+      expect(c.out).toMatch(/shallow/);
+      const text = (c.out + c.err).replaceAll(join(base, `out-${share}`), '<out>');
+      expect(canaries.filter((x) => text.includes(x))).toEqual([]);
+    }
+    const full = capture();
+    await main(
+      ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--share', 'full', '--out', join(base, 'out-full')],
+      { HOME: home },
+      full.io,
+      { agentsview: async () => { throw new Error('boom'); } },
+    );
+    expect(full.out).toContain('CANARY-REPO-NAME');
+  });
+
+  it('names your emails in "Matched as you" only at full', async () => {
+    const repo = await fixture();
+    for (const [share, shown] of [['minimal', false], ['full', true]] as const) {
+      const c = capture();
+      await main(['--repo', repo, '--year', '2026', '--email', 'nobody@example.com', '--no-github', '--no-agents', '--share', share, '--out', outDir()], {}, c.io, deps);
+      expect(c.out).toMatch(/Matched as you/);
+      expect(c.out.includes('nobody@example.com')).toBe(shown);
+    }
   });
 
   it('prints help', async () => {

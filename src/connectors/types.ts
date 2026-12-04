@@ -7,7 +7,8 @@ export type ConnectorContext = {
   identity: Identity;
   home: string;
   env: Record<string, string | undefined>;
-  caveat(msg: string): void;
+  /** `text` must be generic (see Caveat); repo names, paths and error text go in `detail`. */
+  caveat(text: string, detail?: string): void;
 };
 
 export type Connector = { id: string; collect(ctx: ConnectorContext): Promise<MergetapeEvent[]> };

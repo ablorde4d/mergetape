@@ -58,7 +58,11 @@ export async function resolveToken(
   return env.GITHUB_TOKEN?.trim() || env.GH_TOKEN?.trim() || (await runGh());
 }
 
-class StopPaging extends Error {}
+class StopPaging extends Error {
+  constructor(readonly text: string, readonly detail: string) {
+    super(text);
+  }
+}
 
 async function fetchPage(
   fetchImpl: typeof fetch,
@@ -74,23 +78,24 @@ async function fetchPage(
       body: JSON.stringify({ query: QUERY, variables: vars }),
     });
   } catch (err) {
-    throw new StopPaging(`${label}: could not reach GitHub (${(err as Error).message}); ${UNATTRIBUTED}`);
+    throw new StopPaging(`GitHub could not be reached; ${UNATTRIBUTED}`, `${label}: ${(err as Error).message}`);
   }
   if (res.status === 403 || res.status === 429) {
     const reset = Number(res.headers.get('x-ratelimit-reset'));
     const when = Number.isFinite(reset) && reset > 0 ? ` until ${new Date(reset * 1000).toISOString()}` : '';
     throw new StopPaging(
-      `${label}: GitHub rate limit or permission refusal${when}; pull requests were only partly read and some ${UNATTRIBUTED}`,
+      `GitHub rate limit or permission refusal; pull requests were only partly read and some ${UNATTRIBUTED}`,
+      `${label}${when}`,
     );
   }
   if (!res.ok) {
-    throw new StopPaging(`${label}: GitHub answered HTTP ${res.status}; ${UNATTRIBUTED}`);
+    throw new StopPaging(`GitHub returned an error; ${UNATTRIBUTED}`, `${label}: HTTP ${res.status}`);
   }
   const body = (await res.json()) as { data?: { repository?: { pullRequests?: PrPage } | null }; errors?: { message: string }[] };
   const prs = body.data?.repository?.pullRequests;
   if (body.errors?.length || !prs) {
     const msg = body.errors?.map((e) => e.message).join('; ') ?? 'no data';
-    throw new StopPaging(`${label}: GitHub query failed (${msg}); ${UNATTRIBUTED}`);
+    throw new StopPaging(`GitHub query failed; ${UNATTRIBUTED}`, `${label}: ${msg}`);
   }
   return prs;
 }
@@ -105,7 +110,7 @@ async function readRepoPrs(
   const remote = await runGit(repoPath, ['remote', 'get-url', 'origin']);
   const gh = remote.code === 0 ? parseGithubRemote(remote.stdout) : null;
   if (!gh) {
-    ctx.caveat(`${label}: remote is not on GitHub; ${UNATTRIBUTED}`);
+    ctx.caveat(`A repository's remote is not on GitHub; ${UNATTRIBUTED}`, label);
     return [];
   }
   const startOfYear = `${ctx.year}-01-01`;
@@ -134,9 +139,9 @@ async function readRepoPrs(
     }
   } catch (err) {
     if (!(err instanceof StopPaging)) throw err;
-    ctx.caveat(err.message);
+    ctx.caveat(err.text, err.detail);
   }
-  if (partlyRead) ctx.caveat(`${label}: some very large pull requests were only partly read`);
+  if (partlyRead) ctx.caveat('Some very large pull requests were only partly read', label);
   return out;
 }
 

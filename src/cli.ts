@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
 import { buildCards, CARD_IDS } from './cards.js';
+import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector } from './connectors/agentsview.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector } from './connectors/codex.js';
@@ -139,6 +140,7 @@ async function gitConfig(repo: string, key: string): Promise<string | null> {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
+const plural = (n: number, w: string) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
 
 /** Runs one optional connector; a failure becomes a caveat, never a crash. */
 async function optional<T>(connector: Connector, ctx: ConnectorContext, log: string[]): Promise<T[]> {
@@ -147,7 +149,7 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext, log: str
     log.push(`${connector.id}: ${fmt(events.length)}`);
     return events;
   } catch (err) {
-    ctx.caveat(`${connector.id} skipped: ${(err as Error).message}`);
+    ctx.caveat(`${connector.id} could not be read and was skipped`, (err as Error).message);
     log.push(`${connector.id}: skipped`);
     return [];
   }
@@ -175,8 +177,8 @@ export async function main(
     return 0;
   }
 
-  const caveats: string[] = [];
-  const caveat = (m: string) => caveats.push(m);
+  const caveats: Caveat[] = [];
+  const caveat = (text: string, detail?: string) => caveats.push(detail === undefined ? { text } : { text, detail });
 
   try {
     // 1. git: the backbone. A folder that isn't a repo is a user error, reported in one line.
@@ -231,12 +233,18 @@ export async function main(
       await writeFile(join(out, 'cards', `${card.id}-story.png`), await renderPng(card, 'story'));
     }
 
-    // 5. Summary (local terminal only, so it may name repos).
+    // 5. Summary. It obeys the sharing level too: terminal output gets pasted into chats and issues.
+    const full = opts.share === 'full';
     const c = stats.commits;
     const lines = [`mergetape ${opts.year} · ${displayName}`, ''];
     if (c.total === 0) {
       lines.push(`No commits by you in ${opts.year} in the repos read; the hero card is skipped.`);
-      lines.push(`Matched as you: ${[...identity.emails, ...identity.names].join(', ')}. Add aliases with --email.`);
+      const who = [...identity.emails, ...identity.names];
+      lines.push(
+        full
+          ? `Matched as you: ${who.join(', ')}. Add aliases with --email.`
+          : `Matched as you: ${plural(identity.emails.length, 'email')} and ${plural(identity.names.length, 'name')} (listed with --share full). Add aliases with --email.`,
+      );
     } else {
       lines.push(
         `${fmt(c.total)} commits: ${fmt(c.solo)} by you, ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents`,
@@ -246,7 +254,8 @@ export async function main(
     lines.push(`Sources: ${log.join(' · ')}`);
     lines.push(`Sharing level: ${opts.share}`);
     lines.push(`Cards (${cards.length}): ${cards.map((k) => k.id).join(', ') || 'none'}`);
-    if (stats.caveats.length) lines.push('Caveats:', ...stats.caveats.map((m) => `  - ${m}`));
+    const notes = caveatLines(caveats, opts.share);
+    if (notes.length) lines.push('Caveats:', ...notes.map((m) => `  - ${m}`));
     lines.push(`Wrote ${join(out, 'index.html')} and ${cards.length * 2} PNG cards in ${join(out, 'cards')}`);
     io.stdout.write(lines.join('\n') + '\n');
     return 0;

@@ -1,4 +1,5 @@
 import type { AttributedCommit } from './attribute.js';
+import { caveatLines, type Caveat } from './caveats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
 
@@ -78,7 +79,7 @@ export function computeStats(input: {
   year: number;
   commits: AttributedCommit[];
   sessions: AgentSessionEvent[];
-  caveats: string[];
+  caveats: Caveat[];
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const commits = {
@@ -156,6 +157,6 @@ export function computeStats(input: {
     topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
     agentSessions: sessionStats(input.sessions),
-    caveats: [...new Set(input.caveats)],
+    caveats: caveatLines(input.caveats, 'full'),
   };
 }
