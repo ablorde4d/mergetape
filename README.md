@@ -1,15 +1,113 @@
+<div align="center">
+
 # mergetape
 
-Your year in code, feat. your agents.
+### Your year in code, feat. your agents.
 
-A "Wrapped"-style year in review for engineers, built from your git history, your pull requests and your
-AI coding-agent sessions. It writes a click-through story page and PNG cards sized for sharing, styled
-like liner notes written in git: a deck of 21 cards and a back cover, ten of them shown by default.
+**Spotify Wrapped for engineers who ship with AI.** One command turns your git history and your
+Claude, Codex and Gemini sessions into a deck of shareable cards, styled like the liner notes
+of an album you made with your agents.
 
-Runs locally. Nothing is uploaded. The only network calls are reads from the GitHub API (see below).
-Every number on a card is computed by code and can be reproduced; each card's footer carries a
-fingerprint (`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it
-shows. It is not a commit id.
+[![MIT licence](https://img.shields.io/badge/licence-MIT-c0502e)](LICENSE)
+![Node 20+](https://img.shields.io/badge/node-%E2%89%A520-241c14)
+![Runs locally](https://img.shields.io/badge/runs-locally-4f7a3a)
+
+<img src="docs/examples/hero-square.png" alt="The single: 15,400 commits, one every 34 minutes, 75% feat. your agents" width="270">
+<img src="docs/examples/credits-square.png" alt="The credits: Ada Example feat. Claude, Codex, with each agent's share" width="270">
+<img src="docs/examples/orchestra-square.png" alt="Most agents at once: 9, and 31 counting subagents" width="270">
+<br>
+<img src="docs/examples/studio-time-square.png" alt="Total agent hours: 5,400, 0.62 years of round-the-clock work" width="270">
+<img src="docs/examples/musician-square.png" alt="The musician you're most like: T-Pain, the Human-Robot Duo, with a touch of Dr. Dre" width="270">
+<img src="docs/examples/back-cover-square.png" alt="The tracklist: MERGETAPE '26, eight numbered highlights" width="270">
+
+<sub>Every card above comes from a made-up year. Yours comes from your own history.</sub>
+
+</div>
+
+## Make yours
+
+```
+npx github:ablorde4d/mergetape
+```
+
+Run it inside any repo you've committed to (Node 20 or newer). Open `mergetape-2026/index.html` for the
+click-through story, or grab the PNGs from `mergetape-2026/cards`. There's no account, no signup and no
+upload.
+
+## Your year, as an album
+
+**Side A: you**
+
+- **The single:** your commit count, one every N minutes, and how much of it was feat. your agents.
+- **The credits:** you, feat. every agent that co-wrote with you, as liner notes.
+- **Your hit single:** the day you shipped the most.
+- **After hours:** everything you committed between midnight and 5 AM.
+- **Longest streak:** a year of squares, one a day.
+- **Your genre:** are you `feat`, `fix` or `test`?
+- **Lines on the record,** **Opening & closing track,** **Remixes** (your reverts) and **B-sides** (the PRs that never made the album).
+
+**Side B: the band**
+
+- **Most agents at once:** your biggest orchestra, with and without subagents.
+- **Total agent hours:** every session added up. Some people clock *years* of round-the-clock agent time.
+- **How you use each agent:** who plans, who builds, who fixes, who tests.
+- **Models on your record:** the day each model first co-authored a commit.
+- **Prompts sent,** **hours with your agents**, and, if you ask for it, **the studio bill**: what it would cost at API list prices.
+
+**Bonus tracks**
+
+- **Your magnum opus:** the project you poured the most into.
+- **The musician you're most like:** matched on how you actually work (see below).
+- **The tracklist:** a back cover with your eight best numbers.
+
+You get ten cards by default and twenty-one with `--cards all`, each as a 1080×1080 square and a
+1080×1920 story.
+
+## Which musician are you?
+
+Fourteen archetypes, matched on numbers, not vibes. Run a dozen agents at once and you're **The
+Conductor**. Commit like it's a job and you're **The Steady Hand**. Most of your commits land after
+midnight? **The Night Shift**. Pick the genre you actually listen to, so the name means something:
+
+| `--genre` | The Conductor | The Night Shift | The Three-Chord Punk |
+|---|---|---|---|
+| `hiphop` | Dr. Dre | Kid Cudi | Lil Wayne |
+| `rnb` | Quincy Jones | The Weeknd | Chris Brown |
+| `jazz` | Duke Ellington | Thelonious Monk | Charlie Parker |
+| `classical` | Leonard Bernstein | Chopin | Mozart |
+| `rock` | George Martin | Arctic Monkeys | Ramones |
+| `electronic` | Jean-Michel Jarre | Burial | The Prodigy |
+
+## Every agent gets a credit
+
+Claude Code · Codex (CLI, app and cloud) · Gemini CLI · Antigravity · Copilot · Cursor · Aider · Jules ·
+Devin · Amp · OpenCode, plus any agent you name with `--agent`. Sessions come from your local logs or
+[agentsview](https://github.com/kenn-io/agentsview).
+
+Credit goes on evidence: a co-author line, an agent's cloud branch, or the agent's own `git commit`.
+mergetape never guesses from who happened to be running. Agents that don't sign their work still get
+their due, and agents that did nothing get none.
+
+## Private by default
+
+- **It runs on your machine.** Nothing is uploaded. The only network calls are reads from the GitHub API.
+- **It shares numbers only, by default.** The `minimal` level shows no repo names, ticket IDs, emails,
+  file paths or prompts. You can turn more on with `--share`.
+- **Every number can be checked.** Each card's footer carries a fingerprint of exactly what it shows.
+- **Spend is off unless you ask** with `--show-spend`.
+
+---
+
+## Requirements
+
+Node 20 or newer and `git`. Optional: a GitHub token (or the `gh` CLI, logged in), and local logs from
+Claude Code, Codex or agentsview.
+
+## Usage
+
+```
+npx github:ablorde4d/mergetape [options]
+```
 
 ```
 $ npx github:ablorde4d/mergetape --repo ~/code/example-app
@@ -21,28 +119,6 @@ Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude
 Sharing level: minimal
 Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
 Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
-```
-
-The hero card is your commit count. Agents are credited like guest artists: **Ada Example (feat. Claude, Codex)**.
-
-<p>
-  <img src="docs/examples/hero-square.png" alt="Hero card: 15,400 commits, with a bar per month" width="320">
-  <img src="docs/examples/orchestra-square.png" alt="Orchestra card: 9 agents at once, a dot per agent" width="320">
-  <img src="docs/examples/hero-story.png" alt="Hero card, story size" width="180">
-  <img src="docs/examples/orchestra-story.png" alt="Orchestra card, story size" width="180">
-</p>
-
-The examples come from a made-up year at the default `minimal` level.
-
-## Requirements
-
-Node 20 or newer and `git`. Optional: a GitHub token (or the `gh` CLI, logged in), and local logs from
-Claude Code, Codex or agentsview.
-
-## Usage
-
-```
-npx github:ablorde4d/mergetape [options]
 ```
 
 mergetape installs straight from this repository: the first run downloads and builds it (about half a

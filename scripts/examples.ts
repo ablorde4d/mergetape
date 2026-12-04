@@ -11,11 +11,15 @@ import { filterStats } from '../src/share.js';
 import { sensitiveStats } from '../test/fixtures/stats.js';
 
 it('writes the example cards', async () => {
-  const cards = buildCards(filterStats(sensitiveStats(), 'minimal', { showSpend: false }), { displayName: 'Ada Example', drop: [], cards: 'all' });
-  for (const id of ['hero', 'orchestra']) {
-    const card = cards.find((c) => c.id === id)!;
-    for (const size of ['square', 'story'] as const) {
-      writeFileSync(fileURLToPath(new URL(`../docs/examples/${id}-${size}.png`, import.meta.url)), await renderPng(card, size));
-    }
+  const stats = filterStats(sensitiveStats(), 'minimal', { showSpend: false });
+  const cards = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all' });
+  const hiphop = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all', genre: 'hiphop' });
+  const shots: [string, 'square' | 'story', typeof cards][] = [
+    ['hero', 'square', cards], ['credits', 'square', cards], ['orchestra', 'square', cards], ['studio-time', 'square', cards],
+    ['musician', 'square', hiphop], ['back-cover', 'square', hiphop],
+  ];
+  for (const [id, size, deck] of shots) {
+    const card = deck.find((c) => c.id === id)!;
+    writeFileSync(fileURLToPath(new URL(`../docs/examples/${id}-${size}.png`, import.meta.url)), await renderPng(card, size));
   }
 });
