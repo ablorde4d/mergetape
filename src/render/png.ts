@@ -121,6 +121,11 @@ export async function renderPng(card: Card, size: PngSize, progress = 1): Promis
     ? Math.round(k.visual * (story ? 0.6 : 0.75))
     : Math.round(k.visual * (card.visual?.kind === 'timeline' ? 0.45 : 1) - (story ? 0 : Math.max(0, shown.length - 1) * k.line * 1.45));
 
+  // A long footer steps down a little in size (to three quarters at most) before it is cut short.
+  const footText = `mergetape · ${card.footer}`;
+  const footSize = vinyl
+    ? k.footer
+    : Math.max(Math.round(k.footer * 0.75), Math.min(k.footer, Math.floor(inner / ((footText.length + 11) * MONO_EM))));
   const head: Child[] = [
     row({ justifyContent: 'space-between', borderBottom: `2px solid ${THEME.rule}`, paddingBottom: 14, fontFamily: MONO, fontSize: k.label, letterSpacing: 3, color: THEME.brown }, [
       el('span', {}, clip(card.label, inner * 0.68, k.label)),
@@ -158,12 +163,12 @@ export async function renderPng(card: Card, size: PngSize, progress = 1): Promis
       col({ flexGrow: 1, justifyContent: 'center', paddingBottom: k.footer * 2.4 }, body),
       row(
         // On vinyl cards the footer stops where the disc begins.
-        { position: 'absolute', left: k.pad, right: vinyl ? disc * 0.58 + 24 : k.pad, bottom: k.pad * 0.7, justifyContent: 'space-between', borderTop: `2px solid ${THEME.rule}`, paddingTop: 12, fontFamily: MONO, fontSize: k.footer, color: THEME.brown },
+        { position: 'absolute', left: k.pad, right: vinyl ? disc * 0.58 + 24 : k.pad, bottom: k.pad * 0.7, justifyContent: 'space-between', borderTop: `2px solid ${THEME.rule}`, paddingTop: 12, fontFamily: MONO, fontSize: footSize, color: THEME.brown },
         [
           // Beside the disc the footer has little room, so it wraps there instead of losing its end.
           vinyl
-            ? el('div', { display: 'flex', flexShrink: 1, flexWrap: 'wrap', marginRight: k.footer }, `mergetape · ${card.footer}`)
-            : el('span', {}, clip(`mergetape · ${card.footer}`, inner - 11 * k.footer * MONO_EM, k.footer)),
+            ? el('div', { display: 'flex', flexShrink: 1, flexWrap: 'wrap', marginRight: k.footer }, footText)
+            : el('span', {}, clip(footText, inner - 11 * footSize * MONO_EM, footSize)),
           el('span', { color: THEME.accent, flexShrink: 0, alignSelf: 'flex-end' }, `#${card.hash}`),
         ],
       ),

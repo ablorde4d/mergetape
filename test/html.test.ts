@@ -4,6 +4,8 @@ import { countAt, countParts, countsUp } from '../src/render/countUp.js';
 import { BREAK_MS, CARD_MS, renderHtml } from '../src/render/html.js';
 import { filterStats } from '../src/share.js';
 import { sensitiveStats } from './fixtures/stats.js';
+import { TINTS } from '../src/render/visuals.js';
+import { THEME } from '../src/render/theme.js';
 
 const base = { tag: 'SIDE A · 2026', command: '$ git log', footer: 'f', hash: 'abc1234' };
 const cards: Card[] = [
@@ -177,5 +179,31 @@ describe('the animated page', () => {
 
   it('stays small: the player and its motion add well under 20 KB', () => {
     expect(script.length + css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference) {')).length).toBeLessThan(12_000);
+  });
+});
+
+describe('band-role colours', () => {
+  it('five clearly different colours, plan in the darkest (ink)', () => {
+    expect(new Set(TINTS).size).toBe(5);
+    expect(TINTS[0]).toBe(THEME.ink);
+    // Every pair differs by at least 60 in some RGB channel: no two near-identical tans.
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    for (let i = 0; i < TINTS.length; i++) {
+      for (let j = i + 1; j < TINTS.length; j++) {
+        const [a, b] = [rgb(TINTS[i]!), rgb(TINTS[j]!)];
+        expect(Math.max(...a.map((x, k) => Math.abs(x - b[k]!)))).toBeGreaterThanOrEqual(60);
+      }
+    }
+  });
+
+  it('every class colour follows the page theme in the HTML', () => {
+    const card: Card = {
+      id: 'band-roles', side: 'B', label: 'HOW YOU USE EACH AGENT', tag: 'SIDE B · 2026', command: '$ x', big: 'Claude on build', caption: 'c', footer: 'f', hash: 'abc1234',
+      visual: { kind: 'stacked', legend: ['plan', 'build', 'fix', 'review', 'test'], rows: [{ label: 'Claude', parts: [1, 1, 1, 1, 1] }] },
+    };
+    const html = renderHtml([card], { displayName: 'Ada', year: 2026 });
+    const viz = html.slice(html.indexOf('class="viz"'));
+    for (const c of TINTS) expect(viz).not.toContain(c);
+    for (const v of ['var(--ink)', 'var(--blue)', 'var(--accent)', 'var(--s2)', 'var(--scope)']) expect(viz).toContain(v);
   });
 });

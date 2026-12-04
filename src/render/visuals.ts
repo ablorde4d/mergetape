@@ -124,23 +124,32 @@ function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox, p: number)
   ]);
 }
 
-const TINTS = [THEME.shades[4], THEME.shades[3], THEME.shades[2], THEME.shades[1], THEME.rule];
+/** One clearly different colour per class from the A×C palette; the first (plan) in ink, the darkest. */
+export const TINTS = [THEME.ink, THEME.blue, THEME.accent, THEME.shades[2], THEME.scope];
 
 /** A bar per row split into classes; a swatch legend on top. */
 function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox, p: number): Node {
   const legendH = box.text * 1.2 + 16;
+  const footH = v.footnote ? box.text * 1.2 + 12 : 0;
   // Rows share the height as if there were at least three, so one agent doesn't become a slab.
-  const rowH = Math.min(box.text * 6.5, (box.height - legendH) / Math.max(3, v.rows.length));
+  const rowH = Math.min(box.text * 6.5, (box.height - legendH - footH) / Math.max(3, v.rows.length));
   const barH = Math.max(10, Math.round(rowH * 0.42));
-  const text = Math.round(Math.min(box.text * 1.15, rowH / 3));
+  // Each row's label and note share a line when a slightly smaller size lets every row fit; otherwise
+  // every note goes under its label, so the rows stay alike.
+  const longest = Math.max(...v.rows.map((r) => (r.accent ? r.accent.length + 1 : 0) + r.label.length + 2 + (r.note?.length ?? 0)));
+  const base = Math.min(box.text * 1.15, rowH / 3);
+  const fit = box.width / (longest * 0.6);
+  const text = Math.floor(fit >= base * 0.85 ? Math.min(base, fit) : base);
+  const oneLine = longest * 0.6 * text <= box.width;
   return col({ width: '100%' }, [
     row({ width: '100%', gap: text * 1.5, marginBottom: 16, flexWrap: 'wrap' }, v.legend.map((l, i) =>
       row({ alignItems: 'center', gap: 6 }, [el('div', { display: 'flex', width: text, height: text, backgroundColor: TINTS[i % TINTS.length] }), label(l, text)]),
     )),
     ...v.rows.map((r) => {
       const sum = r.parts.reduce((s, x) => s + x, 0);
-      return col({ width: '100%', height: rowH, justifyContent: 'center' }, [
-        row({ width: '100%', justifyContent: 'space-between', marginBottom: 6 }, [
+      // With the note under the label the row grows to fit it.
+      return col({ width: '100%', minHeight: rowH, justifyContent: 'center', paddingTop: Math.round(text * 0.5) }, [
+        (oneLine ? row : col)({ width: '100%', justifyContent: 'space-between', marginBottom: 6 }, [
           row({ gap: text * 0.6 }, [...(r.accent ? [label(r.accent, text, THEME.accent)] : []), label(r.label, text, THEME.ink)]),
           ...(r.note ? [label(r.note, text)] : []),
         ]),
@@ -153,6 +162,7 @@ function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox, p: num
             : [])),
       ]);
     }),
+    ...(v.footnote ? [label(v.footnote, Math.round(box.text * 0.9), THEME.brown, { marginTop: 12, flexWrap: 'wrap' })] : []),
   ]);
 }
 

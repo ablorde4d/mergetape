@@ -350,6 +350,32 @@ describe('antigravityConnector', () => {
     const top = out.find((s) => s.sessionId === 'top')!;
     expect(top).toMatchObject({ agent: 'Antigravity', source: 'antigravity', endedAt: '2026-12-03T05:00:00.123Z', project: '/home/me/worktrees/app', topLevel: true });
     expect(out.find((s) => s.sessionId === 'child')).toMatchObject({ topLevel: false, startedAt: '2026-12-03T04:30:00.000Z' });
+    // An index without title and preview columns can't say what any conversation was about.
+    expect(out.every((s) => !('firstMessage' in s))).toBe(true);
+  });
+
+  it("uses each conversation's title and preview as its first prompt, so band roles can classify it", async () => {
+    const { DatabaseSync } = (await import('node:sqlite' as string)) as { DatabaseSync: new (p: string) => { exec(s: string): void; close(): void } };
+    const home = mkdtempSync(join(tmpdir(), 'mt-antigravity-titles-'));
+    const dir = join(home, '.gemini', 'antigravity-cli');
+    mkdirSync(join(dir, 'brain'), { recursive: true });
+    const db = new DatabaseSync(join(dir, 'conversation_summaries.db'));
+    db.exec(`CREATE TABLE conversation_summaries (conversation_id TEXT, title TEXT, preview TEXT, step_count INT, last_modified_time TEXT, workspace_uris TEXT, parent_conversation_id TEXT);
+      INSERT INTO conversation_summaries VALUES
+        ('a', 'Fix login crash', 'the app crashes after sign-in', 9, '2026-11-03 05:00:00+00:00', '[]', ''),
+        ('b', '', 'Plan the settings redesign', 9, '2026-11-04 05:00:00+00:00', '[]', ''),
+        ('c', 'Review PR 12', NULL, 9, '2026-11-05 05:00:00+00:00', '[]', ''),
+        ('d', '', '  ', 9, '2026-11-06 05:00:00+00:00', '[]', '');`);
+    db.close();
+    const { antigravityConnector } = await import('../src/connectors/antigravity.js');
+    const { sessionRoles } = await import('../src/deckStats.js');
+    const by = Object.fromEntries((await sessions(antigravityConnector.collect(ctx(home, [])))).map((s) => [s.sessionId, s]));
+    expect(by.a!.firstMessage).toBe('Fix login crash the app crashes after sign-in');
+    expect(sessionRoles(by.a!)).toEqual(['fix']);
+    expect(sessionRoles(by.b!)).toEqual(['plan']);
+    expect(sessionRoles(by.c!)).toEqual(['review']);
+    expect('firstMessage' in by.d!).toBe(false);
+    expect(sessionRoles(by.d!)).toBeNull();
   });
 });
 

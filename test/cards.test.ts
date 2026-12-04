@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCards, CARD_IDS, dailyShare, DEFAULT_CARDS, fingerprint, sharePct, type CardOptions } from '../src/cards.js';
+import { buildCards, CARD_IDS, dailyShare, DEFAULT_CARDS, duration, fingerprint, sharePct, type CardOptions } from '../src/cards.js';
 import { filterStats } from '../src/share.js';
 import type { YearStats } from '../src/stats.js';
 import { sensitiveStats } from './fixtures/stats.js';
@@ -146,8 +146,35 @@ describe('card copy', () => {
     const v = c['band-roles']!.visual;
     expect(v).toMatchObject({ kind: 'stacked', legend: ['plan', 'build', 'fix', 'review', 'test'] });
     expect(v!.kind === 'stacked' && v!.rows[0]).toEqual({
-      label: 'Claude', accent: 'build', note: '43 min · 7 prompts', parts: [20, 35, 25, 5, 10],
+      label: 'Claude', accent: 'build', note: 'typical session 43 m · 7 prompts', parts: [20, 35, 25, 5, 10],
     });
+    expect(c['band-roles']!.footer).toBe('typical = median session; roles from first-prompt keywords');
+  });
+
+  it('band roles: light users get a line, built-in agents at minimal, every name from standard', () => {
+    const at = (level: Level) => {
+      const v = byId(sensitiveStats(), level)['band-roles']!.visual!;
+      return v.kind === 'stacked' ? v.footnote : undefined;
+    };
+    expect(at('minimal')).toBe('also on the record: Antigravity (8 sessions)');
+    expect(at('standard')).toBe('also on the record: Antigravity (8 sessions), CANARY-GUEST (3 sessions)');
+    const st = sensitiveStats();
+    st.bandGuests = [];
+    const v = byId(st, 'standard')['band-roles']!.visual!;
+    expect(v.kind === 'stacked' && v.footnote).toBeUndefined();
+  });
+
+  it.each([
+    [0, '0 m'], [37.2, '37 m'], [59.4, '59 m'], [59.6, '1 h'], [60, '1 h'], [120, '2 h'], [165.6, '2 h 46 m'], [61, '1 h 1 m'],
+  ])('duration(%s) → %s', (minutes, text) => {
+    expect(duration(minutes)).toBe(text);
+  });
+
+  it('band roles: one prompt is singular', () => {
+    const st = sensitiveStats();
+    st.bandRoles = [{ ...st.bandRoles[0]!, medianMinutes: 165.6, medianPrompts: 1 }];
+    const v = byId(st, 'minimal')['band-roles']!.visual!;
+    expect(v.kind === 'stacked' && v.rows[0]!.note).toBe('typical session 2 h 46 m · 1 prompt');
   });
 
   it('spend: the bill and what caching saved', () => {
@@ -287,7 +314,7 @@ describe('card copy', () => {
       agentsCredited: [], topModels: [], activeDays: 0, longestStreak: null, busiestMonth: null, latestNight: null, topLanguages: [],
       topAreas: [], repos: [], agentSessions: null, minutesPerCommit: null, daysElapsed: 1, biggestDay: null, goldenHour: null, nightOwl: null,
       weeklyGrid: [], genre: [], remixes: 0, openingClosing: null, modelDebuts: [], orchestra: null, studioTime: null, prompts: null,
-      lines: null, bSides: null, spend: null, bandRoles: [], magnumOpus: null, tickets: null, reviews: null, projects: null,
+      lines: null, bSides: null, spend: null, bandRoles: [], bandGuests: [], magnumOpus: null, tickets: null, reviews: null, projects: null,
     };
     expect(cards(s, 'full', { cards: 'all', showSpend: true })).toEqual([]);
   });

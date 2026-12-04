@@ -6,7 +6,7 @@ import {
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
-import { bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
+import { bandGuests, bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
 import { isKnownModelLabel } from './agents.js';
 import { mergeDebuts, type ModelSighting } from './models.js';
 import { matchMusician, musicianScores, type MusicianInput } from './musicians.js';
@@ -65,6 +65,8 @@ export type YearStats = {
   spend: { usd: number; savedUsd: number; unpricedModels: number; priceDate: string } | null;
   /** Per agent: medians and keyword-class shares only; prompt text never leaves the stats module. */
   bandRoles: BandRole[];
+  /** Agents with sessions but no band-role row (too few known first prompts): named, with a session count. */
+  bandGuests: { agent: string; sessions: number }[];
   /** The ticket key is free text: `standard` and up. */
   magnumOpus: MagnumOpus | null;
   /** From `--tickets` files: your tickets completed in the year. Counts at `minimal`, project names from `standard`. */
@@ -281,6 +283,7 @@ export function computeStats(input: {
   };
   const musician = matchMusician(musicianInput);
 
+  const roles = bandRoles(input.sessions);
   const opus = magnumOpus(mine, input.sessions);
   const opusTicket = opus ? input.tickets?.all.find((t) => t.key === opus.key) : undefined;
   if (opus && opusTicket?.title) opus.title = opusTicket.title;
@@ -321,7 +324,8 @@ export function computeStats(input: {
     lines: input.lines ?? null,
     bSides: input.bSides ?? null,
     spend: input.spend ?? null,
-    bandRoles: bandRoles(input.sessions),
+    bandRoles: roles,
+    bandGuests: bandGuests(input.sessions, roles),
     magnumOpus: opus,
     tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
     reviews: input.reviews ?? null,

@@ -39,6 +39,7 @@ type MinimalStats = {
   bSides: number | null;
   spend?: YearStats['spend'];
   bandRoles: YearStats['bandRoles'];
+  bandGuests: YearStats['bandGuests'];
   magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key' | 'title' | 'project'> & { key?: string; title?: string; project?: string } | null;
   reviews: YearStats['reviews'];
   projects: YearStats['projects'];
@@ -166,6 +167,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     ...spendPart,
     // Agent names outside the built-in lists are free text: those rows wait for `standard`.
     bandRoles: copy(s.bandRoles.filter((r) => KNOWN_SESSION_AGENTS.has(r.agent))),
+    bandGuests: copy(s.bandGuests.filter((g) => KNOWN_SESSION_AGENTS.has(g.agent))),
     magnumOpus: s.magnumOpus
       ? {
           commits: s.magnumOpus.commits, sessions: s.magnumOpus.sessions, first: s.magnumOpus.first, last: s.magnumOpus.last,
@@ -203,6 +205,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     out.topAreas = copy(s.topAreas);
     if (out.latestNight && s.latestNight) out.latestNight.repo = s.latestNight.repo;
     out.bandRoles = copy(s.bandRoles);
+    out.bandGuests = copy(s.bandGuests);
     // Picked, not copied: the ticket title is free text and waits for `full`.
     if (out.magnumOpus && s.magnumOpus) {
       out.magnumOpus.key = s.magnumOpus.key;

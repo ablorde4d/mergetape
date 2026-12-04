@@ -36,7 +36,8 @@ export type CardLine = { accent?: string; text: string; value?: string };
  * - bars: columns (months, days, hours, weeks); `accent` bars are drawn in the label red.
  * - dots: one dot per agent at the peak, then faded dots up to the peak with subagents.
  * - split: one horizontal bar in parts (top-level vs subagent hours).
- * - stacked: one bar per row, split into `legend` classes (percent each); `note` at the right.
+ * - stacked: one bar per row, split into `legend` classes (percent each); `note` at the right;
+ *   `footnote` a small line under the rows.
  * - meters: one bar per row, `value` 0–1, with a mono label and note.
  * - notes: a boxed list of label · value pairs ("liner notes").
  * - timeline: points along the year, `at` 0–1 from 1 January. With `groups`, each point's `tone`
@@ -47,7 +48,7 @@ export type Visual =
   | { kind: 'dots'; solid: number; faded: number }
   /** `hours` labels parts in years of round-the-clock work with a tick per year; `count` labels plain counts. */
   | { kind: 'split'; unit: 'hours' | 'count'; parts: { label: string; value: number; faded?: boolean }[] }
-  | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[] }
+  | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[]; footnote?: string }
   /** `note` sits right of the label; `meta`, when given, goes in small text under the bar and the label is cut to one line. */
   | { kind: 'meters'; rows: { label: string; value: number; note?: string; meta?: string }[] }
   | { kind: 'notes'; title: string; rows: { label: string; value: string }[] }
@@ -119,12 +120,20 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const MAX_TRACKS = 8;
 /** The discography lists only the newest debuts; the timeline above it shows every one. */
 const MAX_RECENT_DEBUTS = 5;
+/** Light users named under the band-roles rows; more would crowd the card. */
+const MAX_GUESTS = 3;
 const ROLE_ORDER = Object.keys(ROLE_CLASSES) as RoleClass[];
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const plural = (n: number, w: string) => `${fmt(n)} ${w}${Math.round(n) === 1 ? '' : 's'}`;
 const shortDate = (d: string) => `${MONTHS[Number(d.slice(5, 7)) - 1]!.slice(0, 3)} ${Number(d.slice(8, 10))}`;
 const usd = (n: number) => `$${fmt(n)}`;
+/** Minutes as "37 m", "2 h" or "2 h 46 m". */
+export function duration(minutes: number): string {
+  const m = Math.round(minutes);
+  if (m < 60) return `${m} m`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} m` : `${m / 60} h`;
+}
 
 function hourLabel(h: number): string {
   const h12 = h % 12 === 0 ? 12 : h % 12;
@@ -447,11 +456,14 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         legend: [...ROLE_ORDER],
         rows: s.bandRoles.slice(0, 5).map((r) => ({
           label: r.agent, accent: r.role,
-          note: `${fmt(r.medianMinutes)} min${r.medianPrompts === null ? '' : ` · ${fmt(r.medianPrompts)} prompts`}`,
+          note: `typical session ${duration(r.medianMinutes)}${r.medianPrompts === null ? '' : ` · ${plural(r.medianPrompts, 'prompt')}`}`,
           parts: ROLE_ORDER.map((k) => r.shares[k]),
         })),
+        ...(s.bandGuests.length
+          ? { footnote: `also on the record: ${s.bandGuests.slice(0, MAX_GUESTS).map((g) => `${g.agent} (${plural(g.sessions, 'session')})`).join(', ')}` }
+          : {}),
       },
-      footer: 'medians per session; roles from first-prompt keywords', track: `${lead!.agent} on ${lead!.role}`,
+      footer: 'typical = median session; roles from first-prompt keywords', track: `${lead!.agent} on ${lead!.role}`,
     });
   }
 
