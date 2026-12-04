@@ -1,3 +1,4 @@
+import { GENRE_LABELS, type Genre } from './genres.js';
 import type { Shareable } from './share.js';
 
 /**
@@ -5,15 +6,17 @@ import type { Shareable } from './share.js';
  * it, so the same year always sounds the same and no audio or third-party music ships with mergetape.
  * Built only from the shared stats, so it reveals nothing the cards don't.
  */
-export type Style = 'swing' | 'four' | 'punk' | 'ambient' | 'halftime' | 'backbeat';
+export type Style = 'swing' | 'four' | 'punk' | 'ambient' | 'halftime' | 'backbeat' | 'boombap' | 'rnb' | 'jazz' | 'classical';
 export type Voice = 'piano' | 'bass' | 'bells' | 'pluck' | 'pad';
+/** One way to play the song: the genre sets the groove and the sounds, your pace sets the tempo within it. */
+export type Arrangement = { genre: Genre; label: string; style: Style; bpm: number };
 export type Score = {
-  version: 1;
-  bpm: number;
+  version: 2;
+  /** The first is the default; the story page can switch between them. */
+  arrangements: Arrangement[];
   /** MIDI note of the key's root, C3–B3. */
   root: number;
   mode: 'major' | 'minor';
-  style: Style;
   /** Late-night years get a warm, filtered, crackly mix. */
   lofi: boolean;
   seed: number;
@@ -28,7 +31,9 @@ const STYLE_BY_MUSICIAN: Record<string, Style> = {
 };
 const BPM_RANGE: Record<Style, [number, number]> = {
   swing: [96, 150], four: [112, 128], punk: [150, 184], ambient: [64, 84], halftime: [70, 90], backbeat: [84, 132],
+  boombap: [84, 98], rnb: [66, 84], jazz: [112, 176], classical: [60, 100],
 };
+const STYLE_BY_GENRE: Partial<Record<Genre, Style>> = { hiphop: 'boombap', rnb: 'rnb', jazz: 'jazz', classical: 'classical', electronic: 'four' };
 const VOICE_BY_AGENT: Record<string, Voice> = {
   Claude: 'piano', Codex: 'bass', Gemini: 'bells', Antigravity: 'bells', Copilot: 'pluck', Cursor: 'pluck', Jules: 'bells',
 };
@@ -46,15 +51,18 @@ function seedOf(text: string): number {
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
-export function composeSoundtrack(s: Shareable): Score | null {
+export function composeSoundtrack(s: Shareable, genres: Genre[] = []): Score | null {
   const total = s.commits.total;
   if (total <= 0) return null;
   const seed = seedOf(`${s.year}:${total}:${s.activeDays}:${s.musician.id}`);
 
-  const style: Style = STYLE_BY_MUSICIAN[s.musician.id] ?? 'backbeat';
-  const perDay = total / Math.max(1, s.activeDays);
-  const [lo, hi] = BPM_RANGE[style];
-  const bpm = Math.round(lo + (hi - lo) * clamp(Math.log2(1 + perDay) / Math.log2(1 + 80), 0, 1));
+  const own: Style = STYLE_BY_MUSICIAN[s.musician.id] ?? 'backbeat';
+  const pace = clamp(Math.log2(1 + total / Math.max(1, s.activeDays)) / Math.log2(1 + 80), 0, 1);
+  const arrangements = (genres.length ? genres : (['mixed'] as Genre[])).map((genre): Arrangement => {
+    const style = genre === 'rock' ? (own === 'punk' ? 'punk' : 'backbeat') : (STYLE_BY_GENRE[genre] ?? own);
+    const [lo, hi] = BPM_RANGE[style];
+    return { genre, label: GENRE_LABELS[genre], style, bpm: Math.round(lo + (hi - lo) * pace) };
+  });
 
   const rework = s.genre.filter((g) => REWORK.has(g.prefix)).reduce((a, g) => a + g.pct, 0);
   const feat = s.genre.find((g) => g.prefix === 'feat')?.pct ?? 0;
@@ -81,7 +89,7 @@ export function composeSoundtrack(s: Shareable): Score | null {
   });
 
   return {
-    version: 1, bpm, root: 48 + (seed % 12), mode, style, lofi: (s.nightOwl?.pct ?? 0) >= 20, seed, bars,
+    version: 2, arrangements, root: 48 + (seed % 12), mode, lofi: (s.nightOwl?.pct ?? 0) >= 20, seed, bars,
     voices: voices.length ? voices : [{ agent: 'you', voice: 'piano', level: 1 }],
   };
 }

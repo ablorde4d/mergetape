@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ROLE_CLASSES, type RoleClass } from './deckStats.js';
+import { ARTISTS, type Genre } from './genres.js';
 import { MUSICIANS } from './musicians.js';
 import type { Shareable } from './share.js';
 
@@ -78,6 +79,8 @@ export type CardOptions = {
   opusTitle?: string | null;
   /** False swaps every artist for the archetype (--no-artists). */
   artists?: boolean;
+  /** Names each archetype's artist from this genre (--genre, first one given); `mixed` by default. */
+  genre?: Genre;
   /** --show-spend adds the spend card to the default set. */
   showSpend?: boolean;
 };
@@ -385,7 +388,9 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
 
   const who = (id: string | null) => {
     const m = MUSICIANS.find((x) => x.id === id);
-    return m ? (opts.artists === false || !m.artist ? m.archetype : m.artist) : null;
+    if (!m) return null;
+    const artist = !opts.genre || opts.genre === 'mixed' ? m.artist : (ARTISTS[opts.genre][m.id] ?? m.artist);
+    return opts.artists === false || !artist ? m.archetype : artist;
   };
   const winner = MUSICIANS.find((m) => m.id === s.musician.id);
   if (winner && c.total > 0) {

@@ -18,6 +18,7 @@ import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
 import { antigravityConnector } from './connectors/antigravity.js';
 import { geminiConnector } from './connectors/gemini.js';
 import { composeSoundtrack } from './soundtrack.js';
+import { parseGenres, type Genre } from './genres.js';
 import { dedupeSessions } from './connectors/dedupe.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
@@ -80,6 +81,8 @@ Usage: npx mergetape [options]
   --sessions-file <path> Also count agent sessions listed in a JSON-lines file (cloud sessions,
                           other accounts): one {"agent","id","startedAt","endedAt"} per line; repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
+  --genre <list>          Genres you like, e.g. hiphop,rnb,jazz,classical (also rock, electronic): the
+                          first names your musician; the song plays in each (default: mixed)
   --no-music              Leave the generated soundtrack off the story page
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   -h, --help              Show this help
@@ -104,6 +107,7 @@ type Options = {
   codexLogs: string[];
   sessionsFiles: string[];
   music: boolean;
+  genres: Genre[];
   showSpend: boolean;
   help: boolean;
 };
@@ -134,6 +138,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         'codex-logs': { type: 'string', multiple: true },
         'sessions-file': { type: 'string', multiple: true },
         'no-music': { type: 'boolean' },
+        genre: { type: 'string', multiple: true },
         'show-spend': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
@@ -165,6 +170,13 @@ function parseOptions(argv: string[], cwd: string): Options {
   const cardsFlag = v.cards?.trim() ?? 'default';
   const cards: CardSelection = cardsFlag === 'default' || cardsFlag === 'all' ? cardsFlag : cardList('--cards', [cardsFlag]);
 
+  let genres: Genre[];
+  try {
+    genres = parseGenres(v.genre ?? []);
+  } catch (err) {
+    throw new UsageError((err as Error).message);
+  }
+
   let extraAgents: AgentRule[];
   try {
     extraAgents = (v.agent ?? []).map(parseAgentFlag);
@@ -191,6 +203,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)),
     sessionsFiles: (v['sessions-file'] ?? []).map((f) => resolve(cwd, f)),
     music: !v['no-music'],
+    genres,
     showSpend: v['show-spend'] ?? false,
     help: v.help ?? false,
   };
@@ -446,12 +459,12 @@ export async function main(
     });
     const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
     const cards = buildCards(shareable, {
-      displayName, drop: opts.drop, cards: opts.cards, opusTitle: opts.opusTitle, artists: opts.artists, showSpend: opts.showSpend,
+      displayName, drop: opts.drop, cards: opts.cards, opusTitle: opts.opusTitle, artists: opts.artists, showSpend: opts.showSpend, genre: opts.genres[0] ?? 'mixed',
     });
 
     deps.onCards?.(cards);
     const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
-    await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year, soundtrack: opts.music ? composeSoundtrack(shareable) : null }));
+    await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year, soundtrack: opts.music ? composeSoundtrack(shareable, opts.genres) : null }));
 
     // 5. Summary. It obeys the sharing level too: terminal output gets pasted into chats and issues.
     const full = opts.share === 'full';

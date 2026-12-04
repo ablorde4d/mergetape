@@ -186,7 +186,11 @@ the tempo follows your commits per active day, the key turns minor when fixes, t
 outnumber features, your musician match sets the groove (Quincy Jones swings, Daft Punk goes four on the
 floor, Brian Eno drops the drums), each credited agent plays its own instrument at a level set by its share
 of commits (Claude on piano, Codex on bass, Gemini on bells…), each month gets two bars with its own
-energy, and your busiest month gets the drop. Late-night years come out lo-fi. The same year always makes
+energy, and your busiest month gets the drop. Pick your genres with `--genre hiphop,rnb,jazz,classical`
+(also `rock`, `electronic`; `rap`, `r&b` and `edm` work too): the song gets an arrangement per genre
+(boom-bap with an 808, half-time R&B with snaps, swing with a walking bass, strings and piano) and the
+story page switches between them; the first genre also names your musician (the Conductor is Dr. Dre in
+hip-hop, Duke Ellington in jazz, Leonard Bernstein in classical). Late-night years come out lo-fi. The same year always makes
 the same song. It's synthesised in the browser from the shared numbers alone, with no samples and no
 third-party music; "download the song" saves it as a WAV for your story or video.
 

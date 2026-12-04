@@ -30,13 +30,26 @@ describe('composeSoundtrack', () => {
 
   it('takes its groove from the musician, its mood from the genre and its tempo from the pace', () => {
     const conductor = score({ musician: { id: 'conductor', runnerUp: null } });
-    expect(conductor.style).toBe('swing');
-    expect(score({ musician: { id: 'ambient', runnerUp: null } }).style).toBe('ambient');
+    expect(conductor.arrangements[0]!.style).toBe('swing');
+    expect(score({ musician: { id: 'ambient', runnerUp: null } }).arrangements[0]!.style).toBe('ambient');
     expect(score({ genre: [{ prefix: 'fix', pct: 60 }, { prefix: 'feat', pct: 30 }] }).mode).toBe('minor');
     expect(score({ genre: [{ prefix: 'feat', pct: 60 }, { prefix: 'fix', pct: 30 }] }).mode).toBe('major');
     const slow = score({ musician: { id: 'conductor', runnerUp: null }, activeDays: 300, commits: { ...sensitiveStats().commits, total: 300 } });
-    expect(slow.bpm).toBeLessThan(conductor.bpm);
-    expect(slow.bpm).toBeGreaterThanOrEqual(96);
+    expect(slow.arrangements[0]!.bpm).toBeLessThan(conductor.arrangements[0]!.bpm);
+    expect(slow.arrangements[0]!.bpm).toBeGreaterThanOrEqual(96);
+  });
+
+  it('arranges the song once per chosen genre, each with its own groove and tempo range', () => {
+    const stats = filterStats(sensitiveStats(), 'minimal', { showSpend: false });
+    const s = composeSoundtrack(stats, ['hiphop', 'rnb', 'jazz', 'classical'])!;
+    expect(s.arrangements.map((a) => [a.genre, a.label, a.style])).toEqual([
+      ['hiphop', 'hip-hop', 'boombap'], ['rnb', 'R&B', 'rnb'], ['jazz', 'jazz', 'jazz'], ['classical', 'classical', 'classical'],
+    ]);
+    const hiphop = s.arrangements[0]!.bpm;
+    expect(hiphop).toBeGreaterThanOrEqual(84);
+    expect(hiphop).toBeLessThanOrEqual(98);
+    expect(composeSoundtrack(stats, ['rock'])!.arrangements[0]!.style).toBe('backbeat');
+    expect(composeSoundtrack(stats)!.arrangements.map((a) => a.genre)).toEqual(['mixed']);
   });
 
   it('goes lo-fi for late-night years', () => {
@@ -64,6 +77,14 @@ describe('story page soundtrack', () => {
     expect(html).toContain('data-name="mergetape-2026.wav"');
     expect(html).not.toContain('"agent":"</script>"');
     expect(html).toContain('\\u003c/script>');
+  });
+
+  it('offers a genre switch only when there is more than one arrangement', () => {
+    const one = renderHtml(cards, { displayName: 'Ada', year: 2026, soundtrack: composeSoundtrack(stats) });
+    expect(one).not.toContain('id="genre"');
+    const many = renderHtml(cards, { displayName: 'Ada', year: 2026, soundtrack: composeSoundtrack(stats, ['hiphop', 'rnb']) });
+    expect(many).toContain('<button type="button" data-i="0" aria-pressed="true">hip-hop</button>');
+    expect(many).toContain('data-i="1" aria-pressed="false">R&amp;B</button>');
   });
 
   it('leaves the player out with no soundtrack', () => {

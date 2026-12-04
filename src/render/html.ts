@@ -99,7 +99,11 @@ function cardHtml(c: Card): string {
 export function renderHtml(cards: Card[], meta: { displayName: string; year: number; soundtrack?: Score | null }): string {
   const song = meta.soundtrack ?? null;
   const player = song
-    ? `<div class="player" id="player"><button id="play" type="button">\u25B6 play your year</button><button id="dl" type="button" data-name="mergetape-${meta.year}.wav">\u2193 download the song</button></div>
+    ? `<div class="player" id="player"><button id="play" type="button">\u25B6 play your year</button>${
+        song.arrangements.length > 1
+          ? `<span id="genre" role="group" aria-label="Genre">${song.arrangements.map((a, i) => `<button type="button" data-i="${i}" aria-pressed="${i === 0}">${esc(a.label)}</button>`).join('')}</span>`
+          : ''
+      }<button id="dl" type="button" data-name="mergetape-${meta.year}.wav">\u2193 download the song</button></div>
 <script type="application/json" id="score">${JSON.stringify(song).replace(/</g, '\\u003c')}</script>`
     : '';
   const slides: string[] = [];
@@ -167,6 +171,7 @@ section.break h2 { font-weight: 600; font-size: clamp(40px, 9vw, 120px); margin:
 .player { position: fixed; bottom: 10px; left: 16px; display: flex; gap: 8px; z-index: 3; }
 .player button { font: 12px var(--mono); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); padding: 4px 8px; cursor: pointer; }
 .player button:hover { border-color: var(--accent); color: var(--accent); }
+#genre { display: flex; gap: 4px; flex-wrap: wrap; } #genre button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
 </style>
 </head>
