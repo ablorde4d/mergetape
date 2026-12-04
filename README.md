@@ -4,70 +4,95 @@
 
 ### Your year in code, feat. your agents.
 
-**Spotify Wrapped for engineers who ship with AI.** One command turns your git history and your
-Claude, Codex and Gemini sessions into a deck of shareable cards, styled like the liner notes
-of an album you made with your agents.
+**A year-in-review for engineers who ship with AI: like Spotify Wrapped, styled as album liner notes.**
+One command reads your local git history and AI coding sessions (Claude Code, Codex, Gemini CLI and more)
+and makes an interactive slideshow plus shareable PNG stat cards. It runs locally, uploads nothing, and
+by default leaves out repo names, file paths, ticket IDs and prompts.
 
-[![MIT licence](https://img.shields.io/badge/licence-MIT-c0502e)](LICENSE)
+[![MIT license](https://img.shields.io/badge/license-MIT-c0502e)](LICENSE)
 ![Node 20+](https://img.shields.io/badge/node-%E2%89%A520-241c14)
 ![Runs locally](https://img.shields.io/badge/runs-locally-4f7a3a)
 
-<img src="docs/examples/hero-square.png" alt="The single: 15,400 commits, one every 34 minutes, 75% feat. your agents" width="270">
-<img src="docs/examples/credits-square.png" alt="The credits: Ada Example feat. Claude, Codex, with each agent's share" width="270">
-<img src="docs/examples/orchestra-square.png" alt="Most agents at once: 9, and 31 counting subagents" width="270">
-<br>
-<img src="docs/examples/studio-time-square.png" alt="Total agent hours: 5,400, 0.62 years of round-the-clock work" width="270">
-<img src="docs/examples/musician-square.png" alt="The musician you're most like: T-Pain, the Human-Robot Duo, with a touch of Dr. Dre" width="270">
-<img src="docs/examples/back-cover-square.png" alt="The tracklist: MERGETAPE '26, eight numbered highlights" width="270">
-
-<sub>Every card above comes from a made-up year. Yours comes from your own history.</sub>
-
 </div>
 
-## Make yours
-
-```
+```bash
 npx github:ablorde4d/mergetape
 ```
 
-Run it inside any repo you've committed to (Node 20 or newer). Open `mergetape-2026/index.html` for the
-click-through story, or grab the PNGs from `mergetape-2026/cards`. There's no account, no signup and no
-upload.
+Run it inside any git repo (Node 20 or newer), or repeat `--repo <path>` to combine repos. The first run
+builds mergetape from this repo in about 15 seconds and is cached after that. Keep the `github:` prefix:
+mergetape isn't on npm, so a package named `mergetape` there isn't this one. Open
+`mergetape-2026/index.html` for the click-through deck, or grab the PNGs from `mergetape-2026/cards`.
+
+<div align="center">
+
+<img src="docs/examples/hero-square.png" alt="The single: 15,400 commits, one every 34 minutes, 75% feat. your agents" width="260">
+<img src="docs/examples/credits-square.png" alt="The credits: Ada Example feat. Claude, Codex, with each agent's share" width="260">
+<img src="docs/examples/orchestra-square.png" alt="Most agents at once: 9, and 31 counting subagents" width="260">
+<br>
+<img src="docs/examples/studio-time-square.png" alt="Total agent hours: 5,400, 0.62 years of round-the-clock work" width="260">
+<img src="docs/examples/musician-square.png" alt="The musician you're most like: T-Pain, the Human-Robot Duo, with a touch of Dr. Dre" width="260">
+<img src="docs/examples/back-cover-square.png" alt="The tracklist: MERGETAPE '26, eight numbered highlights" width="260">
+
+<sub>Sample cards from a made-up year, at the default `minimal` sharing level: no repo names, paths, ticket IDs or prompts.</sub>
+
+</div>
+
+## Private by default
+
+- **Runs locally; nothing is uploaded.** No account, no telemetry, and nothing written outside the output
+  folder. The only network calls are read-only GitHub API queries (to match agent-authored commits to your
+  pull requests, count unmerged pull requests, and read merged-PR files on blob-less clones). Pass
+  `--no-github` for none at all.
+- **Safe to share by default (`--share minimal`).** Cards show counts, dates, languages, your display name
+  and recognized agent and model names. They never show repo names, folder paths, commit subjects, branch
+  names, ticket IDs, emails, pull request titles, teammates or prompts. Opt into more with
+  `--share standard` or `--share full`.
+- **Enforced before anything renders, terminal included.** The cards only ever receive the stats your
+  sharing level allows, and the terminal summary leaves out repo names, paths, emails and raw error
+  details at `minimal` and `standard`, so it's safe to paste.
+- **Spend is opt-in.** The studio-bill card stays off at every level unless you pass `--show-spend`.
 
 ## Your year, as an album
 
 **Side A: you**
 
-- **The single:** your commit count, one every N minutes, and how much of it was feat. your agents.
-- **The credits:** you, feat. every agent that co-wrote with you, as liner notes.
-- **Your hit single:** the day you shipped the most.
-- **After hours:** everything you committed between midnight and 5 AM.
-- **Longest streak:** a year of squares, one a day.
-- **Your genre:** are you `feat`, `fix` or `test`?
-- **Lines on the record,** **Opening & closing track,** **Remixes** (your reverts) and **B-sides** (the PRs that never made the album).
+- **The single:** total commits, your average pace, and the share made with agents.
+- **The credits:** you, `feat.` every agent that co-wrote commits with you.
+- **Your hit single & after hours:** your busiest day, and your midnight-to-5 AM commits.
+- **Longest streak & genre:** your longest run of days with a commit, on a year-long heatmap, plus your mix
+  of conventional-commit prefixes (`feat`, `fix`, `test` and so on).
+- **Plus:** lines added and deleted, your first and last commits of the year, **Remixes** (reverts) and
+  **B-sides** (pull requests closed without merging).
 
 **Side B: the band**
 
-- **Most agents at once:** your biggest orchestra, with and without subagents.
-- **Total agent hours:** every session added up. Some people clock *years* of round-the-clock agent time.
-- **How you use each agent:** who plans, who builds, who fixes, who tests.
-- **Models on your record:** the day each model first co-authored a commit.
-- **Prompts sent,** **hours with your agents**, and, if you ask for it, **the studio bill**: what it would cost at API list prices.
+- **Most agents at once:** peak concurrent sessions, with and without subagents.
+- **Total agent hours:** parallel sessions summed, each capped at 12 hours so an idle tab doesn't inflate it.
+- **How you use each agent:** each agent's share of plan, build, fix, review and test work, worked out
+  locally from your first prompts. Prompt text never leaves your machine.
+- **Models on your record:** the first date each recognized model co-authored a commit.
+- **Plus:** prompts sent, hours with at least one agent open, and an opt-in **studio bill**
+  (`--show-spend`): your token usage at API list prices.
 
 **Bonus tracks**
 
-- **Your magnum opus:** the project you poured the most into.
-- **The musician you're most like:** matched on how you actually work (see below).
-- **The tracklist:** a back cover with your eight best numbers.
+- **Your magnum opus:** the ticket or initiative with the most commits and agent sessions. The ticket key
+  is hidden at `minimal`; name it yourself with `--opus-title`.
+- **The musician you're most like:** matched on how you work (see below).
+- **The tracklist:** a back cover with up to eight highlights.
 
-You get ten cards by default and twenty-one with `--cards all`, each as a 1080×1080 square and a
-1080×1920 story.
+You get up to 10 cards by default, or up to 21 with `--cards all`. Cards with no data are skipped, and
+`--show-spend` adds the studio bill. Each comes as a 1080×1080 square for feeds and a 1080×1920 vertical
+image for stories.
 
 ## Which musician are you?
 
-Fourteen archetypes, matched on numbers, not vibes. Run a dozen agents at once and you're **The
-Conductor**. Commit like it's a job and you're **The Steady Hand**. Most of your commits land after
-midnight? **The Night Shift**. Pick the genre you actually listen to, so the name means something:
+Fourteen archetypes, matched by a fixed rule table: no AI model, just your numbers. Run 10 or more agents at
+once and you're **The Conductor**. Land a quarter of your commits between midnight and 5 AM? **The Night
+Shift**. Average 40 or more commits per active day and you're **The Three-Chord Punk**. Pick a genre with
+`--genre` so the artist means something to you, or pass `--no-artists` for archetypes only. The names are
+for fun; no artist endorses mergetape.
 
 | `--genre` | The Conductor | The Night Shift | The Three-Chord Punk |
 |---|---|---|---|
@@ -80,21 +105,30 @@ midnight? **The Night Shift**. Pick the genre you actually listen to, so the nam
 
 ## Every agent gets a credit
 
-Claude Code · Codex (CLI, app and cloud) · Gemini CLI · Antigravity · Copilot · Cursor · Aider · Jules ·
-Devin · Amp · OpenCode, plus any agent you name with `--agent`. Sessions come from your local logs or
-[agentsview](https://github.com/kenn-io/agentsview).
+- **Commit credits:** Claude, Codex (CLI, app and cloud), Gemini, Antigravity, Copilot, Cursor, Aider,
+  Jules, Devin, Amp and OpenCode, plus any agent or model you add with `--agent`.
+- **Session logs** (hours, concurrency, roles): Claude Code, Codex, Gemini CLI and Antigravity directly, any
+  agent archived in [agentsview](https://github.com/kenn-io/agentsview), or your own list with
+  `--sessions-file`.
 
-Credit goes on evidence: a co-author line, an agent's cloud branch, or the agent's own `git commit`.
-mergetape never guesses from who happened to be running. Agents that don't sign their work still get
-their due, and agents that did nothing get none.
+A named credit needs evidence: a `Co-authored-by` line, an agent's cloud branch, an agent-authored commit
+in a pull request you opened, or the `git commit` command in one agent's session log. An open session on
+its own never earns a named credit; it counts only as "an agent". So agents that don't sign their commits
+still get credit when the logs prove it, and idle agents get none.
 
-## Private by default
+## FAQ
 
-- **It runs on your machine.** Nothing is uploaded. The only network calls are reads from the GitHub API.
-- **It shares numbers only, by default.** The `minimal` level shows no repo names, ticket IDs, emails,
-  file paths or prompts. You can turn more on with `--share`.
-- **Every number can be checked.** Each card's footer carries a fingerprint of exactly what it shows.
-- **Spend is off unless you ask** with `--show-spend`.
+**Why do my Claude Code hours only cover the last month?** Claude Code deletes its local logs after 30
+days by default. The commit cards still cover the whole year; to keep a year of sessions, use
+[agentsview](https://github.com/kenn-io/agentsview) or raise `cleanupPeriodDays` in
+`~/.claude/settings.json`.
+
+**My team squash-merges. Will my count look low?** Yes: counts come from the default branch, so a
+squash-merged pull request is one commit, and agent commits squashed away can't be matched to you.
+
+**How is this different from other git stats?** It puts your git history together with your agents'
+session logs, credits agents on evidence even when they don't sign their commits, and makes cards that
+are safe to share without uploading your history anywhere.
 
 ---
 
@@ -121,8 +155,8 @@ Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-
 Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
 ```
 
-mergetape installs straight from this repository: the first run downloads and builds it (about half a
-minute), later runs start from npm's cache. It isn't published on npm, so a package called `mergetape`
+mergetape installs straight from this repository: the first run downloads and builds it (about 15
+seconds), later runs start from npm's cache. It isn't published on npm, so a package called `mergetape`
 there is not this one.
 
 | Flag | What it does | Default |
@@ -147,6 +181,10 @@ there is not this one.
 
 Open `index.html` to preview every card (arrow keys or tap to move), then drop any you don't want and run
 again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
+
+Every number on a card is computed by code and can be reproduced. Each card's footer carries a fingerprint
+(`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it shows, so a shared
+card can be checked against a rerun. It is not a commit id.
 
 ## The deck
 
@@ -374,7 +412,7 @@ npx vitest run
 npx tsc --noEmit
 ```
 
-## Licence
+## License
 
 MIT. Bundled fonts, all under the SIL Open Font License: Source Serif 4
 ([`assets/OFL-SourceSerif4.txt`](assets/OFL-SourceSerif4.txt)), JetBrains Mono
