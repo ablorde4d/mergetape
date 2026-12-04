@@ -97,6 +97,13 @@ describe('main', () => {
     expect(files).toContain('my-notes.txt');
   });
 
+  it('counts a commit once when the same repo is passed twice', async () => {
+    const repo = await fixture();
+    const c = capture();
+    await main(['--repo', repo, '--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', outDir()], {}, c.io, deps);
+    expect(c.out).toMatch(/^3 commits/m);
+  });
+
   it('exits 1 with a one-line message for a folder that is not a git repo', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'not-a-repo-'));
     const c = capture();

@@ -204,8 +204,16 @@ export async function main(
 
   try {
     // 1. git: the backbone. A folder that isn't a repo is a user error, reported in one line.
+    // A commit seen in two repos (the same repo passed twice, a fork, a worktree) counts once.
     const commits: CommitEvent[] = [];
-    for (const repo of opts.repos) commits.push(...(await readCommits(repo, opts.year, caveat)));
+    const seen = new Set<string>();
+    for (const repo of opts.repos) {
+      for (const c of await readCommits(repo, opts.year, caveat)) {
+        if (seen.has(c.sha)) continue;
+        seen.add(c.sha);
+        commits.push(c);
+      }
+    }
 
     const first = opts.repos[0]!;
     const gitName = await gitConfig(first, 'user.name');
