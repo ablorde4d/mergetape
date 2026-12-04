@@ -7,7 +7,7 @@ import type { Shareable } from './share.js';
 /** Every card, in story order. Side A is you, side B the band; the back cover closes the record. */
 export const CARD_IDS = [
   'hero', 'credits', 'biggest-day', 'golden-hour', 'night-owl', 'streak', 'genre', 'areas', 'lines', 'opening-closing',
-  'remixes', 'b-sides', 'tickets', 'cycle', 'bug-feature',
+  'remixes', 'b-sides', 'tickets', 'cycle', 'bug-feature', 'reviews',
   'orchestra', 'hours-with', 'studio-time', 'discography', 'prompts', 'band-roles', 'spend',
   'magnum-opus', 'musician', 'back-cover',
 ] as const;
@@ -21,7 +21,7 @@ export const DEFAULT_CARDS: readonly CardId[] = [
 export type Side = 'A' | 'B' | 'bonus';
 const SIDE: Record<CardId, Side> = {
   hero: 'A', credits: 'A', 'biggest-day': 'A', 'golden-hour': 'A', 'night-owl': 'A', streak: 'A', genre: 'A', areas: 'A',
-  lines: 'A', 'opening-closing': 'A', remixes: 'A', 'b-sides': 'A', tickets: 'A', cycle: 'A', 'bug-feature': 'A',
+  lines: 'A', 'opening-closing': 'A', remixes: 'A', 'b-sides': 'A', tickets: 'A', cycle: 'A', 'bug-feature': 'A', reviews: 'A',
   orchestra: 'B', 'hours-with': 'B', 'studio-time': 'B', discography: 'B', prompts: 'B', 'band-roles': 'B', spend: 'B',
   'magnum-opus': 'bonus', musician: 'bonus', 'back-cover': 'bonus',
 };
@@ -325,6 +325,19 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         ],
       },
       footer: 'from ticket labels and types', track: `${plural(t.bugs, 'bug')}, ${plural(t.features, 'feature')}`,
+    });
+  }
+
+  const rv = s.reviews;
+  if (rv && (rv.given > 0 || rv.agentReviewedPrs.length > 0)) {
+    const [topReviewer] = rv.agentReviewedPrs;
+    out.push({
+      id: 'reviews', label: 'REVIEWS', command: `$ gh search prs --reviewed-by=@me --created=${s.year} | wc -l`,
+      big: fmt(rv.given),
+      caption: [`pull ${rv.given === 1 ? 'request' : 'requests'} you reviewed`, topReviewer ? `${topReviewer.agent} reviewed ${fmt(topReviewer.prs)} of yours` : null]
+        .filter(Boolean).join(' · '),
+      ...(rv.agentReviewedPrs.length ? { lines: rv.agentReviewedPrs.slice(0, 5).map((r) => ({ text: r.agent, value: `${plural(r.prs, 'pull request')} of yours` })) } : {}),
+      footer: 'pull requests opened this year, by GitHub search', track: `${plural(rv.given, 'review')} given`,
     });
   }
 

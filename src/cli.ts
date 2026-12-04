@@ -25,7 +25,7 @@ import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './con
 import { githubConnector } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
-import { githubAccess, linesContributors, readBSides, readLinesOfCode, totalLines } from './extras.js';
+import { githubAccess, linesContributors, readBSides, readLinesOfCode, readReviews, totalLines } from './extras.js';
 import type { Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
@@ -538,10 +538,18 @@ export async function main(
         : null;
       return { ...out, n };
     };
-    const [github, agentLogs, loc, bSides, spend] = await Promise.all([
-      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps),
+    // Review counts: a handful of searches, made only when the reviews card is shown.
+    const readRev = async () => {
+      const out = gathered<never>();
+      const reviews = opts.github && shown.has('reviews')
+        ? await readReviews(opts.year, access, ghDeps, (t, d) => out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }))
+        : null;
+      return { ...out, reviews };
+    };
+    const [github, agentLogs, loc, bSides, spend, reviews] = await Promise.all([
+      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps), readRev(),
     ]);
-    for (const g of [github, agentLogs, loc, bSides, spend]) {
+    for (const g of [github, agentLogs, loc, bSides, spend, reviews]) {
       caveats.push(...g.caveats);
       log.push(...g.log);
     }
@@ -575,6 +583,7 @@ export async function main(
       bSides: bSides.n,
       spend: spend.spend,
       tickets,
+      reviews: reviews.reviews,
     });
     const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
     const cards = buildCards(shareable, {

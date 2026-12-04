@@ -29,6 +29,12 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(JSON.stringify(f)).not.toContain('123456789');
   });
 
+  it('reviews: counts, and agent names from the built-in list only below full', () => {
+    expect(filterStats(sensitiveStats(), 'minimal').reviews).toEqual({ given: 1532, agentReviewedPrs: [{ agent: 'Copilot', prs: 210 }, { agent: 'Codex', prs: 1 }] });
+    expect(filterStats(sensitiveStats(), 'standard').reviews!.agentReviewedPrs.map((r) => r.agent)).toEqual(['Copilot', 'Codex']);
+    expect(filterStats(sensitiveStats(), 'full').reviews!.agentReviewedPrs).toHaveLength(3);
+  });
+
   it('tickets: counts at minimal, project names from standard, the opus ticket title only at full', () => {
     const min = filterStats(sensitiveStats(), 'minimal');
     expect(min.tickets).toEqual({ completed: 120, withAgents: 84, medianDays: 3.5, timed: 110, fromCreated: 10, bugs: 40, features: 60 });

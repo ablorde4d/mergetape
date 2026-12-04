@@ -62,6 +62,7 @@ export function sensitiveStats(): YearStats {
     completed: 120, withAgents: 84, medianDays: 3.5, timed: 110, fromCreated: 10, bugs: 40, features: 60,
     projects: [{ name: 'CANARY-TICKET-PROJECT', tickets: 70 }, { name: 'Web', tickets: 50 }],
   },
+  reviews: { given: 1532, agentReviewedPrs: [{ agent: 'Copilot', prs: 210 }, { agent: 'Codex', prs: 1 }, { agent: 'CANARY-AGENT', prs: 3 }] },
   musician: { id: 'duo', runnerUp: 'conductor' },
   musicianScores: [{ id: 'duo', score: 1.25 }, { id: 'conductor', score: 1.1 }, { id: 'night', score: 1.02 }],
   monthly: [800, 900, 2100, 1500, 1400, 1300, 1200, 1250, 1350, 1300, 1200, 1100],

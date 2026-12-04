@@ -48,7 +48,8 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 
 - **Runs locally; nothing is uploaded.** No account, no telemetry, and nothing written outside the output
   folder. The only network calls are read-only GitHub API queries (to match agent-authored commits to your
-  pull requests, count unmerged pull requests, and read merged-PR files on blob-less clones). Pass
+  pull requests, count unmerged pull requests, read merged-PR files on blob-less clones, and count
+  reviews for the reviews card). Pass
   `--no-github` for none at all. Ticket cards come from a file you export from your tracker; mergetape
   never asks a tracker for anything.
 - **Safe to share by default (`--share minimal`).** Cards show counts, dates, languages, your display name
@@ -89,7 +90,7 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 - **The musician you're most like:** matched on how you work (see below).
 - **The tracklist:** a back cover with up to eight highlights.
 
-You get up to 10 cards by default, or up to 21 with `--cards all`. Cards with no data are skipped,
+You get up to 10 cards by default, or up to 22 with `--cards all`. Cards with no data are skipped,
 `--show-spend` adds the studio bill, and `--tickets` adds three ticket cards to `--cards all`. Each comes as a 1080×1080 square for feeds and a 1080×1920 vertical
 image for stories.
 
@@ -293,6 +294,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `b-sides` | B-sides | GitHub | your pull requests created in the year and closed without merging | minimal |
 | `tickets` | Tickets shipped | `--tickets` | your tickets completed in the year (not cancelled, won't-do or duplicate), and the share named by an agent-assisted commit of yours or an agent session's branch | minimal (project names: standard) |
 | `cycle` | From ticket to merge | `--tickets` | median days from started to completed, or from created when a ticket has no start date | minimal |
+| `reviews` | Reviews | GitHub | pull requests created in the year that you reviewed and didn't open, and for each agent reviewer, how many of your pull requests it reviewed (GitHub search counts, exact past 1,000). Skipped with `--no-github` | minimal |
 | `bug-feature` | Bugs vs. features | `--tickets` | completed tickets labelled or typed bug, defect or incident, against feature, story or enhancement | minimal |
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
@@ -430,7 +432,7 @@ prints the details.
 | Source | Read from | Gives |
 |---|---|---|
 | git (required) | `git log` on each repo's default branch | commits, co-author lines, files touched, time of day |
-| GitHub (optional) | GitHub GraphQL API, reads only | who opened the PR each agent-authored commit landed in; your closed-unmerged PR count (B-sides); merged-PR files for line counts on blob-less clones |
+| GitHub (optional) | GitHub GraphQL API, reads only | who opened the PR each agent-authored commit landed in; your closed-unmerged PR count (B-sides); merged-PR files for line counts on blob-less clones; with the reviews card shown, six search counts: pull requests you reviewed, and yours reviewed by each agent reviewer (see below) |
 | Claude Code (optional) | `~/.claude/projects/*/*.jsonl` | sessions, hours, models, output tokens |
 | Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (plain or `.zst`, as the Codex app writes them) | sessions, hours, models, output tokens, the `git commit` commands each session ran |
 | Codex on another machine (optional) | `--codex-logs <dir>`: a copy of that machine's `~/.codex/sessions` (and `archived_sessions`) | the same, for the Codex app or CLI on a laptop you don't run mergetape on |
@@ -520,6 +522,11 @@ npx github:ablorde4d/mergetape --agent 'Llama=^local-llama' --agent 'HouseBot=@a
 
 **Please send samples.** If your agent's commits look different from the table, open an issue or PR with a
 real `Co-authored-by` line or author (name and email), so the rule can be added or marked verified.
+
+**Agent reviewers.** The reviews card searches your pull requests for reviews by these GitHub logins:
+`copilot-pull-request-reviewer` (Copilot), `chatgpt-codex-connector` (Codex), `claude` (Claude),
+`gemini-code-assist` (Gemini) and `cursor` (Cursor). None is checked against real reviews yet. A login
+GitHub won't search is left off the card with a caveat.
 
 ## Contributing a connector
 

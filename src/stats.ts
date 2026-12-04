@@ -64,6 +64,8 @@ export type YearStats = {
   magnumOpus: MagnumOpus | null;
   /** From `--tickets` files: your tickets completed in the year. Counts at `minimal`, project names from `standard`. */
   tickets: TicketStats | null;
+  /** Pull requests you reviewed, and yours each agent reviewed (GitHub search counts). Agent names are built-in. */
+  reviews: { given: number; agentReviewedPrs: { agent: string; prs: number }[] } | null;
   musician: { id: string; runnerUp: string | null };
   /** Every musician rule that fired, best first: the card draws the runners-up as bars. */
   musicianScores: { id: string; score: number }[];
@@ -158,6 +160,7 @@ export function computeStats(input: {
   spend?: YearStats['spend'];
   /** Every ticket read from `--tickets` files, and the ones that are yours. */
   tickets?: { all: Ticket[]; mine: Ticket[] } | null;
+  reviews?: YearStats['reviews'];
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
@@ -302,6 +305,7 @@ export function computeStats(input: {
     bandRoles: bandRoles(input.sessions),
     magnumOpus: opus,
     tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
+    reviews: input.reviews ?? null,
     musician,
     musicianScores: musicianScores(musicianInput),
     monthly: monthly(mine),

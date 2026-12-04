@@ -11,8 +11,8 @@ const byId = (s: YearStats, level: Level = 'full', opts: Partial<CardOptions> = 
   Object.fromEntries(cards(s, level, { cards: 'all', ...opts }).map((c) => [c.id, c]));
 
 describe('the deck', () => {
-  it('has 24 cards and a back cover, ten of them by default', () => {
-    expect(CARD_IDS).toHaveLength(25);
+  it('has 25 cards and a back cover, ten of them by default', () => {
+    expect(CARD_IDS).toHaveLength(26);
     expect(DEFAULT_CARDS).toHaveLength(10);
     expect(DEFAULT_CARDS.every((id) => CARD_IDS.includes(id))).toBe(true);
   });
@@ -182,6 +182,19 @@ describe('card copy', () => {
     expect(byId(st)['bug-feature']).toBeUndefined();
   });
 
+  it('reviews: the pull requests you reviewed, and each agent that reviewed yours', () => {
+    expect(byId(sensitiveStats(), 'minimal').reviews).toMatchObject({
+      label: 'REVIEWS', big: '1,532', caption: 'pull requests you reviewed · Copilot reviewed 210 of yours', side: 'A', track: '1,532 reviews given',
+      lines: [{ text: 'Copilot', value: '210 pull requests of yours' }, { text: 'Codex', value: '1 pull request of yours' }],
+    });
+    const st = sensitiveStats();
+    st.reviews = { given: 1, agentReviewedPrs: [] };
+    expect(byId(st).reviews).toMatchObject({ big: '1', caption: 'pull request you reviewed' });
+    expect(byId(st).reviews!.lines).toBeUndefined();
+    st.reviews = { given: 0, agentReviewedPrs: [] };
+    expect(byId(st).reviews).toBeUndefined();
+  });
+
   it('musician: the artist, and the two runners-up with their scores, or archetypes with --no-artists', () => {
     expect(c.musician).toMatchObject({ big: 'Daft Punk', caption: 'Humans and robots, making the record together.' });
     expect(c.musician!.lines).toEqual([{ accent: 'archetype', text: 'The Human-Robot Duo' }, { accent: 'with a touch of', text: 'Quincy Jones' }]);
@@ -233,7 +246,7 @@ describe('card copy', () => {
       agentsCredited: [], topModels: [], activeDays: 0, longestStreak: null, busiestMonth: null, latestNight: null, topLanguages: [],
       topAreas: [], repos: [], agentSessions: null, minutesPerCommit: null, daysElapsed: 1, biggestDay: null, goldenHour: null, nightOwl: null,
       weeklyGrid: [], genre: [], remixes: 0, openingClosing: null, modelDebuts: [], orchestra: null, studioTime: null, prompts: null,
-      lines: null, bSides: null, spend: null, bandRoles: [], magnumOpus: null, tickets: null,
+      lines: null, bSides: null, spend: null, bandRoles: [], magnumOpus: null, tickets: null, reviews: null,
     };
     expect(cards(s, 'full', { cards: 'all', showSpend: true })).toEqual([]);
   });

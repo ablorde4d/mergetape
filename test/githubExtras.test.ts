@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { countBSides, mergedPrFiles, PR_FILES_LIMIT } from '../src/connectors/githubExtras.js';
+import { countBSides, countReviews, mergedPrFiles, PR_FILES_LIMIT } from '../src/connectors/githubExtras.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const noSleep = async () => {};
@@ -81,5 +81,36 @@ describe('mergedPrFiles', () => {
     const f = fake(() => json({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }));
     const out = await mergedPrFiles({ repos, login: 'ada-example', year: 2026, token: 't' }, { fetch: f.impl, sleep: noSleep });
     expect(out.cappedMonths).toBe(12);
+  });
+});
+
+describe('countReviews', () => {
+  const input = { login: 'ada-example', year: 2026, token: 't' };
+  const counts: Record<string, number> = {
+    'is:pr reviewed-by:ada-example -author:ada-example': 4321,
+    'reviewed-by:copilot-pull-request-reviewer': 1200,
+    'reviewed-by:chatgpt-codex-connector': 7,
+    'reviewed-by:claude ': 0,
+  };
+  const answer = (c: Call) => {
+    const q = String(c.variables.q);
+    const hit = Object.entries(counts).find(([k]) => q.includes(k));
+    if (q.includes('reviewed-by:cursor')) return json({ errors: [{ message: 'The listed users cannot be searched' }] });
+    return json({ data: { search: { issueCount: hit ? hit[1] : 2 } } });
+  };
+
+  it('one search for your reviews and one per agent reviewer, counts exact past 1,000, agents with none left out', async () => {
+    const f = fake(answer);
+    const r = await countReviews(input, { fetch: f.impl, sleep: noSleep });
+    expect(r).toEqual({ given: 4321, agentReviewedPrs: [{ agent: 'Copilot', prs: 1200 }, { agent: 'Codex', prs: 7 }, { agent: 'Gemini', prs: 2 }], failed: ['cursor'] });
+    expect(f.calls).toHaveLength(6);
+    expect(f.calls[0]!.variables.q).toBe('is:pr reviewed-by:ada-example -author:ada-example created:2026-01-01..2026-12-31');
+    expect(f.calls.map((c) => c.variables.q)).toContain('is:pr author:ada-example reviewed-by:claude created:2026-01-01..2026-12-31');
+    expect(f.maxInFlight).toBeLessThanOrEqual(4);
+  });
+
+  it('throws when the search for your own reviews fails', async () => {
+    const f = fake((c) => (String(c.variables.q).includes('-author:') ? json({}, 503) : answer(c)));
+    await expect(countReviews(input, { fetch: f.impl, sleep: noSleep })).rejects.toThrow('GitHub returned an error');
   });
 });

@@ -38,6 +38,7 @@ type MinimalStats = {
   spend?: YearStats['spend'];
   bandRoles: YearStats['bandRoles'];
   magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key' | 'title' | 'project'> & { key?: string; title?: string; project?: string } | null;
+  reviews: YearStats['reviews'];
   tickets: Omit<NonNullable<YearStats['tickets']>, 'projects'> & { projects?: NonNullable<YearStats['tickets']>['projects'] } | null;
   musician: YearStats['musician'];
   musicianScores: YearStats['musicianScores'];
@@ -154,6 +155,10 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
           completed: s.tickets.completed, withAgents: s.tickets.withAgents, medianDays: s.tickets.medianDays, timed: s.tickets.timed,
           fromCreated: s.tickets.fromCreated, bugs: s.tickets.bugs, features: s.tickets.features,
         }
+      : null,
+    // Counts, and agent names from the built-in reviewer list only.
+    reviews: s.reviews
+      ? { given: s.reviews.given, agentReviewedPrs: s.reviews.agentReviewedPrs.filter((r) => KNOWN_AGENTS.has(r.agent)).map((r) => ({ agent: r.agent, prs: r.prs })) }
       : null,
     musician: copy(s.musician),
     musicianScores: copy(s.musicianScores),
