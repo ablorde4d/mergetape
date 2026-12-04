@@ -112,4 +112,18 @@ describe('computeStats: top-level vs including subagents', () => {
     expect(d.orchestra).toEqual({ top: { peak: 4, date: '2026-03-01' }, all: null });
     expect(d.studioTime).toEqual({ topHours: 3.8, allHours: null });
   });
+
+  it('reports them from an export file, which marks subagents', () => {
+    const file = sessions.map((x) => ({ ...x, source: 'file' as const, topLevel: x.topLevel ?? true }));
+    const f = computeStats({ year: 2026, commits: [], sessions: file, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
+    expect(f.orchestra).toEqual(st.orchestra);
+    expect(f.studioTime).toEqual(st.studioTime);
+  });
+
+  it('still leaves them out when plain Claude Code or Codex logs are mixed in', () => {
+    const mixed = [...sessions.map((x) => ({ ...x, source: 'file' as const, topLevel: x.topLevel ?? true })), { ...sessions[0]!, sessionId: 'plain', source: 'codex' as const, topLevel: undefined }];
+    const m = computeStats({ year: 2026, commits: [], sessions: mixed, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
+    expect(m.orchestra!.all).toBeNull();
+    expect(m.studioTime!.allHours).toBeNull();
+  });
 });

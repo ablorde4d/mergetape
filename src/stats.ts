@@ -174,7 +174,11 @@ export function computeStats(input: {
   const topSessions = input.sessions.filter(isTopLevel);
   const topPeak = peakConcurrency(topSessions);
   // Only agentsview marks subagents; sessions read straight from Claude Code or Codex logs can't.
-  const subagentsKnown = input.sessions.some((s) => s.source === 'agentsview');
+  // Subagent figures need a source that marks subagents: agentsview, or (with no plain Claude Code/Codex log
+  // reader in the mix, which can't tell them apart) any source that flags one, such as an export file.
+  const plainLogs = input.sessions.some((s) => s.source === 'claude-code' || s.source === 'codex');
+  const subagentsKnown =
+    input.sessions.some((s) => s.source === 'agentsview') || (!plainLogs && input.sessions.some((s) => s.topLevel === false));
   const allPeak = subagentsKnown ? peakConcurrency(input.sessions) : null;
   const commits = {
     total: mine.length,
