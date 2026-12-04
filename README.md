@@ -3,10 +3,13 @@
 Your year in code, feat. your agents.
 
 A "Wrapped"-style year in review for engineers, built from your git history, your pull requests and your
-AI coding-agent sessions. It writes a click-through story page and PNG cards sized for sharing.
+AI coding-agent sessions. It writes a click-through story page and PNG cards sized for sharing, styled
+like liner notes written in git: a deck of 21 cards and a back cover, ten of them shown by default.
 
-Runs locally. Nothing is uploaded. The only network call is to the GitHub API, and only when it's needed
-(see below).
+Runs locally. Nothing is uploaded. The only network calls are reads from the GitHub API (see below).
+Every number on a card is computed by code and can be reproduced; each card's footer carries a
+fingerprint (`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it
+shows. It is not a commit id.
 
 ```
 $ npx mergetape --repo ~/code/example-app
@@ -14,10 +17,10 @@ $ npx mergetape --repo ~/code/example-app
 mergetape 2026 · Ada Example
 
 1,284 commits: 402 by you, 812 with your agents, 70 by your agents
-Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 0 · claude-code: 96 · codex: 12
+Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude-code: covered by agentsview · codex: covered by agentsview · lines: git (2.1 s)
 Sharing level: minimal
-Cards (8): hero, feat, models, agent-hours, streak, busiest-month, late-night, languages
-Wrote ./mergetape-2026/index.html and 16 PNG cards in ./mergetape-2026/cards
+Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
+Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
 ```
 
 The hero card is your commit count. Agents are credited like guest artists: **Ada Example (feat. Claude, Codex)**.
@@ -41,18 +44,99 @@ npx mergetape [options]
 | `--email <addr>` | Another email that is you; repeatable | `git config user.email` |
 | `--github-login <login>` | Your GitHub login; repeatable | the login of your GitHub token |
 | `--share minimal\|standard\|full` | How much the outputs may show (below) | `minimal` |
-| `--drop <id,id>` | Leave cards out | none |
+| `--cards default\|all\|<id,id>` | Which cards: the ten marked ★ below, every card, or the ids you list | `default` |
+| `--drop <id,id>` | Leave cards out of that set | none |
+| `--opus-title "<text>"` | Your own name for the magnum-opus card (shown at every level, since you typed it) | |
+| `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
+| `--show-spend` | Add the studio-bill card: your agents' tokens at API list prices. Off unless you ask, at every level | |
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
 | `--no-github` | Don't call the GitHub API | |
 | `--no-agents` | Don't read local agent session logs | |
 | `--no-agentsview` | Don't use agentsview; read Claude Code and Codex logs directly | |
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
 
-Card ids for `--drop`: `hero`, `feat`, `models`, `agent-hours`, `streak`, `busiest-month`, `late-night`,
-`languages`, `areas`.
-
 Open `index.html` to preview every card (arrow keys or tap to move), then drop any you don't want and run
 again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
+
+## The deck
+
+Side A is you, side B is the band (your agents), then the bonus tracks. ★ = shown by default. "Level"
+is the lowest sharing level at which the card can appear; a card with no data is left out.
+
+| id | Card | From | Rule | Level |
+|---|---|---|---|---|
+| `hero` ★ | The single | git | your counted commits, "one every N minutes" over the year so far, and the share made with agents | minimal |
+| `credits` ★ | You feat. your agents | git | agents credited on your commits, as `feat(claude)` lines | minimal (your `--agent` names from standard) |
+| `biggest-day` ★ | Your hit single | git | the local date with the most commits; ties go to the earliest | minimal |
+| `golden-hour` | When you peak | git | the local hour with the most commits you wrote yourself (not agent-authored) | minimal |
+| `night-owl` ★ | After hours | git | commits you wrote yourself between midnight and 5 AM local time, and their share of the year | minimal |
+| `streak` | Longest streak | git | longest run of days with a commit, plus a 53-week grid in five shades | minimal |
+| `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
+| `areas` | Where you lived | git | top-level folders by commits | standard |
+| `lines` | Lines on the record | git or GitHub | lines written and deleted (see below) | minimal |
+| `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
+| `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
+| `b-sides` | B-sides | GitHub | your pull requests created in the year and closed without merging | minimal |
+| `orchestra` ★ | Most agents at once | agentsview | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
+| `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
+| `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
+| `discography` | Models on your record | git | the first day each recognised model appeared as a co-author; up to 12 | minimal |
+| `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
+| `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions: median minutes and prompts, and the share of first prompts that read as plan, build, fix, review or test. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
+| `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
+| `magnum-opus` ★ | Your magnum opus | git + agentsview | the ticket key (`EX-123`) with the most commits + 10 × sessions, from commit subjects and session branches: commits, sessions, weeks | minimal as "Untitled"; the key from standard; `--opus-title` always |
+| `musician` ★ | The musician you're most like | your stats | see below | minimal |
+| `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
+
+Sessions are capped at 12 hours each, so a session resumed days later doesn't count as days.
+
+### The musician you're most like
+
+An ordered rule table in [`src/musicians.ts`](src/musicians.ts). Each rule scores how far past its
+threshold you are (value ÷ threshold); the highest wins, ties go to the earlier rule, and a second rule
+that fired shows as "with a touch of …".
+
+| Artist | Archetype | When |
+|---|---|---|
+| Daft Punk | The Human-Robot Duo | 60%+ of your commits feat. agents |
+| Quincy Jones | The Conductor | 10+ agents at once |
+| Prince | The One-Person Band | 70%+ solo, and 2,000+ commits |
+| Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits |
+| The Weeknd | The Night Shift | a quarter of your commits after midnight |
+| Dolly Parton | The Steady Hand | commits on 80%+ of the days so far |
+| — | The Session Musician | everyone else |
+
+Artists are named only: no images or logos, and nothing here implies that any artist knows of or endorses
+mergetape. Use `--no-artists` for archetypes only. New rules and better lines are welcome.
+
+### Lines of code
+
+Repositories with file history: `git log --numstat` over your counted commits. Blob-less clones
+(`git clone --filter=blob:none`, which sets `remote.origin.promisor`): the files of your pull requests merged
+in the year, from GitHub (searched a month at a time, 4 queries at once; files past the first 100 of a
+very large pull request are left out, with a caveat). Without either, the card is skipped. Lock files,
+`vendor/`, `node_modules/`, `dist/`, `build/`, minified files, snapshots, SVGs, source maps and generated
+files don't count; the list is `EXCLUDED_PATHS` in [`src/lines.ts`](src/lines.ts). Line counts run
+alongside everything else and are timed on their own in the summary.
+
+### Spend at API list prices (`--show-spend`)
+
+"At API list prices, your band's studio time would have cost $X. Caching saved $Y." Tokens per model come
+from agentsview's usage cache (`~/.agentsview/usage-cache-v*.db`, read-only), or else from Claude Code's
+per-message usage and Codex's token totals, which only cover what the logs still hold (a caveat says
+from when). Prices are in [`src/pricing.json`](src/pricing.json), per million tokens: input, output,
+5-minute and 1-hour cache writes, and cache reads.
+
+- Source: Anthropic's pricing page, <https://platform.claude.com/docs/en/about-claude/pricing>, as of
+  2026-12-04.
+- OpenAI and Google prices are not in the list yet (their pages couldn't be fetched when it was built),
+  so their models count as unpriced: the card says "excludes N unpriced models". A PR adding them from
+  the official pages, with the date, is welcome. Prices are never guessed.
+- "Caching saved" is what your cache reads would have cost at the input price, minus what they cost at
+  the cache-read price.
+
+This is a what-if at list prices, not your bill: subscriptions, discounts and batch pricing aren't
+modelled.
 
 ## Sharing levels
 
@@ -61,12 +145,13 @@ anything else, so no card can show a field its level doesn't allow.
 
 | Level | Shows |
 |---|---|
-| `minimal` (default) | commit counts, credits for built-in agents, model labels from built-in agents, active days, streak, busiest month, the *time* of your latest night, languages, agent session counts and hours (agents outside the built-in list count as "Other") |
-| `standard` | minimal, plus repository names, top folders, which repo your latest night was in, and agent names and model labels from your own `--agent` rules |
+| `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus as "Untitled", the musician |
+| `standard` | minimal, plus repository names, top folders, ticket keys, and agent names and model labels from your own `--agent` rules |
 | `full` | everything, including caveats; for private viewing |
 
-`minimal` never includes repository names, folder names, commit hashes, project paths, pull request or
-ticket titles, teammates, or token counts.
+Below `full`, the outputs never include commit subjects, branch names, prompt text, repository paths,
+commit hashes, pull request titles, teammates or token counts; `minimal` also leaves out repository names,
+folders and ticket keys. Spend has its own gate: it appears only with `--show-spend`, at any level.
 
 The terminal summary obeys the sharing level too, since terminal output tends to get pasted into chats
 and issues. At `minimal` and `standard` it prints counts, the card list, the sharing level and the
@@ -79,10 +164,10 @@ prints the details.
 | Source | Read from | Gives |
 |---|---|---|
 | git (required) | `git log` on each repo's default branch | commits, co-author lines, files touched, time of day |
-| GitHub (optional) | GitHub GraphQL API: the pull requests of agent-authored commits | who opened the PR each agent-authored commit landed in |
+| GitHub (optional) | GitHub GraphQL API, reads only | who opened the PR each agent-authored commit landed in; your closed-unmerged PR count (B-sides); merged-PR files for line counts on blob-less clones |
 | Claude Code (optional) | `~/.claude/projects/*/*.jsonl` | sessions, hours, models, output tokens |
 | Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | sessions, hours, models, output tokens |
-| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes | a full year of sessions from many agents; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
+| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
 
@@ -104,8 +189,8 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    the pull request of each remaining commit (which covers squash and rebase merges), 50 commits per
    query, and fetches authors only for the pull requests it needs.
 5. The year is cut on each commit's own date and time zone: a commit at 23:30 on 31 December in New York
-   belongs to that year. "Latest night" uses the commit's own clock, and only commits you wrote yourself
-   (alone or with an agent co-author): an agent's own commits carry its clock, usually UTC.
+   belongs to that year. Golden hour and after hours use the commit's own clock, and only commits you
+   wrote yourself (alone or with an agent co-author): an agent's own commits carry its clock, usually UTC.
 
 ### Caveats
 
@@ -119,9 +204,10 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   `cleanupPeriodDays` in `~/.claude/settings.json`, for example `{ "cleanupPeriodDays": 400 }`.
   agentsview keeps its own archive, so if you use it you'll have the full year. The commit cards come from
   git co-author lines, which never expire.
-- Session hours count the time at least one session was open (from first to last message, capped at 12
-  hours per session); parallel sessions are not added up. Subagent and automated sessions are left out.
-  Log files last changed before the year are not read.
+- "Hours with your agents" counts the time at least one session was open (from first to last message,
+  capped at 12 hours per session); parallel sessions are not added up. "Total agent hours" does add them
+  up. Subagent and automated sessions count only toward the "counting subagents" figures. Log files last
+  changed before the year are not read.
 
 ## Agents and models
 
@@ -178,5 +264,7 @@ npx tsc --noEmit
 
 ## Licence
 
-MIT. The bundled Inter font is © The Inter Project Authors, under the SIL Open Font License
-([`assets/OFL.txt`](assets/OFL.txt)).
+MIT. Bundled fonts, all under the SIL Open Font License: Source Serif 4
+([`assets/OFL-SourceSerif4.txt`](assets/OFL-SourceSerif4.txt)), JetBrains Mono
+([`assets/OFL-JetBrainsMono.txt`](assets/OFL-JetBrainsMono.txt)) and Inter, used for symbols the other two
+lack ([`assets/OFL.txt`](assets/OFL.txt)).
