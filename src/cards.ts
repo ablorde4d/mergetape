@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { ROLE_CLASSES, type RoleClass } from './deckStats.js';
 import { MUSICIANS } from './musicians.js';
 import type { Shareable } from './share.js';
 
@@ -27,6 +28,26 @@ const SIDE: Record<CardId, Side> = {
 /** A list row: mono text left, an optional value right; `accent` is drawn in the label red. */
 export type CardLine = { accent?: string; text: string; value?: string };
 
+/**
+ * A small data-driven chart under the numbers, in the A×C style. Renderer-neutral: values only,
+ * built from shareable stats, and part of the card's fingerprint.
+ * - bars: columns (months, days, hours, weeks); `accent` bars are drawn in the label red.
+ * - dots: one dot per agent at the peak, then faded dots up to the peak with subagents.
+ * - split: one horizontal bar in parts (top-level vs subagent hours).
+ * - stacked: one bar per row, split into `legend` classes (percent each); `note` at the right.
+ * - meters: one bar per row, `value` 0–1, with a mono label and note.
+ * - notes: a boxed list of label · value pairs ("liner notes").
+ * - timeline: points along the year, `at` 0–1 from 1 January.
+ */
+export type Visual =
+  | { kind: 'bars'; bars: { value: number; label?: string; accent?: boolean }[] }
+  | { kind: 'dots'; solid: number; faded: number }
+  | { kind: 'split'; parts: { label: string; value: number; faded?: boolean }[] }
+  | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[] }
+  | { kind: 'meters'; rows: { label: string; value: number; note?: string }[] }
+  | { kind: 'notes'; title: string; rows: { label: string; value: string }[] }
+  | { kind: 'timeline'; points: { at: number; label: string }[] };
+
 export type Card = {
   id: CardId;
   side: Side;
@@ -40,6 +61,7 @@ export type Card = {
   lines?: CardLine[];
   /** Weekly contribution grid: columns of 7 shades (0–4). */
   grid?: number[][];
+  visual?: Visual;
   footer: string;
   /** First 7 hex of SHA-256 over the card's id and displayed values: a fingerprint, not a commit id. */
   hash: string;
@@ -60,8 +82,31 @@ export type CardOptions = {
   showSpend?: boolean;
 };
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const HOUR_TICKS: Record<number, string> = { 0: '12a', 6: '6a', 12: '12p', 18: '6p' };
+
+/** Bars with the tallest one in red (the first, on a tie). */
+function peakBars(values: number[], label: (i: number) => string | undefined = () => undefined): Visual {
+  const top = values.indexOf(Math.max(...values));
+  return {
+    kind: 'bars',
+    bars: values.map((value, i) => {
+      const l = label(i);
+      return { value, ...(l === undefined ? {} : { label: l }), ...(i === top ? { accent: true } : {}) };
+    }),
+  };
+}
+
+/** Day of the year (0 = 1 January) as a fraction of the year. */
+function yearFraction(date: string): number {
+  const y = Number(date.slice(0, 4));
+  const days = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000;
+  return (Date.UTC(y, Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) - Date.UTC(y, 0, 1)) / 86_400_000 / days;
+}
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MAX_TRACKS = 8;
+const ROLE_ORDER = Object.keys(ROLE_CLASSES) as RoleClass[];
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const plural = (n: number, w: string) => `${fmt(n)} ${w}${Math.round(n) === 1 ? '' : 's'}`;
@@ -102,6 +147,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'hero', label: 'THE SINGLE', command: `$ git log --author=me ${since} | wc -l`,
       big: fmt(c.total), caption: ['commits', every, pct > 0 ? `${pct}% feat. your agents` : null].filter(Boolean).join(' · '),
       footer: `${fmt(c.solo)} solo · ${fmt(c.withAgents + c.agentAuthored)} with agents`, track: `${plural(c.total, 'commit')}`,
+      ...(s.monthly.some((n) => n > 0) ? { visual: peakBars(s.monthly, (i) => 'JFMAMJJASOND'[i]) } : {}),
     });
   }
 
@@ -109,7 +155,12 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'credits', label: 'THE CREDITS', command: "$ git log --format='%(trailers:key=Co-authored-by)'",
       big: opts.displayName, caption: `feat. ${s.agentsCredited.join(', ')}`,
-      lines: s.agentsCredited.map((a) => ({ accent: 'feat', text: `(${a.toLowerCase().replace(/\s+/g, '-')})` })),
+      visual: {
+        kind: 'notes', title: 'LINER NOTES',
+        rows: s.agentCommits.slice(0, 6).map((a) => ({
+          label: `feat(${a.agent.toLowerCase().replace(/\s+/g, '-')})`, value: `${c.total ? Math.round((a.commits / c.total) * 100) : 0}%`,
+        })),
+      },
       footer: `${plural(s.agentsCredited.length, 'guest')} on the record`, track: `feat. ${s.agentsCredited.slice(0, 3).join(', ')}`,
     });
   }
@@ -119,6 +170,16 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'biggest-day', label: 'YOUR HIT SINGLE', command: `$ git log --author=me ${since} --format=%ad --date=short | uniq -c | sort -rn | head -1`,
       big: shortDate(s.biggestDay.date), caption: `${plural(s.biggestDay.commits, 'commit')} in one day`,
       footer: 'your biggest day of the year', track: `Hit single: ${shortDate(s.biggestDay.date)}, ${plural(s.biggestDay.commits, 'commit')}`,
+      ...(s.biggestWeek.length === 7
+        ? {
+            visual: {
+              kind: 'bars' as const,
+              bars: s.biggestWeek.map((d, i) => ({
+                value: d.commits, label: WEEKDAYS[new Date(`${d.date}T00:00:00Z`).getUTCDay()]!, ...(i === 3 ? { accent: true } : {}),
+              })),
+            },
+          }
+        : {}),
     });
   }
 
@@ -135,6 +196,14 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'night-owl', label: 'AFTER HOURS', command: `$ git log --author=me ${since} --format=%ad --date=format:%H | awk '$1 < 5'`,
       big: fmt(s.nightOwl.commits), caption: `commits between midnight and 5 AM · ${s.nightOwl.pct}% of the year`,
       footer: 'by your own clock, agents excluded', track: `After hours: ${plural(s.nightOwl.commits, 'commit')}`,
+      ...(s.hourly.length === 24
+        ? {
+            visual: {
+              kind: 'bars' as const,
+              bars: s.hourly.map((value, h) => ({ value, ...(HOUR_TICKS[h] ? { label: HOUR_TICKS[h] } : {}), ...(h < 5 ? { accent: true } : {}) })),
+            },
+          }
+        : {}),
     });
   }
 
@@ -209,6 +278,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'orchestra', label: 'MOST AGENTS AT ONCE', command: '$ agentsview sessions | sweep --max-concurrent',
       big: fmt(top.peak), caption: `agents at once on ${shortDate(top.date)}${all ? ` · ${fmt(all.peak)} counting subagents` : ''}`,
       footer: 'sessions capped at 12 hours', track: `Orchestra: ${plural(top.peak, 'agent')} at once`,
+      visual: { kind: 'dots', solid: top.peak, faded: all ? Math.max(0, all.peak - top.peak) : 0 },
     });
   }
 
@@ -230,6 +300,13 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: fmt(st.topHours),
       caption: `agent hours: ${years(st.topHours)} years of round-the-clock work${st.allHours === null ? '' : ` · ${fmt(st.allHours)} with subagents`}`,
       footer: 'every session added up, each capped at 12 hours', track: `Studio time: ${plural(st.topHours, 'agent hour')}`,
+      visual: {
+        kind: 'split',
+        parts: [
+          { label: 'top-level', value: st.topHours },
+          ...(st.allHours !== null && st.allHours > st.topHours ? [{ label: 'subagents', value: st.allHours - st.topHours, faded: true }] : []),
+        ],
+      },
     });
   }
 
@@ -239,6 +316,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: plural(s.modelDebuts.length, 'model'), caption: 'debuted on your commits this year',
       lines: s.modelDebuts.map((d) => ({ accent: shortDate(d.date), text: d.model })),
       footer: 'first co-authored commit per model', track: `Discography: ${plural(s.modelDebuts.length, 'model')}`,
+      visual: { kind: 'timeline', points: s.modelDebuts.map((d) => ({ at: yearFraction(d.date), label: d.model })) },
     });
   }
 
@@ -255,9 +333,15 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'band-roles', label: 'HOW YOU USE EACH AGENT', command: '$ agentsview sessions | classify --first-prompt',
       big: `${lead!.agent} on ${lead!.role}`, caption: `${plural(s.bandRoles.length, 'player')} in the band`,
-      lines: s.bandRoles.slice(0, 5).map((r) => ({
-        accent: r.role, text: r.agent, value: `${fmt(r.medianMinutes)} min${r.medianPrompts === null ? '' : ` · ${fmt(r.medianPrompts)} prompts`}`,
-      })),
+      visual: {
+        kind: 'stacked',
+        legend: [...ROLE_ORDER],
+        rows: s.bandRoles.slice(0, 5).map((r) => ({
+          label: r.agent, accent: r.role,
+          note: `${fmt(r.medianMinutes)} min${r.medianPrompts === null ? '' : ` · ${fmt(r.medianPrompts)} prompts`}`,
+          parts: ROLE_ORDER.map((k) => r.shares[k]),
+        })),
+      },
       footer: 'medians per session; roles from first-prompt keywords', track: `${lead!.agent} on ${lead!.role}`,
     });
   }
@@ -284,6 +368,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'magnum-opus', label: 'YOUR MAGNUM OPUS', command: '$ git log --grep=<ticket> | agentsview sessions --branch=<ticket>',
       big, caption: [title ? plural(m.commits, 'commit') : 'one project', ...rest].filter(Boolean).join(' · '),
       footer: `${shortDate(m.first)} → ${shortDate(m.last)}`, track: `Magnum opus: ${big}`,
+      ...(m.weekly.length > 1 ? { visual: peakBars(m.weekly) } : {}),
     });
   }
 
@@ -293,11 +378,15 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   };
   const winner = MUSICIANS.find((m) => m.id === s.musician.id);
   if (winner && c.total > 0) {
-    const runnerUp = who(s.musician.runnerUp);
+    const best = s.musicianScores[0]?.score ?? 0;
+    const runnersUp = s.musicianScores.filter((x) => x.id !== winner.id).slice(0, 2);
     out.push({
       id: 'musician', label: "THE MUSICIAN YOU'RE MOST LIKE", command: '$ mergetape --match musician',
       big: who(winner.id)!, caption: winner.why,
-      lines: [{ accent: 'archetype', text: winner.archetype }, ...(runnerUp ? [{ accent: 'with a touch of', text: runnerUp }] : [])],
+      lines: [{ accent: 'archetype', text: winner.archetype }],
+      ...(runnersUp.length && best > 0
+        ? { visual: { kind: 'meters' as const, rows: runnersUp.map((x) => ({ label: who(x.id)!, value: x.score / best, note: `${x.score.toFixed(2)}×` })) } }
+        : {}),
       footer: 'names only; no artist endorses mergetape', track: `Most like: ${who(winner.id)}`,
     });
   }
@@ -335,7 +424,7 @@ export function buildCards(s: Shareable, opts: CardOptions): Card[] {
   return drafts.map((d) => {
     const side = SIDE[d.id];
     const card: Card = { ...d, side, tag: `${SIDE_TAG[side]} · ${s.year}`, hash: '' };
-    card.hash = fingerprint(d.id, [d.big, d.caption, d.lines ?? [], d.grid ?? [], d.footer]);
+    card.hash = fingerprint(d.id, [d.big, d.caption, d.lines ?? [], d.grid ?? [], d.footer, d.visual ?? null]);
     return card;
   });
 }

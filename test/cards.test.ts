@@ -43,7 +43,7 @@ describe('the deck', () => {
       expect(c.tag).toMatch(/^(SIDE A|SIDE B|BONUS) · 2026$/);
       expect(c.command.startsWith('$ ')).toBe(true);
       expect(c.command).not.toMatch(/[\w.]+@[\w-]+\.\w|\/home\//);
-      expect(c.hash).toBe(fingerprint(c.id, [c.big, c.caption, c.lines ?? [], c.grid ?? [], c.footer]));
+      expect(c.hash).toBe(fingerprint(c.id, [c.big, c.caption, c.lines ?? [], c.grid ?? [], c.footer, c.visual ?? null]));
       expect(c.hash).toMatch(/^[0-9a-f]{7}$/);
     }
   });
@@ -56,9 +56,12 @@ describe('card copy', () => {
     expect(c.hero).toMatchObject({ big: '15,400', caption: 'commits · one every 34 minutes · 75% feat. your agents', side: 'A' });
   });
 
-  it('credits as feat(agent) lines', () => {
+  it('credits: liner notes with each agent\'s share of your commits', () => {
     expect(c.credits).toMatchObject({ big: 'Ada Example', caption: 'feat. Claude, Codex, CANARY-AGENT' });
-    expect(c.credits!.lines![0]).toEqual({ accent: 'feat', text: '(claude)' });
+    expect(c.credits!.visual).toEqual({
+      kind: 'notes', title: 'LINER NOTES',
+      rows: [{ label: 'feat(claude)', value: '66%' }, { label: 'feat(codex)', value: '8%' }, { label: 'feat(canary-agent)', value: '1%' }],
+    });
   });
 
   it('biggest day, golden hour, night owl', () => {
@@ -107,8 +110,14 @@ describe('card copy', () => {
 
   it('discography timeline and band roles', () => {
     expect(c.discography!.lines).toEqual([{ accent: 'Feb 1', text: 'Claude Opus 5' }, { accent: 'Sep 1', text: 'Claude Opus 5.5' }]);
+    expect(c.discography!.visual).toEqual({ kind: 'timeline', points: [{ at: 31 / 365, label: 'Claude Opus 5' }, { at: 243 / 365, label: 'Claude Opus 5.5' }] });
     expect(c['band-roles']).toMatchObject({ big: 'Claude on build' });
-    expect(c['band-roles']!.lines![0]).toEqual({ accent: 'build', text: 'Claude', value: '43 min · 7 prompts' });
+    expect(c['band-roles']!.lines).toBeUndefined();
+    const v = c['band-roles']!.visual;
+    expect(v).toMatchObject({ kind: 'stacked', legend: ['plan', 'build', 'fix', 'review', 'test'] });
+    expect(v!.kind === 'stacked' && v!.rows[0]).toEqual({
+      label: 'Claude', accent: 'build', note: '43 min · 7 prompts', parts: [20, 35, 25, 5, 10],
+    });
   });
 
   it('spend: the bill and what caching saved', () => {
@@ -138,12 +147,39 @@ describe('card copy', () => {
     expect(byId(st, 'minimal')['magnum-opus']!.caption).toBe('one project · 16 weeks');
   });
 
-  it('musician: the artist and runner-up, or archetypes with --no-artists', () => {
+  it('musician: the artist, and the two runners-up with their scores, or archetypes with --no-artists', () => {
     expect(c.musician).toMatchObject({ big: 'Daft Punk', caption: 'Humans and robots, making the record together.' });
-    expect(c.musician!.lines).toEqual([{ accent: 'archetype', text: 'The Human-Robot Duo' }, { accent: 'with a touch of', text: 'Quincy Jones' }]);
+    expect(c.musician!.lines).toEqual([{ accent: 'archetype', text: 'The Human-Robot Duo' }]);
+    expect(c.musician!.visual).toEqual({
+      kind: 'meters', rows: [{ label: 'Quincy Jones', value: 1.1 / 1.25, note: '1.10×' }, { label: 'The Weeknd', value: 1.02 / 1.25, note: '1.02×' }],
+    });
     const plain = byId(sensitiveStats(), 'full', { artists: false }).musician!;
     expect(plain.big).toBe('The Human-Robot Duo');
-    expect(plain.lines![1]).toEqual({ accent: 'with a touch of', text: 'The Conductor' });
+    expect(plain.visual!.kind === 'meters' && plain.visual!.rows[0]!.label).toBe('The Conductor');
+  });
+
+  it('visuals: monthly bars, the week around the hit, the 24-hour clock, the orchestra, studio time, the opus weeks', () => {
+    expect(c.hero!.visual).toEqual({
+      kind: 'bars',
+      bars: sensitiveStats().monthly.map((value, i) => ({ value, label: 'JFMAMJJASOND'[i], ...(i === 2 ? { accent: true } : {}) })),
+    });
+    const week = c['biggest-day']!.visual!;
+    expect(week.kind === 'bars' && week.bars.map((b) => [b.label, b.value, !!b.accent])).toEqual([
+      ['Sat', 30, false], ['Sun', 12, false], ['Mon', 80, false], ['Tue', 120, true], ['Wed', 60, false], ['Thu', 70, false], ['Fri', 40, false],
+    ]);
+    const clock = c['night-owl']!.visual!;
+    expect(clock.kind === 'bars' && clock.bars.filter((b) => b.accent).length).toBe(5);
+    expect(clock.kind === 'bars' && clock.bars.map((b) => b.label ?? '')).toEqual(
+      Array.from({ length: 24 }, (_, h) => (h % 6 === 0 ? ['12a', '6a', '12p', '6p'][h / 6]! : '')),
+    );
+    expect(c.orchestra!.visual).toEqual({ kind: 'dots', solid: 9, faded: 22 });
+    expect(c['studio-time']!.visual).toEqual({
+      kind: 'split', parts: [{ label: 'top-level', value: 5400.2 }, { label: 'subagents', value: 9100.7 - 5400.2, faded: true }],
+    });
+    const opus = c['magnum-opus']!.visual!;
+    expect(opus.kind === 'bars' && opus.bars.map((b) => b.value)).toEqual(sensitiveStats().magnumOpus!.weekly);
+    expect(opus.kind === 'bars' && opus.bars.findIndex((b) => b.accent)).toBe(10);
+    expect(c.streak!.grid).toHaveLength(53);
   });
 
   it('back cover: up to 8 numbered tracks from the cards shown', () => {
