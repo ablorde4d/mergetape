@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { Card, CardLine, Side } from '../cards.js';
-import type { Score } from '../soundtrack.js';
 import { toHtml } from './nodes.js';
-import { PLAYER_SCRIPT } from './player.js';
 import { SIDE_TITLES, THEME, vinylSvg } from './theme.js';
 import { visualNode } from './visuals.js';
 
@@ -35,16 +33,13 @@ const SCRIPT = `(() => {
     segs.forEach((s, k) => s.classList.toggle('done', k <= i));
     document.getElementById('count').textContent = (i + 1) + ' / ' + slides.length;
   };
-  const onPlayer = (e) => e.target && e.target.closest && e.target.closest('.player');
   document.addEventListener('keydown', (e) => {
-    if (onPlayer(e)) return;
     if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); show(i + 1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); show(i - 1); }
     if (e.key === 'Home') show(0);
     if (e.key === 'End') show(slides.length - 1);
   });
   document.addEventListener('click', (e) => {
-    if (onPlayer(e)) return;
     show(e.clientX < window.innerWidth / 3 ? i - 1 : i + 1);
   });
   show(0);
@@ -96,16 +91,7 @@ function cardHtml(c: Card): string {
 }
 
 /** One self-contained HTML file: the deck as slides you click or arrow through, with a break before each side. */
-export function renderHtml(cards: Card[], meta: { displayName: string; year: number; soundtrack?: Score | null }): string {
-  const song = meta.soundtrack ?? null;
-  const player = song
-    ? `<div class="player" id="player"><button id="play" type="button">\u25B6 play your year</button>${
-        song.arrangements.length > 1
-          ? `<span id="genre" role="group" aria-label="Genre">${song.arrangements.map((a, i) => `<button type="button" data-i="${i}" aria-pressed="${i === 0}">${esc(a.label)}</button>`).join('')}</span>`
-          : ''
-      }<button id="dl" type="button" data-name="mergetape-${meta.year}.wav">\u2193 download the song</button></div>
-<script type="application/json" id="score">${JSON.stringify(song).replace(/</g, '\\u003c')}</script>`
-    : '';
+export function renderHtml(cards: Card[], meta: { displayName: string; year: number }): string {
   const slides: string[] = [];
   let side: Side | null = null;
   for (const c of cards) {
@@ -168,10 +154,6 @@ footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 section.break { justify-content: center; }
 section.break h2 { font-weight: 600; font-size: clamp(40px, 9vw, 120px); margin: .2em 0 0; }
 .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 16px); }
-.player { position: fixed; bottom: 10px; left: 16px; display: flex; gap: 8px; z-index: 3; }
-.player button { font: 12px var(--mono); color: var(--ink); background: var(--paper); border: 1px solid var(--rule); padding: 4px 8px; cursor: pointer; }
-.player button:hover { border-color: var(--accent); color: var(--accent); }
-#genre { display: flex; gap: 4px; flex-wrap: wrap; } #genre button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
 </style>
 </head>
@@ -179,8 +161,7 @@ section.break h2 { font-weight: 600; font-size: clamp(40px, 9vw, 120px); margin:
 <div class="bar" aria-hidden="true">${segs}</div>
 ${slides.join('\n')}${empty}
 <div id="count" aria-live="polite"></div>
-${player}
-<script>${SCRIPT}</script>${song ? `\n<script>${PLAYER_SCRIPT}</script>` : ''}
+<script>${SCRIPT}</script>
 </body>
 </html>
 `;

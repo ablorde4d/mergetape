@@ -1,13 +1,9 @@
 /**
- * Genres a person can pick (--genre): they choose which artist names each musician archetype and how
- * the soundtrack is arranged. `mixed` keeps the original cross-genre artists.
+ * Genres a person can pick (--genre): they choose which artist names each musician archetype, so the
+ * match is someone they know. `mixed` keeps the original cross-genre artists.
  */
 export const GENRES = ['mixed', 'hiphop', 'rnb', 'jazz', 'classical', 'rock', 'electronic'] as const;
 export type Genre = (typeof GENRES)[number];
-
-export const GENRE_LABELS: Record<Genre, string> = {
-  mixed: 'mixed', hiphop: 'hip-hop', rnb: 'R&B', jazz: 'jazz', classical: 'classical', rock: 'rock', electronic: 'electronic',
-};
 
 const ALIASES: Record<string, Genre> = {
   mixed: 'mixed', any: 'mixed', pop: 'mixed',

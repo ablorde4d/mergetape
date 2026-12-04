@@ -57,6 +57,7 @@ npx mergetape [options]
 | `--drop <id,id>` | Leave cards out of that set | none |
 | `--opus-title "<text>"` | Your own name for the magnum-opus card (shown at every level, since you typed it) | |
 | `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
+| `--genre <name>` | Name your musician match from a genre you know: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock`, `electronic`. The Conductor is Dr. Dre in hip-hop, Duke Ellington in jazz, Leonard Bernstein in classical | a mix |
 | `--show-spend` | Add the studio-bill card: your agents' tokens at API list prices. Off unless you ask, at every level | |
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
 | `--no-github` | Don't call the GitHub API | |
@@ -178,21 +179,6 @@ and issues. At `minimal` and `standard` it prints counts, the card list, the sha
 output folder, and caveats as generic text (for example "GitHub could not be reached; some
 agent-authored commits will show as unattributed") without repository names, paths, emails or error text. `full`
 prints the details.
-
-## Your year as a song
-
-The story page plays a short original track composed from your numbers (`--no-music` leaves it off):
-the tempo follows your commits per active day, the key turns minor when fixes, tests and refactors
-outnumber features, your musician match sets the groove (Quincy Jones swings, Daft Punk goes four on the
-floor, Brian Eno drops the drums), each credited agent plays its own instrument at a level set by its share
-of commits (Claude on piano, Codex on bass, Gemini on bells…), each month gets two bars with its own
-energy, and your busiest month gets the drop. Pick your genres with `--genre hiphop,rnb,jazz,classical`
-(also `rock`, `electronic`; `rap`, `r&b` and `edm` work too): the song gets an arrangement per genre
-(boom-bap with an 808, half-time R&B with snaps, swing with a walking bass, strings and piano) and the
-story page switches between them; the first genre also names your musician (the Conductor is Dr. Dre in
-hip-hop, Duke Ellington in jazz, Leonard Bernstein in classical). Late-night years come out lo-fi. The same year always makes
-the same song. It's synthesised in the browser from the shared numbers alone, with no samples and no
-third-party music; "download the song" saves it as a WAV for your story or video.
 
 ## What it reads
 

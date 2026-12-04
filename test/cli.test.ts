@@ -267,6 +267,8 @@ describe('main', () => {
     [['--year', '20x6'], /--year/],
     [['--drop', 'nope'], /Unknown card "nope".*hero/],
     [['--agent', 'broken'], /Name=regex/],
+    [['--genre', 'polka'], /Unknown genre "polka"/],
+    [['--genre', 'hiphop,jazz'], /--genre takes one genre/],
     [['--frobnicate'], /Unknown option/],
   ])('exits 2 on bad input %j', async (args, message) => {
     const c = capture();
