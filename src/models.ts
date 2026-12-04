@@ -141,6 +141,8 @@ export const isKnownModelLabel = (label: string): boolean => makerOf(label) !== 
 
 /** Fewer uses than this and a model seen only in sessions is noise (a one-off id, a test call). */
 export const MIN_MODEL_USES = 20;
+/** A named public model (Claude, GPT, Gemini, open models) counts sooner: a short real trial is still a debut. */
+export const MIN_KNOWN_MODEL_USES = 5;
 
 /** Where a model was seen: its first timestamp (or date), how often, and whether a commit trailer named it. */
 export type ModelSighting = { model: string; first: string; uses: number; signed?: boolean };
@@ -148,7 +150,8 @@ export type ModelSighting = { model: string; first: string; uses: number; signed
 /**
  * The first day each model appeared on your record, oldest first: commit trailers and agent
  * sessions together, spellings merged by `canonicalModel`, the earliest date winning. A model only
- * sessions saw needs MIN_MODEL_USES uses across every source; one that signed a commit always counts.
+ * sessions saw needs MIN_KNOWN_MODEL_USES uses when it is a named public model, else MIN_MODEL_USES, across
+ * every source; one that signed a commit always counts.
  */
 export function mergeDebuts(sightings: Iterable<ModelSighting>): { model: string; date: string }[] {
   const by = new Map<string, { date: string; uses: number; signed: boolean }>();
@@ -166,7 +169,7 @@ export function mergeDebuts(sightings: Iterable<ModelSighting>): { model: string
     }
   }
   return [...by]
-    .filter(([, v]) => v.signed || v.uses >= MIN_MODEL_USES)
+    .filter(([model, v]) => v.signed || v.uses >= (isKnownModelLabel(model) ? MIN_KNOWN_MODEL_USES : MIN_MODEL_USES))
     .sort((a, b) => a[1].date.localeCompare(b[1].date) || a[0].localeCompare(b[0]))
     .map(([model, v]) => ({ model, date: v.date }));
 }

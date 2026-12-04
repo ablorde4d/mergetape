@@ -581,8 +581,8 @@ every spelling one name, so a trailer and a session id merge:
 | `deepseek/deepseek-v4-flash-0731` | DeepSeek V4 Flash |
 
 Placeholders (`<synthetic>`) and ids without a version (`codex-auto-review`) are not models. A model only
-sessions saw needs 20 uses in the year (messages, turns, or sessions where a source records one model per
-session), so one-off test calls stay off the card.
+sessions saw needs 5 uses in the year if it is a named public model, 20 for any other name (uses are
+messages, turns, or sessions where a source records one model per session), so one-off test calls stay off the card.
 
 Named public models from every maker count at `minimal`: Claude, OpenAI (GPT, o-series, Codex), Gemini,
 and open models (GLM, DeepSeek, Qwen, Llama, Mistral, Kimi, Gemma). Any other model name is your own free

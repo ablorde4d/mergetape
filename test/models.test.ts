@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalModel, isKnownModelLabel, makerOf, mergeDebuts, MIN_MODEL_USES } from '../src/models.js';
+import { canonicalModel, isKnownModelLabel, makerOf, mergeDebuts, MIN_KNOWN_MODEL_USES, MIN_MODEL_USES } from '../src/models.js';
 
 describe('canonicalModel', () => {
   it.each([
@@ -89,12 +89,14 @@ describe('mergeDebuts', () => {
     ]);
   });
 
-  it(`a model only sessions saw needs ${MIN_MODEL_USES} uses, summed across sources; a signed commit always counts`, () => {
+  it(`a public model only sessions saw needs ${MIN_KNOWN_MODEL_USES} uses, any other ${MIN_MODEL_USES}, summed across sources; a signed commit always counts`, () => {
     const debuts = mergeDebuts([
       { model: 'gpt-5.6', first: '2026-07-11T04:07:26Z', uses: 1 },
       { model: 'Gemini 4 Neon (High)', first: '2026-12-03T05:12:55Z', uses: 8 },
-      { model: 'glm-5.2', first: '2026-08-02T00:08:31Z', uses: MIN_MODEL_USES - 1 },
+      { model: 'glm-5.2', first: '2026-08-02T00:08:31Z', uses: MIN_KNOWN_MODEL_USES - 1 },
       { model: 'z-ai/glm-5.2', first: '2026-08-05T00:00:00Z', uses: 1 },
+      { model: 'glm-5.1', first: '2026-08-06T00:00:00Z', uses: MIN_KNOWN_MODEL_USES - 1 },
+      { model: 'acme-proxy-7', first: '2026-03-01T00:00:00Z', uses: MIN_MODEL_USES - 1 },
       { model: 'Claude Haiku 5.5', first: '2026-10-20', uses: 1, signed: true },
       { model: 'claude-haiku-5-5', first: '2026-10-14T05:21:18Z', uses: 3 },
       { model: '<synthetic>', first: '2026-02-22T01:38:42Z', uses: 2337 },
@@ -103,6 +105,7 @@ describe('mergeDebuts', () => {
     expect(debuts).toEqual([
       { model: 'GLM-5.2', date: '2026-08-02' },
       { model: 'Claude Haiku 5.5', date: '2026-10-14' },
+      { model: 'Gemini 4 Neon', date: '2026-12-03' },
     ]);
   });
 
