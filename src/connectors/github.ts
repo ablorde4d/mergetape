@@ -10,7 +10,7 @@ const SOME_UNATTRIBUTED = `some ${UNATTRIBUTED}`;
 
 /** Commits per GraphQL query (aliases), queries in flight at once, and retries per query. */
 export const BATCH = 50;
-const CONCURRENCY = 4;
+export const CONCURRENCY = 4;
 const RETRIES = 3;
 /** A rate-limit reset further away than this is not waited for. */
 const MAX_WAIT_MS = 60_000;
@@ -51,21 +51,26 @@ export async function resolveToken(
   return env.GITHUB_TOKEN?.trim() || env.GH_TOKEN?.trim() || (await runGh());
 }
 
-class GithubError extends Error {
+export class GithubError extends Error {
   constructor(readonly text: string, readonly detail: string) {
     super(text);
   }
 }
 
-type GqlBody = { data?: { repository?: Record<string, unknown> | null } | null; errors?: { message: string }[] };
+export type GqlBody = { data?: Record<string, unknown> | null; errors?: { message: string }[] };
+type RepoBody = { data?: { repository?: Record<string, unknown> | null } | null };
 
-/** One GraphQL call with retries on 502/503/504, network errors and short rate-limit waits. */
-async function gql(
+/**
+ * One GraphQL call with retries on 502/503/504, network errors and short rate-limit waits.
+ * `root` is the top-level field the answer must carry (`repository`, `search`).
+ */
+export async function gql(
   fetchImpl: typeof fetch,
   sleep: (ms: number) => Promise<void>,
   token: string,
   query: string,
   variables: Record<string, unknown>,
+  root = 'repository',
 ): Promise<GqlBody> {
   for (let attempt = 0; ; attempt++) {
     const backoff = 1000 * 2 ** attempt;
@@ -106,7 +111,7 @@ async function gql(
     if (!res.ok) throw new GithubError('GitHub returned an error', `HTTP ${res.status}`);
     const body = (await res.json()) as GqlBody;
     // Aliased queries can carry data and errors together; keep whatever data came back.
-    if (!body.data?.repository) {
+    if (!body.data?.[root]) {
       throw new GithubError('GitHub query failed', body.errors?.map((e) => e.message).join('; ') ?? 'no data');
     }
     return body;
@@ -114,7 +119,7 @@ async function gql(
 }
 
 /** Runs `fn` over `items`, at most `limit` at once, keeping input order in the result. */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
   let next = 0;
   const worker = async () => {
@@ -149,7 +154,7 @@ type Found = { number: number; login: string };
 async function lookupRepo(
   ctx: ConnectorContext,
   req: PrLookup,
-  call: (query: string, vars: Record<string, unknown>) => Promise<GqlBody>,
+  call: (query: string, vars: Record<string, unknown>) => Promise<GqlBody & RepoBody>,
 ): Promise<PullRequestEvent[]> {
   const remote = await runGit(req.repoPath, ['remote', 'get-url', 'origin']);
   const label = (remote.code === 0 && repoNameFromRemote(remote.stdout)) || basename(req.repoPath);
@@ -263,7 +268,7 @@ export function githubConnector(requests: PrLookup[], deps: GithubDeps = {}): Co
         if (login) ctx.identity.githubLogins.push(login);
         else ctx.caveat('Could not tell your GitHub login; pass --github-login so agent commits in your pull requests count as yours');
       }
-      const call = (query: string, vars: Record<string, unknown>) => gql(fetchImpl, sleep, token, query, vars);
+      const call = (query: string, vars: Record<string, unknown>) => gql(fetchImpl, sleep, token, query, vars) as Promise<GqlBody & RepoBody>;
       const all: PullRequestEvent[] = [];
       for (const req of requests) if (req.shas.length) all.push(...(await lookupRepo(ctx, req, call)));
       return all;
