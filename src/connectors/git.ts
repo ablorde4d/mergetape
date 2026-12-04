@@ -1,0 +1,137 @@
+import { spawn } from 'node:child_process';
+import { basename } from 'node:path';
+import type { CommitEvent } from '../events.js';
+import type { Connector } from './types.js';
+
+export class NotAGitRepoError extends Error {
+  constructor(readonly path: string) {
+    super(`Not a git repository: ${path}`);
+    this.name = 'NotAGitRepoError';
+  }
+}
+
+type GitResult = { code: number; stdout: string; stderr: string };
+
+function runGit(cwd: string, args: string[]): Promise<GitResult> {
+  return new Promise((resolve) => {
+    const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    child.stdout.on('data', (b: Buffer) => out.push(b));
+    child.stderr.on('data', (b: Buffer) => err.push(b));
+    child.on('error', (e) => resolve({ code: -1, stdout: '', stderr: e.message }));
+    child.on('close', (code) =>
+      resolve({ code: code ?? -1, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') }),
+    );
+  });
+}
+
+const RS = '\x1e';
+const US = '\x1f';
+const GS = '\x1d';
+const FORMAT = `${RS}%H${US}%aN${US}%aE${US}%aI${US}%P${US}%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1d)${US}`;
+
+async function defaultBranch(repo: string): Promise<string> {
+  const r = await runGit(repo, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
+  const ref = r.stdout.trim();
+  if (r.code === 0 && ref) {
+    const ok = await runGit(repo, ['rev-parse', '-q', '--verify', ref]);
+    if (ok.code === 0) return ref;
+  }
+  return 'HEAD';
+}
+
+function parseCoAuthor(raw: string): { name: string; email: string } | null {
+  const m = /^\s*(.*?)\s*<([^>]*)>\s*$/.exec(raw);
+  if (m) return { name: m[1]!, email: m[2]!.trim() };
+  const name = raw.trim();
+  return name ? { name, email: '' } : null;
+}
+
+function parseRecord(repo: string, rec: string): CommitEvent | null {
+  const parts = rec.split(US);
+  if (parts.length < 7) return null;
+  const [sha, authorName, authorEmail, authoredAt, parents, trailers, rest] = parts as [
+    string, string, string, string, string, string, string,
+  ];
+  const coAuthors = trailers
+    .split(GS)
+    .map((t) => parseCoAuthor(t))
+    .filter((c): c is { name: string; email: string } => c !== null);
+  const files: CommitEvent['files'] = [];
+  for (const line of rest.split('\n')) {
+    const m = /^(-|\d+)\t(-|\d+)\t(.+)$/.exec(line);
+    if (!m) continue;
+    files.push({
+      path: m[3]!,
+      added: m[1] === '-' ? 0 : Number(m[1]),
+      deleted: m[2] === '-' ? 0 : Number(m[2]),
+    });
+  }
+  return {
+    kind: 'commit',
+    repo,
+    sha,
+    authorName,
+    authorEmail,
+    authoredAt,
+    isMerge: parents.trim().split(/\s+/).filter(Boolean).length > 1,
+    coAuthors,
+    files,
+  };
+}
+
+/**
+ * Commits on the default branch whose author date, in the author's own time zone, falls in `year`.
+ * One `git log` pass; merges are included (flagged) so later steps decide what to count.
+ */
+export async function readCommits(
+  repoPath: string,
+  year: number,
+  caveat: (m: string) => void,
+): Promise<CommitEvent[]> {
+  const inside = await runGit(repoPath, ['rev-parse', '--is-inside-work-tree']);
+  if (inside.code !== 0 || inside.stdout.trim() !== 'true') throw new NotAGitRepoError(repoPath);
+
+  const top = (await runGit(repoPath, ['rev-parse', '--show-toplevel'])).stdout.trim();
+  const repoName = basename(top || repoPath);
+
+  const head = await runGit(repoPath, ['rev-parse', '-q', '--verify', 'HEAD']);
+  if (head.code !== 0) return [];
+
+  const shallow = await runGit(repoPath, ['rev-parse', '--is-shallow-repository']);
+  if (shallow.stdout.trim() === 'true') {
+    caveat(`${repoName}: history is shallow; counts may be low (run \`git fetch --unshallow\` for full history)`);
+  }
+
+  const branch = await defaultBranch(repoPath);
+  // --since/--until use the committer date, so the window is deliberately wider than the year;
+  // the exact cut is made below on the author's own calendar date.
+  const log = await runGit(repoPath, [
+    '-c', 'core.quotepath=off',
+    'log', branch,
+    '--use-mailmap', '--numstat', '--no-renames', '--no-color',
+    `--since=${year - 1}-12-31T00:00:00Z`,
+    `--until=${year + 1}-01-31T23:59:59Z`,
+    `--format=${FORMAT}`,
+  ]);
+  if (log.code !== 0) throw new Error(`git log failed in ${repoPath}: ${log.stderr.trim()}`);
+
+  const prefix = String(year);
+  const events: CommitEvent[] = [];
+  for (const rec of log.stdout.split(RS)) {
+    if (!rec.trim()) continue;
+    const ev = parseRecord(repoName, rec);
+    if (ev && ev.authoredAt.slice(0, 4) === prefix) events.push(ev);
+  }
+  return events;
+}
+
+export const gitConnector: Connector = {
+  id: 'git',
+  async collect(ctx) {
+    const all: CommitEvent[] = [];
+    for (const repo of ctx.repos) all.push(...(await readCommits(repo, ctx.year, (m) => ctx.caveat(m))));
+    return all;
+  },
+};
