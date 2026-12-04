@@ -15,8 +15,19 @@ export function span(s: AgentSessionEvent): [number, number] | null {
 }
 
 const round1 = (h: number) => Math.round(h * 10) / 10;
+const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/** Most sessions open at the same moment, and the (UTC) date that peak was first reached. */
+/**
+ * The calendar day of an instant in the local time zone of the machine running mergetape. Session
+ * timestamps are UTC; the person reading the card thinks in their own days. (Commit dates keep the
+ * author's own offset instead.)
+ */
+export function localDay(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** Most sessions open at the same moment, and the local date that peak was first reached. */
 export function peakConcurrency(sessions: AgentSessionEvent[]): { peak: number; date: string } | null {
   const points: [number, number][] = [];
   for (const s of sessions) {
@@ -32,7 +43,7 @@ export function peakConcurrency(sessions: AgentSessionEvent[]): { peak: number; 
     open += d;
     if (open > best.peak) best = { peak: open, at: t };
   }
-  return { peak: best.peak, date: new Date(best.at).toISOString().slice(0, 10) };
+  return { peak: best.peak, date: localDay(best.at) };
 }
 
 /** Sum of session durations (each capped), in hours to one decimal: overlaps count twice. */

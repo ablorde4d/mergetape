@@ -101,9 +101,12 @@ export function minutesPerCommit(year: number, total: number, now: Date): number
 
 const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
 
+const MAX_WEEKS = 53;
+
 /**
  * The contribution grid: Sunday-first weeks (columns) of 7 days, each a shade 0–4.
- * 0 is no commits; otherwise the count's share of the busiest day, in quarters.
+ * 0 is no commits; otherwise the count's share of the busiest day, in quarters. At most 53 columns:
+ * a leap year starting on a Saturday spills one day into a 54th week, which folds into the 53rd.
  */
 export function weeklyGrid(year: number, perDay: Map<string, number>): number[][] {
   const max = Math.max(0, ...perDay.values());
@@ -111,12 +114,14 @@ export function weeklyGrid(year: number, perDay: Map<string, number>): number[][
   const jan1 = Date.UTC(year, 0, 1);
   const offset = new Date(jan1).getUTCDay();
   const days = (Date.UTC(year + 1, 0, 1) - jan1) / 86_400_000;
-  const grid = Array.from({ length: Math.ceil((days + offset) / 7) }, () => Array<number>(7).fill(0));
+  const grid = Array.from({ length: Math.min(MAX_WEEKS, Math.ceil((days + offset) / 7)) }, () => Array<number>(7).fill(0));
   const base = jan1 / 86_400_000;
   for (const [date, n] of perDay) {
     const i = dayNum(date) - base;
     if (i < 0 || i >= days || n <= 0) continue;
-    grid[Math.floor((i + offset) / 7)]![(i + offset) % 7] = Math.min(4, Math.ceil((4 * n) / max));
+    const week = grid[Math.min(MAX_WEEKS - 1, Math.floor((i + offset) / 7))]!;
+    const row = (i + offset) % 7;
+    week[row] = Math.max(week[row]!, Math.min(4, Math.ceil((4 * n) / max)));
   }
   return grid;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentSessionEvent } from '../src/events.js';
 import { peakConcurrency, promptStats, summedHours } from '../src/sessionStats.js';
+import { magnumOpus } from '../src/deckStats.js';
 import { computeStats } from '../src/stats.js';
 
 let n = 0;
@@ -51,6 +52,38 @@ describe('promptStats', () => {
   it('sums prompts over sessions that report them, per day of the year so far', () => {
     expect(promptStats([s('2026-01-01T00:00:00Z', null, { prompts: 30 }), s('2026-01-02T00:00:00Z', null, { prompts: 10 }), s('2026-01-03T00:00:00Z', null)], 2026, new Date('2026-01-11T00:00:00Z'))).toEqual({ total: 40, perDay: 4 });
     expect(promptStats([s('2026-01-01T00:00:00Z', null)], 2026, new Date('2026-02-01T00:00:00Z'))).toBeNull();
+  });
+});
+
+describe('dates in the local time zone of the machine', () => {
+  const withTz = (tz: string, fn: () => void) => {
+    const was = process.env.TZ;
+    process.env.TZ = tz;
+    try {
+      fn();
+    } finally {
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
+  };
+
+  it('dates the orchestra peak by the local day, not the UTC day', () => {
+    // 03:00 UTC on 2 March is still 1 March in Los Angeles.
+    const sessions = [s('2026-03-02T03:00:00Z', '2026-03-02T04:00:00Z'), s('2026-03-02T03:10:00Z', '2026-03-02T04:00:00Z')];
+    withTz('America/Los_Angeles', () => expect(peakConcurrency(sessions)!.date).toBe('2026-03-01'));
+    withTz('Asia/Tokyo', () => expect(peakConcurrency(sessions)!.date).toBe('2026-03-02'));
+  });
+
+  it('dates magnum-opus sessions by the local day', () => {
+    const commit = {
+      kind: 'commit' as const, repo: 'example-app', sha: 'c1', subject: 'feat: EX-1 a', authorName: 'Ada Example', authorEmail: 'ada@example.com',
+      authoredAt: '2026-03-05T10:00:00-08:00', isMerge: false, coAuthors: [], files: [], owner: 'you' as const, mode: 'solo' as const,
+      agents: [], models: [], customModels: [],
+    };
+    withTz('America/Los_Angeles', () => {
+      const m = magnumOpus([commit], [s('2026-03-02T03:00:00Z', '2026-03-02T04:00:00Z', { gitBranch: 'ada/ex-1' })]);
+      expect(m!.first).toBe('2026-03-01');
+    });
   });
 });
 

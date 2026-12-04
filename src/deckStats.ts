@@ -1,7 +1,7 @@
 import type { AttributedCommit } from './attribute.js';
 import { localDate } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
-import { isTopLevel, span } from './sessionStats.js';
+import { isTopLevel, localDay, span } from './sessionStats.js';
 
 /**
  * Keyword classes for a session's first prompt. Only the class shares leave this module; the prompt
@@ -115,7 +115,7 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
   const named = new Set(acc.keys());
   const withBranch = sessions.filter((s) => isTopLevel(s) && s.gitBranch !== undefined);
   for (const s of withBranch) {
-    for (const k of ticketKeys(s.gitBranch ?? '', { anyCase: true })) if (named.has(k)) hit(k, s.startedAt.slice(0, 10), 'sessions');
+    for (const k of ticketKeys(s.gitBranch ?? '', { anyCase: true })) if (named.has(k)) hit(k, localDay(Date.parse(s.startedAt)), 'sessions');
   }
   const best = [...acc].sort(
     (a, b) => b[1].commits + 10 * b[1].sessions - (a[1].commits + 10 * a[1].sessions) || b[1].commits - a[1].commits || a[0].localeCompare(b[0]),

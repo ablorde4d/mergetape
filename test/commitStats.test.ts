@@ -124,6 +124,14 @@ describe('weeklyGrid', () => {
     expect(g.flat().filter((x) => x > 0)).toHaveLength(3);
   });
 
+  it('caps at 53 columns, folding a 54th partial week into the 53rd', () => {
+    // 2028 starts on a Saturday and has 366 days: 31 Dec falls in a 54th column.
+    const g = weeklyGrid(2028, new Map([['2028-12-31', 4], ['2028-12-24', 1], ['2028-12-30', 2]]));
+    expect(g).toHaveLength(53);
+    expect(g[52]![0]).toBe(4);
+    expect(g[52]![6]).toBe(2);
+  });
+
   it('is empty when there are no commits', () => {
     expect(weeklyGrid(2026, new Map())).toEqual([]);
   });

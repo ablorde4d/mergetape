@@ -226,6 +226,16 @@ describe('main', () => {
     expect(on.out).toMatch(/Spend excludes 1 unpriced model/);
   });
 
+  it('--show-spend with no priced usage says so with a generic caveat', async () => {
+    const repo = await fixture();
+    const args = ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--out', outDir(), '--show-spend'];
+    for (const rows of [[], [{ model: 'deepseek-v3.2', input: 5, output: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, longPrompt: false }]]) {
+      const c = capture();
+      await main(args, { HOME }, c.io, { ...deps, usageCache: async () => rows });
+      expect(c.out).toContain('No priced token usage found');
+    }
+  });
+
   it('counts a commit once when the same repo is passed twice', async () => {
     const repo = await fixture();
     const c = capture();

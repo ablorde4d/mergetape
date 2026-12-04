@@ -248,8 +248,11 @@ async function readSpend(opts: Options, ctx: ConnectorContext, deps: Deps): Prom
     }
   }
   out.log.push(`spend: ${fromCache ? 'agentsview usage cache' : 'agent logs'}`);
-  if (rows.length === 0) return out;
   const p = priceUsage(rows);
+  if (p.pricedTokens === 0) {
+    out.caveats.push({ text: 'No priced token usage found' });
+    return out;
+  }
   if (p.unpricedModels > 0) out.caveats.push({ text: `Spend excludes ${plural(p.unpricedModels, 'unpriced model')}` });
   out.spend = { usd: p.usd, savedUsd: p.savedUsd, unpricedModels: p.unpricedModels, priceDate: PRICE_DATE };
   return out;
