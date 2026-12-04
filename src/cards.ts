@@ -46,7 +46,8 @@ export type Visual =
   /** `hours` labels parts in years of round-the-clock work with a tick per year; `count` labels plain counts. */
   | { kind: 'split'; unit: 'hours' | 'count'; parts: { label: string; value: number; faded?: boolean }[] }
   | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[] }
-  | { kind: 'meters'; rows: { label: string; value: number; note?: string }[] }
+  /** `note` sits right of the label; `meta`, when given, goes in small text under the bar and the label is cut to one line. */
+  | { kind: 'meters'; rows: { label: string; value: number; note?: string; meta?: string }[] }
   | { kind: 'notes'; title: string; rows: { label: string; value: string }[] }
   | { kind: 'timeline'; points: { at: number; label: string }[] };
 
@@ -261,23 +262,26 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
 
   const pr = s.projects;
   if (pr && pr.rows.length > 0) {
-    const [top] = pr.rows;
-    // The top name is the headline only where it may be shown: from standard, or a public repo.
-    const named = s.level !== 'minimal' || (pr.source === 'repos' && top!.public);
     const span = (r: { firstMonth: number; lastMonth: number }) =>
       r.firstMonth === r.lastMonth ? MONTHS[r.firstMonth - 1]!.slice(0, 3) : `${MONTHS[r.firstMonth - 1]!.slice(0, 3)}–${MONTHS[r.lastMonth - 1]!.slice(0, 3)}`;
     const unit = pr.source === 'repos' ? 'repos' : pr.source === 'tickets' ? 'ticket projects' : 'top-level folders';
+    // One agent share for every row is said once, in the footer, instead of on each row.
+    const shares = new Set(pr.rows.map((r) => r.agentShare));
+    const sameShare = shares.size === 1 ? pr.rows[0]!.agentShare : null;
+    const together = sameShare === null ? null : sameShare === 100 ? 'all made with your agents' : sameShare === 0 ? 'none with your agents' : `${sameShare}% with your agents`;
     out.push({
       id: 'projects', label: 'YOUR ALBUMS', command: `$ git log --author=me ${since} | group --by=${pr.source === 'repos' ? 'repo' : pr.source === 'tickets' ? 'ticket-project' : 'folder'}`,
-      big: named ? top!.name : plural(pr.total, 'album'), caption: named && pr.total > 1 ? `and ${plural(pr.total - 1, 'other album')} · where your year went` : 'where your year went',
+      // Always the count: a project name can be long enough to wrap the headline over several lines.
+      big: plural(pr.total, 'album'), caption: 'where your year went',
       visual: {
         kind: 'meters',
         rows: pr.rows.map((r) => ({
-          label: `${r.name} · ${sharePct(r.commits, c.total)}`, value: c.total > 0 ? r.commits / c.total : 0,
-          note: [span(r), `${r.agentShare}% agents`, r.leadAgent ? `feat. ${r.leadAgent}` : null].filter(Boolean).join(' · '),
+          label: r.name, value: c.total > 0 ? r.commits / c.total : 0, note: sharePct(r.commits, c.total),
+          meta: [span(r), together ? null : `${r.agentShare}% agents`, r.leadAgent ? `feat. ${r.leadAgent}` : null].filter(Boolean).join(' · '),
         })),
       },
-      footer: `by your commits, from ${unit}`, track: `${plural(pr.total, 'album')}`,
+      // With the agent share added, the source stays in the command line (--by=…) so the footer fits a story card.
+      footer: together ? `by commits · ${together}` : `by your commits, from ${unit}`, track: `${plural(pr.total, 'album')}`,
     });
   }
 

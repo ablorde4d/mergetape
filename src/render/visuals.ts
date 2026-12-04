@@ -130,8 +130,36 @@ function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox): Node 
   ]);
 }
 
+/** One line of text, cut with an ellipsis where it runs out of room (satori and browsers alike). */
+const oneLine = (text: string, size: number, color: string) =>
+  el('div', { display: 'block', flexGrow: 1, flexShrink: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontFamily: MONO, fontSize: size, lineHeight: 1.2, color }, text);
+
+/**
+ * Rows with `meta` (the albums card): the label on one line with the note at the right, then the
+ * bar, then the meta in smaller text under it. Nothing sits beside or over the bar.
+ */
+function metaMeters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox): Node {
+  const rowH = Math.min(box.text * 7.5, box.height / Math.max(2, v.rows.length));
+  const text = Math.round(Math.min(box.text * 1.2, rowH / 4));
+  const small = Math.round(text * 0.8);
+  const barH = Math.max(6, Math.round(text * 0.55));
+  return col({ width: '100%' }, v.rows.map((r) =>
+    col({ width: '100%', height: rowH, justifyContent: 'center' }, [
+      row({ width: '100%', alignItems: 'baseline', marginBottom: 6 }, [
+        oneLine(r.label, text, THEME.ink),
+        ...(r.note ? [label(r.note, text, THEME.ink, { flexShrink: 0, marginLeft: text })] : []),
+      ]),
+      row({ width: '100%', height: barH, backgroundColor: THEME.shades[0] }, [
+        el('div', { display: 'flex', width: `${Math.round(Math.max(0, Math.min(1, r.value)) * 1000) / 10}%`, height: barH, backgroundColor: BAR }),
+      ]),
+      ...(r.meta ? [row({ width: '100%', marginTop: 6 }, [oneLine(r.meta, small, THEME.brown)])] : []),
+    ]),
+  ));
+}
+
 /** Label, a track with its fill, and a note per row. */
 function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox): Node {
+  if (v.rows.some((r) => r.meta)) return metaMeters(v, box);
   const rowH = Math.min(box.text * 6, box.height / Math.max(2, v.rows.length));
   const barH = Math.max(10, Math.round(rowH * 0.36));
   const text = Math.round(Math.min(box.text * 1.2, rowH / 3));

@@ -149,7 +149,7 @@ describe('v0.2 leak test, end to end', () => {
     // Positive control: the albums card did render, from the tickets file's projects, so its names were scanned.
     const r = await run('minimal');
     expect(r.html).toContain('YOUR ALBUMS');
-    expect(r.html).toContain('from ticket projects');
+    expect(r.html).toContain('group --by=ticket-project');
     expect(r.html).toContain('project 1');
   });
 
@@ -269,6 +269,6 @@ describe('projects card names at minimal', () => {
     const r = await repos();
     expect((await run([r.pub], 'minimal')).text).not.toContain('canary-folder');
     const std = await run([r.pub], 'standard');
-    expect(std.cards.find((k) => k.id === 'projects')!.big).toBe('canary-folder-one');
+    expect((std.cards.find((k) => k.id === 'projects')!.visual as { rows: { label: string }[] }).rows[0]!.label).toBe('canary-folder-one');
   });
 });
