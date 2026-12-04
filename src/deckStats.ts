@@ -74,13 +74,16 @@ export function bandRoles(sessions: AgentSessionEvent[]): BandRole[] {
   return rows.sort((a, b) => b.sessions - a.sessions || a.agent.localeCompare(b.agent));
 }
 
-const TICKET = /\b([A-Z][A-Z0-9]+)-(\d+)\b/gi;
+/** Ticket keys in uppercase; a lowercase pair such as `http-proxy-3` in a subject is usually a package name. */
+const TICKET = /\b([A-Z][A-Z0-9]+)-(\d+)\b/g;
+/** Branches are usually lowercase (`ada/ex-7-settings`), so there any case counts. */
+const TICKET_ANY_CASE = new RegExp(TICKET.source, 'gi');
 /** Look-alikes that are versions and standards, not tickets. */
 const NOT_TICKETS = new Set(['UTF', 'SHA', 'ISO', 'RFC', 'GPT', 'CVE', 'COVID', 'ES', 'IPV', 'HTTP', 'TLS', 'SSL', 'MD', 'PY', 'H', 'X']);
 
-export function ticketKeys(text: string): string[] {
+export function ticketKeys(text: string, { anyCase = false } = {}): string[] {
   const out = new Set<string>();
-  for (const m of text.matchAll(TICKET)) {
+  for (const m of text.matchAll(anyCase ? TICKET_ANY_CASE : TICKET)) {
     const project = m[1]!.toUpperCase();
     if (!NOT_TICKETS.has(project)) out.add(`${project}-${m[2]}`);
   }
@@ -100,7 +103,7 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
     acc.set(key, a);
   };
   for (const c of commits) for (const k of ticketKeys(c.subject)) hit(k, localDate(c.authoredAt), 'commits');
-  for (const s of sessions.filter(isTopLevel)) for (const k of ticketKeys(s.gitBranch ?? '')) hit(k, s.startedAt.slice(0, 10), 'sessions');
+  for (const s of sessions.filter(isTopLevel)) for (const k of ticketKeys(s.gitBranch ?? '', { anyCase: true })) hit(k, s.startedAt.slice(0, 10), 'sessions');
   const best = [...acc].sort(
     (a, b) => b[1].commits + 10 * b[1].sessions - (a[1].commits + 10 * a[1].sessions) || b[1].commits - a[1].commits || a[0].localeCompare(b[0]),
   )[0];

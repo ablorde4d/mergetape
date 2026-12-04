@@ -69,22 +69,22 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `credits` ★ | You feat. your agents | git | agents credited on your commits, as `feat(claude)` lines | minimal (your `--agent` names from standard) |
 | `biggest-day` ★ | Your hit single | git | the local date with the most commits; ties go to the earliest | minimal |
 | `golden-hour` | When you peak | git | the local hour with the most commits you wrote yourself (not agent-authored) | minimal |
-| `night-owl` ★ | After hours | git | commits you wrote yourself between midnight and 5 AM local time, and their share of the year | minimal |
-| `streak` | Longest streak | git | longest run of days with a commit, plus a 53-week grid in five shades | minimal |
+| `night-owl` ★ | After hours | git | commits you wrote yourself between midnight and 5 AM local time, and their share of all your counted commits | minimal |
+| `streak` | Longest streak | git | longest run of days with a commit, plus a week-by-week grid (53 or 54 columns) in five shades | minimal |
 | `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
 | `areas` | Where you lived | git | top-level folders by commits | standard |
 | `lines` | Lines on the record | git or GitHub | lines written and deleted (see below) | minimal |
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
 | `b-sides` | B-sides | GitHub | your pull requests created in the year and closed without merging | minimal |
-| `orchestra` ★ | Most agents at once | agentsview | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
+| `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
 | `discography` | Models on your record | git | the first day each recognised model appeared as a co-author; up to 12 | minimal |
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions: median minutes and prompts, and the share of first prompts that read as plan, build, fix, review or test. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
-| `magnum-opus` ★ | Your magnum opus | git + agentsview | the ticket key (`EX-123`) with the most commits + 10 × sessions, from commit subjects and session branches: commits, sessions, weeks | minimal as "Untitled"; the key from standard; `--opus-title` always |
+| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal as "Untitled"; the key from standard; `--opus-title` always |
 | `musician` ★ | The musician you're most like | your stats | see below | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
@@ -98,11 +98,11 @@ that fired shows as "with a touch of …".
 
 | Artist | Archetype | When |
 |---|---|---|
-| Daft Punk | The Human-Robot Duo | 60%+ of your commits feat. agents |
+| Daft Punk | The Human-Robot Duo | 60%+ of your commits made with or by your agents |
 | Quincy Jones | The Conductor | 10+ agents at once |
-| Prince | The One-Person Band | 70%+ solo, and 2,000+ commits |
-| Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits |
-| The Weeknd | The Night Shift | a quarter of your commits after midnight |
+| Prince | The One-Person Band | 2,000+ commits, 70%+ of them solo |
+| Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits or more |
+| The Weeknd | The Night Shift | a quarter of your commits between midnight and 5 AM |
 | Dolly Parton | The Steady Hand | commits on 80%+ of the days so far |
 | — | The Session Musician | everyone else |
 

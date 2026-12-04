@@ -63,10 +63,11 @@ describe('bandRoles', () => {
 });
 
 describe('magnumOpus', () => {
-  it('finds ticket keys case-insensitively, skipping look-alikes such as UTF-8', () => {
-    expect(ticketKeys('feat: ex-12 add utf-8 export (EX-13)')).toEqual(['EX-12', 'EX-13']);
-    expect(ticketKeys('ada/EX-7-settings')).toEqual(['EX-7']);
-    expect(ticketKeys('bump gpt-5 and sha-256')).toEqual([]);
+  it('finds uppercase ticket keys in subjects, any case in branches, skipping look-alikes such as UTF-8', () => {
+    expect(ticketKeys('feat: EX-12 add UTF-8 export (EX-13)')).toEqual(['EX-12', 'EX-13']);
+    expect(ticketKeys('chore: remove stale http-proxy-3 patch')).toEqual([]);
+    expect(ticketKeys('ada/ex-7-settings', { anyCase: true })).toEqual(['EX-7']);
+    expect(ticketKeys('bump gpt-5 and sha-256', { anyCase: true })).toEqual([]);
   });
 
   it('scores commits + 10 × sessions, with dates and weeks', () => {
