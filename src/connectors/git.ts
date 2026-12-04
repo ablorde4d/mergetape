@@ -31,13 +31,21 @@ const US = '\x1f';
 const GS = '\x1d';
 const FORMAT = `${RS}%H${US}%aN${US}%aE${US}%aI${US}%P${US}%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1d)${US}`;
 
-async function defaultBranch(repo: string): Promise<string> {
+const verify = async (repo: string, ref: string) => (await runGit(repo, ['rev-parse', '-q', '--verify', `${ref}^{commit}`])).code === 0;
+
+/**
+ * The branch to read: origin/HEAD, then origin/main, origin/master, then a local main or master.
+ * Failing all of those, the checked-out branch, with a caveat naming it (detail only: branch names are free text).
+ */
+async function defaultBranch(repo: string, repoName: string, caveat: (text: string, detail?: string) => void): Promise<string> {
   const r = await runGit(repo, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
-  const ref = r.stdout.trim();
-  if (r.code === 0 && ref) {
-    const ok = await runGit(repo, ['rev-parse', '-q', '--verify', ref]);
-    if (ok.code === 0) return ref;
+  const head = r.stdout.trim();
+  if (r.code === 0 && head && (await verify(repo, head))) return head;
+  for (const ref of ['refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master']) {
+    if (await verify(repo, ref)) return ref;
   }
+  const current = (await runGit(repo, ['rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim() || 'HEAD';
+  caveat('A repository has no main or master branch; its checked-out branch was read', `${repoName}: ${current}`);
   return 'HEAD';
 }
 
@@ -106,7 +114,7 @@ export async function readCommits(
     caveat('A repository has shallow history; counts may be low (run `git fetch --unshallow` for full history)', repoName);
   }
 
-  const branch = await defaultBranch(repoPath);
+  const branch = await defaultBranch(repoPath, repoName, caveat);
   // --since/--until use the committer date, so the window is deliberately wider than the year;
   // the exact cut is made below on the author's own calendar date.
   const log = await runGit(repoPath, [

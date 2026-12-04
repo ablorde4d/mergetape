@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { NotAGitRepoError, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
-import { makeRepo, shallowClone } from './helpers/fixtureRepo.js';
+import { fullClone, gitIn, makeRepo, shallowClone } from './helpers/fixtureRepo.js';
 
 const ada = { author: 'Ada Example', email: 'ada@example.com' };
 const noCaveat = () => {};
@@ -109,6 +109,60 @@ describe('readCommits', () => {
     execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:ada/example-app.git'], { cwd: repo });
     const [after] = await readCommits(repo, 2026, noCaveat);
     expect(after!.repo).toBe('example-app');
+  });
+});
+
+describe('default branch', () => {
+  const env = (date: string) => ({
+    GIT_AUTHOR_NAME: 'Ada Example', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: date,
+    GIT_COMMITTER_NAME: 'Ada Example', GIT_COMMITTER_EMAIL: 'ada@example.com', GIT_COMMITTER_DATE: date,
+  });
+  const commitOn = (repo: string, branch: string, msg: string, date = '2026-04-01T09:00:00+00:00') => {
+    gitIn(repo, ['checkout', '-q', '-B', branch]);
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', msg], env(date));
+  };
+  const messages = async (repo: string, caveats: string[] = []) =>
+    (await readCommits(repo, 2026, (t, d) => caveats.push(d ? `${t} | ${d}` : t))).length;
+
+  it('reads origin/HEAD, not the checked-out feature branch', async () => {
+    const src = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    const clone = fullClone(src);
+    expect(gitIn(clone, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim()).toBe('refs/remotes/origin/main');
+    commitOn(clone, 'feature', 'wip');
+    const caveats: string[] = [];
+    expect(await messages(clone, caveats)).toBe(1);
+    expect(caveats).toEqual([]);
+  });
+
+  it('falls back to origin/main when origin/HEAD is missing', async () => {
+    const src = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    const clone = fullClone(src);
+    gitIn(clone, ['remote', 'set-head', 'origin', '-d']);
+    commitOn(clone, 'feature', 'wip');
+    expect(await messages(clone)).toBe(1);
+  });
+
+  it('falls back to a local main when there is no remote', async () => {
+    const repo = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    commitOn(repo, 'feature', 'wip');
+    expect(await messages(repo)).toBe(1);
+  });
+
+  it('falls back to a local master', async () => {
+    const repo = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    gitIn(repo, ['branch', '-m', 'main', 'master']);
+    commitOn(repo, 'feature', 'wip');
+    expect(await messages(repo)).toBe(1);
+  });
+
+  it('reads the checked-out branch, with a caveat, when there is no main or master', async () => {
+    const repo = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    gitIn(repo, ['branch', '-m', 'main', 'trunk']);
+    commitOn(repo, 'trunk', 'two');
+    const caveats: string[] = [];
+    expect(await messages(repo, caveats)).toBe(2);
+    expect(caveats).toHaveLength(1);
+    expect(caveats[0]).toMatch(/no main or master branch.*checked-out branch was read \| .*: trunk$/);
   });
 });
 

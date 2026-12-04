@@ -74,3 +74,15 @@ export function shallowClone(src: string): string {
   git(dir, ['clone', '-q', '--depth', '1', `file://${src}`, 'clone']);
   return join(dir, 'clone');
 }
+
+/** A full clone of `src`, so it has `origin/HEAD` and `origin/main`. */
+export function fullClone(src: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'mergetape-clone-'));
+  git(dir, ['clone', '-q', `file://${src}`, 'clone']);
+  return join(dir, 'clone');
+}
+
+/** Runs git in a fixture repo with the machine's own config kept out. */
+export function gitIn(cwd: string, args: string[], env: Record<string, string> = {}): string {
+  return git(cwd, args, env);
+}
