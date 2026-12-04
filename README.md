@@ -15,6 +15,8 @@ by default leaves out repo names, file paths, ticket IDs and prompts.
 
 </div>
 
+**Run it yourself:**
+
 ```bash
 npx github:ablorde4d/mergetape
 ```
@@ -24,17 +26,9 @@ builds mergetape from this repo in about 15 seconds and is cached after that. Ke
 mergetape isn't on npm, so a package named `mergetape` there isn't this one. Open
 `mergetape-2026/index.html` for the click-through deck, or grab the PNGs from `mergetape-2026/cards`.
 
-**Or let your coding agent do it.** mergetape ships an agent skill that finds the old emails you've
-committed under, asks you three questions, runs mergetape, checks the cards and drafts your post:
-
-```bash
-git clone --depth 1 https://github.com/ablorde4d/mergetape /tmp/mergetape
-cp -r /tmp/mergetape/skills/mergetape ~/.claude/skills/   # Claude Code
-cp -r /tmp/mergetape/skills/mergetape ~/.agents/skills/   # agents that read ~/.agents/skills (Codex, Gemini CLI, Copilot CLI)
-```
-
-Then ask it to "make my mergetape". Unlike the CLI, whatever your agent reads passes through its model
-provider, so the skill reads only the summary and the default-level cards: numbers, no repo names or prompts.
+**Or ask your coding agent.** Install the [agent skill](#use-it-from-your-coding-agent) (Claude Code, Codex,
+Gemini CLI, Copilot CLI) and say "make my mergetape". It finds the emails you committed under, asks at most
+three questions, runs the CLI, checks the cards for gaps and drafts a post for you to review.
 
 <div align="center">
 
@@ -128,6 +122,39 @@ in a pull request you opened, or the `git commit` command in one agent's session
 its own never earns a named credit; it counts only as "an agent". So agents that don't sign their commits
 still get credit when the logs prove it, and idle agents get none.
 
+## Use it from your coding agent
+
+The CLI does all the math; the bundled skill ([`skills/mergetape/SKILL.md`](skills/mergetape/SKILL.md))
+handles setup, sanity checks and your sharing draft. Install it in `~/.claude/skills/` for Claude Code or
+`~/.agents/skills/` for agents that read that folder (Codex, Gemini CLI, Copilot CLI):
+
+```bash
+git clone --depth 1 https://github.com/ablorde4d/mergetape /tmp/mergetape
+cp -r /tmp/mergetape/skills/mergetape ~/.claude/skills/   # Claude Code
+cp -r /tmp/mergetape/skills/mergetape ~/.agents/skills/   # agents that read ~/.agents/skills (Codex, Gemini CLI, Copilot CLI)
+```
+
+Open a session in your repo and say "make my mergetape" (or ask for your coding year in review). The skill:
+
+1. **Discovers your setup:** inspects git config, GitHub login, shallow-clone state, local agent logs and
+   `git log` for the emails you committed under this year (skipping agents and bots, which the CLI credits).
+2. **Asks once:** sends at most three questions in one message to confirm those emails, add extra repos or
+   another laptop's Codex logs, and pick a music genre for your musician card (never choosing one for you).
+3. **Runs the CLI:** invokes `npx github:ablorde4d/mergetape` with your flags (unshallowing first if needed)
+   and writes to `~/mergetape-<year>` outside your repo so nothing gets committed by accident.
+4. **Checks the result:** reads the summary's `Sources:` and `Caveats:` lines and inspects the square cards
+   for common issues (missing emails, squash merges, missing GitHub login, 30-day Claude Code retention,
+   off-machine or cloud logs, or thin cards to `--drop` or rename), then reports any fix before rerunning.
+5. **Drafts your post:** picks 3 or 4 standout cards from your numbers, writes a plain post in your voice and
+   hands over the text and card file paths. It never posts for you, and reminds you to check employer policy
+   on work repos.
+
+**Privacy vs. running the CLI directly.** The CLI uploads nothing; anything your agent reads passes through
+its model provider, which the skill flags before running. For mergetape's output, it stays at `--share minimal`
+and reads only the summary and PNG cards (counts, dates, languages, your display name and recognized agent or
+model names; no repo names, paths, ticket IDs, emails or prompts), never raw session logs, `~/.agentsview`
+databases or `--share full` output. Run the CLI directly if you want nothing sent to a model provider.
+
 ## FAQ
 
 **Why do my Claude Code hours only cover the last month?** Claude Code deletes its local logs after 30
@@ -141,6 +168,10 @@ squash-merged pull request is one commit, and agent commits squashed away can't 
 **How is this different from other git stats?** It puts your git history together with your agents'
 session logs, credits agents on evidence even when they don't sign their commits, and makes cards that
 are safe to share without uploading your history anywhere.
+
+**Do I need the skill?** No. `npx github:ablorde4d/mergetape` runs the full tool on its own. The skill is
+optional: it saves you from hunting down old git emails and flags, catches common gaps in the output and
+drafts a post from your cards.
 
 ---
 
