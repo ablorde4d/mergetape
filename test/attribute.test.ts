@@ -15,7 +15,7 @@ export function commit(sha: string, over: Partial<CommitEvent> = {}): CommitEven
 
 const claude = { authorName: 'Claude', authorEmail: 'noreply@anthropic.com' };
 const pr = (number: number, authorLogin: string, commitShas: string[]): PullRequestEvent => ({
-  kind: 'pr', repo: 'example-app', number, authorLogin, mergedAt: '2026-03-02T00:00:00Z', commitShas,
+  kind: 'pr', repo: 'example-app', number, authorLogin, commitShas,
 });
 
 describe('attribute', () => {

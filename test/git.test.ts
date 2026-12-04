@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { NotAGitRepoError, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
+import { NotAGitRepoError, prNumbersFromMerges, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
 import { fullClone, gitIn, makeRepo, shallowClone } from './helpers/fixtureRepo.js';
 
 const ada = { author: 'Ada Example', email: 'ada@example.com' };
@@ -176,5 +176,31 @@ describe('repoNameFromRemote', () => {
     ['', null],
   ])('%s → %s', (url, name) => {
     expect(repoNameFromRemote(url)).toBe(name);
+  });
+});
+
+describe('prNumbersFromMerges', () => {
+  const claude = { author: 'Claude', email: 'noreply@anthropic.com' };
+  it('maps the commits a "Merge pull request #N" merge brought in to N, and nothing else', async () => {
+    const repo = await makeRepo([
+      { ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } },
+      { ...claude, date: '2026-03-02T09:00:00+00:00', message: 'Merge pull request #12 from ada/feature', files: { b: '1' }, merge: true },
+      { ...ada, date: '2026-03-03T09:00:00+00:00', message: 'direct', files: { c: '1' } },
+      { ...claude, date: '2026-03-04T09:00:00+00:00', message: 'Merge branch fix', files: { d: '1' }, merge: true },
+      { ...claude, date: '2026-03-05T09:00:00+00:00', message: 'Merge pull request #13 from ada/two', files: { e: '1' }, merge: true },
+    ]);
+    const events = await readCommits(repo, 2026, noCaveat);
+    const sideOf = (file: string) => events.find((e) => !e.isMerge && e.files.some((f) => f.path === file))!.sha;
+    const map = await prNumbersFromMerges(repo, 2026);
+    expect(map.get(sideOf('b'))).toBe(12);
+    expect(map.get(sideOf('e'))).toBe(13);
+    expect(map.has(sideOf('d'))).toBe(false);
+    expect(map.has(sideOf('a'))).toBe(false);
+    expect(map.has(sideOf('c'))).toBe(false);
+    expect(map.size).toBe(2);
+  });
+
+  it('returns an empty map for a repo with no commits', async () => {
+    expect((await prNumbersFromMerges(await makeRepo([]), 2026)).size).toBe(0);
   });
 });

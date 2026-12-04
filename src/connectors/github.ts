@@ -1,35 +1,28 @@
 import { spawn } from 'node:child_process';
 import { basename } from 'node:path';
 import type { PullRequestEvent } from '../events.js';
-import { runGit } from './git.js';
+import { prNumbersFromMerges, repoNameFromRemote, runGit } from './git.js';
 import type { Connector, ConnectorContext } from './types.js';
 
 const API = 'https://api.github.com/graphql';
 const UNATTRIBUTED = 'agent-authored commits will show as unattributed';
+const SOME_UNATTRIBUTED = `some ${UNATTRIBUTED}`;
 
-const QUERY = `query($owner: String!, $name: String!, $after: String) {
-  repository(owner: $owner, name: $name) {
-    pullRequests(states: MERGED, first: 100, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
-      pageInfo { hasNextPage endCursor }
-      nodes {
-        number
-        author { login }
-        mergedAt
-        updatedAt
-        commits(first: 100) { totalCount nodes { commit { oid } } }
-      }
-    }
-  }
-}`;
+/** Commits per GraphQL query (aliases), queries in flight at once, and retries per query. */
+export const BATCH = 50;
+const CONCURRENCY = 4;
+const RETRIES = 3;
+/** A rate-limit reset further away than this is not waited for. */
+const MAX_WAIT_MS = 60_000;
 
-type PrNode = {
-  number: number;
-  author: { login: string } | null;
-  mergedAt: string | null;
-  updatedAt: string;
-  commits: { totalCount: number; nodes: { commit: { oid: string } }[] };
+/** The agent-authored commits of one repo that still need an owner. */
+export type PrLookup = { repoPath: string; shas: string[] };
+
+export type GithubDeps = {
+  fetch?: typeof fetch;
+  runGh?: () => Promise<string | null>;
+  sleep?: (ms: number) => Promise<void>;
 };
-type PrPage = { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: PrNode[] };
 
 export function parseGithubRemote(url: string): { owner: string; repo: string } | null {
   const m =
@@ -58,91 +51,180 @@ export async function resolveToken(
   return env.GITHUB_TOKEN?.trim() || env.GH_TOKEN?.trim() || (await runGh());
 }
 
-class StopPaging extends Error {
+class GithubError extends Error {
   constructor(readonly text: string, readonly detail: string) {
     super(text);
   }
 }
 
-async function fetchPage(
+type GqlBody = { data?: { repository?: Record<string, unknown> | null } | null; errors?: { message: string }[] };
+
+/** One GraphQL call with retries on 502/503/504, network errors and short rate-limit waits. */
+async function gql(
   fetchImpl: typeof fetch,
+  sleep: (ms: number) => Promise<void>,
   token: string,
-  vars: { owner: string; name: string; after: string | null },
-  label: string,
-): Promise<PrPage> {
-  let res: Response;
-  try {
-    res = await fetchImpl(API, {
-      method: 'POST',
-      headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'mergetape' },
-      body: JSON.stringify({ query: QUERY, variables: vars }),
-    });
-  } catch (err) {
-    throw new StopPaging(`GitHub could not be reached; ${UNATTRIBUTED}`, `${label}: ${(err as Error).message}`);
+  query: string,
+  variables: Record<string, unknown>,
+): Promise<GqlBody> {
+  for (let attempt = 0; ; attempt++) {
+    const backoff = 1000 * 2 ** attempt;
+    const last = attempt >= RETRIES;
+    let res: Response;
+    try {
+      res = await fetchImpl(API, {
+        method: 'POST',
+        headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'mergetape' },
+        body: JSON.stringify({ query, variables }),
+      });
+    } catch (err) {
+      if (last) throw new GithubError('GitHub could not be reached', (err as Error).message);
+      await sleep(backoff);
+      continue;
+    }
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      if (last) throw new GithubError('GitHub returned an error', `HTTP ${res.status}`);
+      await sleep(backoff);
+      continue;
+    }
+    if (res.status === 403 || res.status === 429) {
+      const retryAfter = Number(res.headers.get('retry-after'));
+      const reset = Number(res.headers.get('x-ratelimit-reset'));
+      const wait =
+        Number.isFinite(retryAfter) && retryAfter > 0
+          ? retryAfter * 1000
+          : Number.isFinite(reset) && reset > 0
+            ? reset * 1000 - Date.now()
+            : backoff;
+      if (last || wait > MAX_WAIT_MS) {
+        const until = Number.isFinite(reset) && reset > 0 ? ` until ${new Date(reset * 1000).toISOString()}` : '';
+        throw new GithubError('GitHub rate limit or permission refusal', `HTTP ${res.status}${until}`);
+      }
+      await sleep(Math.max(wait, 0));
+      continue;
+    }
+    if (!res.ok) throw new GithubError('GitHub returned an error', `HTTP ${res.status}`);
+    const body = (await res.json()) as GqlBody;
+    // Aliased queries can carry data and errors together; keep whatever data came back.
+    if (!body.data?.repository) {
+      throw new GithubError('GitHub query failed', body.errors?.map((e) => e.message).join('; ') ?? 'no data');
+    }
+    return body;
   }
-  if (res.status === 403 || res.status === 429) {
-    const reset = Number(res.headers.get('x-ratelimit-reset'));
-    const when = Number.isFinite(reset) && reset > 0 ? ` until ${new Date(reset * 1000).toISOString()}` : '';
-    throw new StopPaging(
-      `GitHub rate limit or permission refusal; pull requests were only partly read and some ${UNATTRIBUTED}`,
-      `${label}${when}`,
-    );
-  }
-  if (!res.ok) {
-    throw new StopPaging(`GitHub returned an error; ${UNATTRIBUTED}`, `${label}: HTTP ${res.status}`);
-  }
-  const body = (await res.json()) as { data?: { repository?: { pullRequests?: PrPage } | null }; errors?: { message: string }[] };
-  const prs = body.data?.repository?.pullRequests;
-  if (body.errors?.length || !prs) {
-    const msg = body.errors?.map((e) => e.message).join('; ') ?? 'no data';
-    throw new StopPaging(`GitHub query failed; ${UNATTRIBUTED}`, `${label}: ${msg}`);
-  }
-  return prs;
 }
 
-async function readRepoPrs(
-  fetchImpl: typeof fetch,
-  token: string,
-  repoPath: string,
+/** Runs `fn` over `items`, at most `limit` at once, keeping input order in the result. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+const chunks = <T>(xs: T[], n: number): T[][] => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+const SHA = /^[0-9a-f]{40}$/;
+const REPO_VARS = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) {';
+
+const commitsQuery = (shas: string[]) =>
+  `${REPO_VARS}\n${shas
+    .map(
+      (sha, i) =>
+        `  c${i}: object(oid: "${sha}") { ... on Commit { associatedPullRequests(first: 5) { nodes { number merged author { login } } } } }`,
+    )
+    .join('\n')}\n} }`;
+
+const authorsQuery = (numbers: number[]) =>
+  `${REPO_VARS}\n${numbers.map((n, i) => `  p${i}: pullRequest(number: ${n}) { number author { login } }`).join('\n')}\n} }`;
+
+type PrNode = { number: number; merged?: boolean; author: { login: string } | null };
+type Found = { number: number; login: string };
+
+async function lookupRepo(
   ctx: ConnectorContext,
+  req: PrLookup,
+  call: (query: string, vars: Record<string, unknown>) => Promise<GqlBody>,
 ): Promise<PullRequestEvent[]> {
-  const label = basename(repoPath);
-  const remote = await runGit(repoPath, ['remote', 'get-url', 'origin']);
+  const remote = await runGit(req.repoPath, ['remote', 'get-url', 'origin']);
+  const label = (remote.code === 0 && repoNameFromRemote(remote.stdout)) || basename(req.repoPath);
   const gh = remote.code === 0 ? parseGithubRemote(remote.stdout) : null;
   if (!gh) {
     ctx.caveat(`A repository's remote is not on GitHub; ${UNATTRIBUTED}`, label);
     return [];
   }
-  const startOfYear = `${ctx.year}-01-01`;
-  const year = String(ctx.year);
-  const out: PullRequestEvent[] = [];
-  let partlyRead = false;
-  let after: string | null = null;
-  try {
-    for (;;) {
-      const page = await fetchPage(fetchImpl, token, { owner: gh.owner, name: gh.repo, after }, label);
-      for (const n of page.nodes) {
-        if (!n.mergedAt || n.mergedAt.slice(0, 4) !== year) continue;
-        if (n.commits.totalCount > n.commits.nodes.length) partlyRead = true;
-        out.push({
-          kind: 'pr',
-          repo: label,
-          number: n.number,
-          authorLogin: n.author?.login ?? '',
-          mergedAt: n.mergedAt,
-          commitShas: n.commits.nodes.map((c) => c.commit.oid),
-        });
-      }
-      const last = page.nodes[page.nodes.length - 1];
-      if (!page.pageInfo.hasNextPage || !page.pageInfo.endCursor || !last || last.updatedAt < startOfYear) break;
-      after = page.pageInfo.endCursor;
+  const vars = { owner: gh.owner, name: gh.repo };
+  let failed: GithubError | null = null;
+  const guarded = async <R>(fn: () => Promise<R>): Promise<R | null> => {
+    if (failed) return null;
+    try {
+      return await fn();
+    } catch (err) {
+      if (!(err instanceof GithubError)) throw err;
+      failed ??= err;
+      return null;
     }
-  } catch (err) {
-    if (!(err instanceof StopPaging)) throw err;
-    ctx.caveat(err.text, err.detail);
+  };
+
+  // 1. Locally, from "Merge pull request #N" merge commits.
+  const local = await prNumbersFromMerges(req.repoPath, ctx.year);
+  const shasByNumber = new Map<number, string[]>();
+  const remaining: string[] = [];
+  for (const sha of req.shas) {
+    const n = local.get(sha);
+    if (n === undefined) remaining.push(sha);
+    else shasByNumber.set(n, [...(shasByNumber.get(n) ?? []), sha]);
   }
-  if (partlyRead) ctx.caveat('Some very large pull requests were only partly read', label);
-  return out;
+
+  // 2. The rest (squash and rebase merges, merges outside the window) by commit, batched.
+  const found = new Map<number, Found & { shas: string[] }>();
+  await mapLimit(chunks(remaining.filter((s) => SHA.test(s)), BATCH), CONCURRENCY, (batch) =>
+    guarded(async () => {
+      const repo = (await call(commitsQuery(batch), vars)).data!.repository!;
+      batch.forEach((sha, i) => {
+        const nodes = ((repo[`c${i}`] as { associatedPullRequests?: { nodes?: PrNode[] } } | null)?.associatedPullRequests?.nodes ?? []).filter(Boolean);
+        const pr = nodes.find((n) => n.merged) ?? nodes[0];
+        if (!pr) return;
+        const f = found.get(pr.number) ?? { number: pr.number, login: pr.author?.login ?? '', shas: [] };
+        f.shas.push(sha);
+        found.set(pr.number, f);
+      });
+    }),
+  );
+
+  // 3. Authors only for the PR numbers found locally, batched.
+  const authors = new Map<number, string>();
+  await mapLimit(chunks([...shasByNumber.keys()], BATCH), CONCURRENCY, (batch) =>
+    guarded(async () => {
+      const repo = (await call(authorsQuery(batch), vars)).data!.repository!;
+      batch.forEach((n, i) => {
+        const pr = repo[`p${i}`] as PrNode | null;
+        if (pr) authors.set(n, pr.author?.login ?? '');
+      });
+    }),
+  );
+
+  if (failed) {
+    const f = failed as GithubError;
+    ctx.caveat(`${f.text}; ${SOME_UNATTRIBUTED}`, `${label}: ${f.detail}`);
+  }
+
+  const out: PullRequestEvent[] = [];
+  for (const [number, shas] of shasByNumber) {
+    const login = authors.get(number);
+    if (login !== undefined) out.push({ kind: 'pr', repo: label, number, authorLogin: login, commitShas: shas });
+  }
+  for (const f of found.values()) {
+    const prior = out.find((p) => p.number === f.number);
+    if (prior) prior.commitShas.push(...f.shas);
+    else out.push({ kind: 'pr', repo: label, number: f.number, authorLogin: f.login, commitShas: f.shas });
+  }
+  return out.sort((a, b) => a.number - b.number);
 }
 
 /** The login that owns `token`, used as your GitHub identity when --github-login isn't given. */
@@ -161,15 +243,17 @@ export async function viewerLogin(fetchImpl: typeof fetch, token: string): Promi
   }
 }
 
-/** Merged pull requests for each repo, so agent-authored commits can be credited to the PR author. */
-export function githubConnector(
-  fetchImpl: typeof fetch = fetch,
-  runGh: () => Promise<string | null> = ghAuthToken,
-): Connector {
+/**
+ * Finds the pull request each still-unowned agent-authored commit landed in, so it can be credited
+ * to the PR's author. Local merge commits first, then GitHub's commit → PR lookup, then PR authors.
+ */
+export function githubConnector(requests: PrLookup[], deps: GithubDeps = {}): Connector {
+  const fetchImpl = deps.fetch ?? fetch;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   return {
     id: 'github',
     async collect(ctx) {
-      const token = await resolveToken(ctx.env, runGh);
+      const token = await resolveToken(ctx.env, deps.runGh ?? ghAuthToken);
       if (!token) {
         ctx.caveat(`GitHub not connected; ${UNATTRIBUTED}`);
         return [];
@@ -179,8 +263,9 @@ export function githubConnector(
         if (login) ctx.identity.githubLogins.push(login);
         else ctx.caveat('Could not tell your GitHub login; pass --github-login so agent commits in your pull requests count as yours');
       }
+      const call = (query: string, vars: Record<string, unknown>) => gql(fetchImpl, sleep, token, query, vars);
       const all: PullRequestEvent[] = [];
-      for (const repo of ctx.repos) all.push(...(await readRepoPrs(fetchImpl, token, repo, ctx)));
+      for (const req of requests) if (req.shas.length) all.push(...(await lookupRepo(ctx, req, call)));
       return all;
     },
   };

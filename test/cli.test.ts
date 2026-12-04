@@ -97,6 +97,34 @@ describe('main', () => {
     expect(files).toContain('my-notes.txt');
   });
 
+  it('credits a rebase-merged agent commit to you through the GitHub commit lookup', async () => {
+    const repo = await makeRepo([
+      { ...ada, date: '2026-03-01T10:00:00+00:00', message: 'one', files: { a: '1' } },
+      { author: 'Claude', email: 'noreply@anthropic.com', date: '2026-03-02T10:00:00+00:00', message: 'feat: by agent', files: { b: '1' } },
+    ]);
+    execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:example-org/example-app.git'], { cwd: repo });
+    const queries: string[] = [];
+    const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+      const { query } = JSON.parse(String(init!.body)) as { query: string };
+      queries.push(query);
+      const alias = /(c0): object/.exec(query);
+      const data = alias
+        ? { repository: { c0: { associatedPullRequests: { nodes: [{ number: 5, merged: true, author: { login: 'ada-example' } }] } } } }
+        : { repository: {} };
+      return new Response(JSON.stringify({ data }), { status: 200 });
+    };
+    const c = capture();
+    const code = await main(
+      ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--github-login', 'ada-example', '--no-agents', '--out', outDir()],
+      { GITHUB_TOKEN: 't' },
+      c.io,
+      { ...deps, fetch: fetchImpl as typeof fetch, runGh: async () => null },
+    );
+    expect(code).toBe(0);
+    expect(c.out).toMatch(/^2 commits: 1 by you, 0 with your agents, 1 by your agents/m);
+    expect(queries.some((q) => q.includes('associatedPullRequests'))).toBe(true);
+  });
+
   it('counts a commit once when the same repo is passed twice', async () => {
     const repo = await fixture();
     const c = capture();

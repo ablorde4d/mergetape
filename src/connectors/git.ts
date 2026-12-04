@@ -37,7 +37,7 @@ const verify = async (repo: string, ref: string) => (await runGit(repo, ['rev-pa
  * The branch to read: origin/HEAD, then origin/main, origin/master, then a local main or master.
  * Failing all of those, the checked-out branch, with a caveat naming it (detail only: branch names are free text).
  */
-async function defaultBranch(repo: string, repoName: string, caveat: (text: string, detail?: string) => void): Promise<string> {
+export async function defaultBranch(repo: string, repoName: string, caveat: (text: string, detail?: string) => void): Promise<string> {
   const r = await runGit(repo, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
   const head = r.stdout.trim();
   if (r.code === 0 && head && (await verify(repo, head))) return head;
@@ -136,6 +136,55 @@ export async function readCommits(
     if (ev && ev.authoredAt.slice(0, 4) === prefix) events.push(ev);
   }
   return events;
+}
+
+const PR_MERGE = /^Merge pull request #(\d+)\b/;
+
+/**
+ * Commit → pull request number, from GitHub's "Merge pull request #N" merge commits on the default
+ * branch, with no network. A merge brings in the commits reachable from its second parent and not
+ * from its first. One `git log` pass; the walk is in memory: mainline merges are processed oldest
+ * first, and each claims the side commits no earlier merge (or the mainline itself) reached.
+ */
+export async function prNumbersFromMerges(repoPath: string, year: number): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const branch = await defaultBranch(repoPath, '', () => {});
+  const tip = await runGit(repoPath, ['rev-parse', '-q', '--verify', `${branch}^{commit}`]);
+  if (tip.code !== 0) return out;
+  // No --until: a commit written in December can be merged months later.
+  const log = await runGit(repoPath, ['log', branch, `--since=${year - 1}-12-01T00:00:00Z`, `--format=%H %P${US}%s`]);
+  if (log.code !== 0) return out;
+
+  const parents = new Map<string, string[]>();
+  const subject = new Map<string, string>();
+  for (const line of log.stdout.split('\n')) {
+    if (!line) continue;
+    const [shas = '', subj = ''] = line.split(US);
+    const [sha, ...ps] = shas.trim().split(' ');
+    if (!sha) continue;
+    parents.set(sha, ps);
+    subject.set(sha, subj);
+  }
+
+  const mainline: string[] = [];
+  for (let c: string | undefined = tip.stdout.trim(); c && parents.has(c); c = parents.get(c)![0]) mainline.push(c);
+  const claimed = new Set(mainline);
+  for (const merge of mainline.reverse()) {
+    const ps = parents.get(merge)!;
+    if (ps.length < 2) continue;
+    const brought: string[] = [];
+    const stack = ps.slice(1);
+    while (stack.length) {
+      const c = stack.pop()!;
+      if (claimed.has(c) || !parents.has(c)) continue;
+      claimed.add(c);
+      brought.push(c);
+      stack.push(...parents.get(c)!);
+    }
+    const m = PR_MERGE.exec(subject.get(merge) ?? '');
+    if (m) for (const c of brought) out.set(c, Number(m[1]));
+  }
+  return out;
 }
 
 export const gitConnector: Connector = {

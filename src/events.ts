@@ -20,7 +20,7 @@ export type PullRequestEvent = {
   repo: string;
   number: number;
   authorLogin: string;
-  mergedAt: string;
+  /** Only the commits mergetape asked about, not every commit in the PR. */
   commitShas: string[];
 };
 

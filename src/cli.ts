@@ -30,6 +30,9 @@ export type Deps = {
   cwd?: string;
   /** Runs the agentsview binary; injectable so tests never read the machine's real archive. */
   agentsview?: (args: string[]) => Promise<string | null>;
+  sleep?: (ms: number) => Promise<void>;
+  /** Reads `gh auth token`; injectable so tests never use the machine's real GitHub login. */
+  runGh?: () => Promise<string | null>;
 };
 
 class UsageError extends Error {}
@@ -206,11 +209,11 @@ export async function main(
     // 1. git: the backbone. A folder that isn't a repo is a user error, reported in one line.
     // A commit seen in two repos (the same repo passed twice, a fork, a worktree) counts once.
     const commits: CommitEvent[] = [];
-    const seen = new Set<string>();
+    const repoOf = new Map<string, string>();
     for (const repo of opts.repos) {
       for (const c of await readCommits(repo, opts.year, caveat)) {
-        if (seen.has(c.sha)) continue;
-        seen.add(c.sha);
+        if (repoOf.has(c.sha)) continue;
+        repoOf.set(c.sha, repo);
         commits.push(c);
       }
     }
@@ -233,10 +236,18 @@ export async function main(
 
     // 2. GitHub, only when some commit was written by an agent and has no owner yet.
     let prs: PullRequestEvent[] = [];
-    const needsPrs = attribute(commits, [], identity, opts.extraAgents).some((c) => c.owner === 'unattributed');
+    const lookups = new Map<string, string[]>();
+    for (const c of attribute(commits, [], identity, opts.extraAgents)) {
+      if (c.owner !== 'unattributed') continue;
+      const repo = repoOf.get(c.sha)!;
+      lookups.set(repo, [...(lookups.get(repo) ?? []), c.sha]);
+    }
     if (!opts.github) log.push('github: off');
-    else if (!needsPrs) log.push('github: not needed (no agent-authored commits)');
-    else prs = await optional<PullRequestEvent>(githubConnector(deps.fetch ?? fetch), ctx, log);
+    else if (lookups.size === 0) log.push('github: not needed (no agent-authored commits)');
+    else {
+      const requests = [...lookups].map(([repoPath, shas]) => ({ repoPath, shas }));
+      prs = await optional<PullRequestEvent>(githubConnector(requests, { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh }), ctx, log);
+    }
 
     // 3. Local agent session logs.
     let sessions: AgentSessionEvent[] = [];
