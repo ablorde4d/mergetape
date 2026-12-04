@@ -1,8 +1,7 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadSqlite } from './connectors/agentsviewDb.js';
 import { changedSince, listFiles, num, obj, readJsonl, str } from './connectors/jsonl.js';
-import pricing from './pricing.json' with { type: 'json' };
 
 type Rates = { input: number; cacheWrite5m: number; cacheWrite1h: number; cacheRead: number; output: number };
 export type ModelPrice = Rates & { name: string; ids: string[]; longPrompt?: Rates & { overTokens: number } };
@@ -19,7 +18,12 @@ export type UsageRow = {
   longPrompt: boolean;
 };
 
-const MODELS = pricing.models as ModelPrice[];
+/**
+ * Read with fs rather than a JSON import: import attributes need Node 20.10+ and warn on some 20.x
+ * releases, while the CLI supports Node 20.0+. The build copies the file next to the compiled code.
+ */
+const pricing = JSON.parse(readFileSync(new URL('./pricing.json', import.meta.url), 'utf8')) as { fetched: string; models: ModelPrice[] };
+const MODELS = pricing.models;
 export const PRICE_DATE: string = pricing.fetched;
 
 /** Every distinct long-prompt threshold in the price list, smallest first (e.g. 100K and 272K). */

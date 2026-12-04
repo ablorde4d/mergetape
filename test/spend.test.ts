@@ -1,6 +1,7 @@
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import pricing from '../src/pricing.json' with { type: 'json' };
@@ -24,6 +25,14 @@ describe('pricing.json', () => {
     for (const m of pricing.models) {
       for (const k of ['input', 'cacheWrite5m', 'cacheWrite1h', 'cacheRead', 'output'] as const) expect(m[k]).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('loading pricing.json', () => {
+  it('reads it with fs, not a JSON import (Node 20.0+), and the build emits it beside spend.js', () => {
+    const src = (f: string) => readFileSync(fileURLToPath(new URL(`../${f}`, import.meta.url)), 'utf8');
+    expect(src('src/spend.ts')).not.toMatch(/with\s*\{\s*type:\s*'json'/);
+    expect(JSON.parse(src('tsconfig.build.json')).include).toContain('src/pricing.json');
   });
 });
 
