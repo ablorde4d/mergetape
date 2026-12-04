@@ -43,6 +43,8 @@ export type YearStats = {
   lines: { written: number; deleted: number } | null;
   /** Your pull requests created in the year and closed without merging. */
   bSides: number | null;
+  /** API list-price cost of your agents' tokens. Shown only with --show-spend, at any level. */
+  spend: { usd: number; savedUsd: number; unpricedModels: number; priceDate: string } | null;
   caveats: string[];
 };
 
@@ -124,6 +126,7 @@ export function computeStats(input: {
   now?: Date;
   lines?: { written: number; deleted: number } | null;
   bSides?: number | null;
+  spend?: YearStats['spend'];
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
@@ -220,6 +223,7 @@ export function computeStats(input: {
     prompts: promptStats(topSessions, input.year, now),
     lines: input.lines ?? null,
     bSides: input.bSides ?? null,
+    spend: input.spend ?? null,
     caveats: caveatLines(input.caveats, 'full'),
   };
 }

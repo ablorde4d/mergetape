@@ -39,12 +39,21 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(f.agentSessions!.byAgent['CANARY-TOOL']).toBe(3);
   });
 
-  it('full: everything', () => {
+  it('full: everything, spend included only with showSpend', () => {
     const s = sensitiveStats();
-    const f = filterStats(s, 'full');
-    const { level, ...rest } = f;
+    const { level, ...rest } = filterStats(s, 'full', { showSpend: true });
     expect(level).toBe('full');
     expect(rest).toEqual(s);
+    const { spend, ...noSpend } = s;
+    expect(spend).not.toBeNull();
+    const { level: _l, ...gated } = filterStats(s, 'full');
+    expect(gated).toEqual(noSpend);
+  });
+
+  it.each(['minimal', 'standard', 'full'] as const)('%s: spend is absent without showSpend and present with it', (level) => {
+    expect(filterStats(sensitiveStats(), level)).not.toHaveProperty('spend');
+    expect(JSON.stringify(filterStats(sensitiveStats(), level))).not.toContain('163912');
+    expect(filterStats(sensitiveStats(), level, { showSpend: true }).spend).toEqual(sensitiveStats().spend);
   });
 
   it('copies data so later changes to the raw stats cannot reach the filtered copy', () => {

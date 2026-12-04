@@ -183,6 +183,22 @@ describe('main', () => {
     expect(c.out).toMatch(/Lines of code need full file history or GitHub/);
   });
 
+  it('reads spend only with --show-spend', async () => {
+    const repo = await fixture();
+    let read = 0;
+    const usageCache = async () => (read++, [{ model: 'claude-opus-5-5', input: 1_000_000, output: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, longPrompt: false }, { model: 'gpt-5-codex', input: 5, output: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, longPrompt: false }]);
+    const args = ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--out', outDir()];
+    const off = capture();
+    await main(args, { HOME }, off.io, { ...deps, usageCache });
+    expect(read).toBe(0);
+    expect(off.out).not.toMatch(/spend/i);
+    const on = capture();
+    await main([...args, '--show-spend'], { HOME }, on.io, { ...deps, usageCache });
+    expect(read).toBe(1);
+    expect(on.out).toMatch(/spend: agentsview usage cache/);
+    expect(on.out).toMatch(/Spend excludes 1 unpriced model/);
+  });
+
   it('counts a commit once when the same repo is passed twice', async () => {
     const repo = await fixture();
     const c = capture();

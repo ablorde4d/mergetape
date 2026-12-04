@@ -23,7 +23,8 @@ import type { Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
 import { filterStats, isShareLevel, SHARE_LEVELS, type ShareLevel } from './share.js';
-import { computeStats } from './stats.js';
+import { PRICE_DATE, priceUsage, readUsageCache, readUsageFromLogs } from './spend.js';
+import { computeStats, type YearStats } from './stats.js';
 
 type Writer = { write(s: string): unknown };
 export type Io = { stdout: Writer; stderr: Writer };
@@ -34,6 +35,8 @@ export type Deps = {
   agentsview?: AgentsviewRunner;
   /** Reads agentsview's archive directly; injectable for the same reason. */
   agentsviewDb?: AgentsviewDbReader;
+  /** Reads agentsview's token usage cache; injectable for the same reason. */
+  usageCache?: typeof readUsageCache;
   sleep?: (ms: number) => Promise<void>;
   /** Reads `gh auth token`; injectable so tests never use the machine's real GitHub login. */
   runGh?: () => Promise<string | null>;
@@ -60,6 +63,7 @@ Usage: npx mergetape [options]
   --no-agents             Don't read local agent session logs
   --no-agentsview         Don't run agentsview; read Claude Code and Codex logs directly
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
+  --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   -h, --help              Show this help
 `;
 
@@ -76,6 +80,7 @@ type Options = {
   agents: boolean;
   agentsview: boolean;
   extraAgents: AgentRule[];
+  showSpend: boolean;
   help: boolean;
 };
 
@@ -99,6 +104,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         'no-agents': { type: 'boolean' },
         'no-agentsview': { type: 'boolean' },
         agent: { type: 'string', multiple: true },
+        'show-spend': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -143,6 +149,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     agents: !v['no-agents'],
     agentsview: !v['no-agentsview'],
     extraAgents,
+    showSpend: v['show-spend'] ?? false,
     help: v.help ?? false,
   };
 }
@@ -196,6 +203,34 @@ async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): P
     caveats: parts.flatMap((p) => p.caveats),
     log: parts.flatMap((p) => p.log),
   };
+}
+
+/**
+ * Spend at API list prices, only with --show-spend: agentsview's usage cache, else the Claude Code
+ * and Codex logs (which only reach back as far as their retention).
+ */
+async function readSpend(opts: Options, ctx: ConnectorContext, deps: Deps): Promise<{ spend: YearStats['spend'] } & Gathered<never>> {
+  const out = { ...gathered<never>(), spend: null as YearStats['spend'] };
+  if (!opts.showSpend) return out;
+  if (!opts.agents) {
+    out.log.push('spend: off (--no-agents)');
+    return out;
+  }
+  const fromCache = opts.agentsview ? await (deps.usageCache ?? readUsageCache)(ctx.home, opts.year) : null;
+  let rows = fromCache;
+  if (rows === null) {
+    const logs = await readUsageFromLogs(ctx.home, opts.year);
+    rows = logs.rows;
+    if (logs.from && logs.from > `${opts.year}-01-31`) {
+      out.caveats.push({ text: `Spend covers only what local agent logs still hold, from ${logs.from}` });
+    }
+  }
+  out.log.push(`spend: ${fromCache ? 'agentsview usage cache' : 'agent logs'}`);
+  if (rows.length === 0) return out;
+  const p = priceUsage(rows);
+  if (p.unpricedModels > 0) out.caveats.push({ text: `Spend excludes ${plural(p.unpricedModels, 'unpriced model')}` });
+  out.spend = { usd: p.usd, savedUsd: p.savedUsd, unpricedModels: p.unpricedModels, priceDate: PRICE_DATE };
+  return out;
 }
 
 const CARD_FILE = new RegExp(`^(${CARD_IDS.join('|')})-(square|story)\\.png$`);
@@ -315,8 +350,10 @@ export async function main(
         : null;
       return { ...out, n };
     };
-    const [github, agentLogs, loc, bSides] = await Promise.all([readPrs(), readSessions(opts, ctx, deps), readLines(), readB()]);
-    for (const g of [github, agentLogs, loc, bSides]) {
+    const [github, agentLogs, loc, bSides, spend] = await Promise.all([
+      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps),
+    ]);
+    for (const g of [github, agentLogs, loc, bSides, spend]) {
       caveats.push(...g.caveats);
       log.push(...g.log);
     }
@@ -334,8 +371,9 @@ export async function main(
       now: (deps.now ?? (() => new Date()))(),
       lines: totalLines(loc.src, counted),
       bSides: bSides.n,
+      spend: spend.spend,
     });
-    const shareable = filterStats(stats, opts.share);
+    const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
     const cards = buildCards(shareable, { displayName, drop: opts.drop });
 
     const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);

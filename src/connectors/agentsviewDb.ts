@@ -65,7 +65,7 @@ type SqliteModule = {
 };
 
 /** node:sqlite exists from Node 22.5; on older Node it doesn't, and some versions warn on import. */
-async function loadSqlite(): Promise<SqliteModule | null> {
+export async function loadSqlite(): Promise<SqliteModule | null> {
   const emit = process.emitWarning;
   process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
     const text = typeof warning === 'string' ? warning : warning.message;

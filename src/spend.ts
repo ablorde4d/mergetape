@@ -1,0 +1,231 @@
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { loadSqlite } from './connectors/agentsviewDb.js';
+import { changedSince, listFiles, num, obj, readJsonl, str } from './connectors/jsonl.js';
+import pricing from './pricing.json' with { type: 'json' };
+
+type Rates = { input: number; cacheWrite5m: number; cacheWrite1h: number; cacheRead: number; output: number };
+export type ModelPrice = Rates & { name: string; ids: string[]; longPrompt?: Rates & { overTokens: number } };
+
+/** Token counts for one model; `longPrompt` rows had prompts over the model's long-prompt threshold. */
+export type UsageRow = {
+  model: string;
+  input: number;
+  output: number;
+  /** All cache writes; `cacheWrite1h` is the part written with a one-hour lifetime. */
+  cacheWrite: number;
+  cacheWrite1h: number;
+  cacheRead: number;
+  longPrompt: boolean;
+};
+
+const MODELS = pricing.models as ModelPrice[];
+export const PRICE_DATE: string = pricing.fetched;
+
+/** The one long-prompt threshold in the price list (Haiku 5.5's 100,000 tokens). */
+const LONG_PROMPT_TOKENS = Math.min(...MODELS.map((m) => m.longPrompt?.overTokens ?? Infinity));
+
+/**
+ * The bare model id: provider prefixes ("anthropic/", "us.anthropic."), a context suffix ("[1m]"),
+ * a version tag ("-v1:0", "@…") and a release date ("-20261015") are dropped.
+ */
+export function bareModelId(id: string): string {
+  return id
+    .trim()
+    .toLowerCase()
+    .replace(/^.*\//, '')
+    .replace(/^([a-z]{2}\.)?anthropic\./, '')
+    .replace(/\[[^\]]*\]$/, '')
+    .replace(/@.*$/, '')
+    .replace(/-v\d+(:\d+)?$/, '')
+    .replace(/-\d{8}$/, '');
+}
+
+export function priceFor(id: string): ModelPrice | null {
+  const bare = bareModelId(id);
+  return (bare && MODELS.find((m) => m.ids.includes(bare))) || null;
+}
+
+/**
+ * How a cache-write total splits by lifetime. The usage cache reports all cache writes and, separately,
+ * the one-hour ones; the one-hour figure is read as part of the total, so five-minute writes are the
+ * rest (never below zero).
+ */
+export function splitCacheWrites(total: number, oneHour: number): { fiveMin: number; oneHour: number } {
+  return { fiveMin: Math.max(0, total - oneHour), oneHour };
+}
+
+export type Spend = { usd: number; savedUsd: number; unpricedModels: number; pricedTokens: number };
+
+/** Cost at API list prices; savings = cache reads at the input price minus at the cache-read price. */
+export function priceUsage(rows: UsageRow[]): Spend {
+  let usd = 0;
+  let saved = 0;
+  let pricedTokens = 0;
+  const unpriced = new Set<string>();
+  for (const r of rows) {
+    const p = priceFor(r.model);
+    if (!p) {
+      if (r.model && !r.model.startsWith('<')) unpriced.add(bareModelId(r.model));
+      continue;
+    }
+    const rate: Rates = r.longPrompt && p.longPrompt ? p.longPrompt : p;
+    const w = splitCacheWrites(r.cacheWrite, r.cacheWrite1h);
+    usd += (r.input * rate.input + r.output * rate.output + w.fiveMin * rate.cacheWrite5m + w.oneHour * rate.cacheWrite1h + r.cacheRead * rate.cacheRead) / 1e6;
+    saved += (r.cacheRead * (rate.input - rate.cacheRead)) / 1e6;
+    pricedTokens += r.input + r.output + w.fiveMin + w.oneHour + r.cacheRead;
+  }
+  return { usd, savedUsd: saved, unpricedModels: unpriced.size, pricedTokens };
+}
+
+/** Columns of agentsview's usage cache this reader depends on; any missing means "use the logs". */
+export const USAGE_REQUIRED_COLUMNS = [
+  'model', 'input_tokens', 'output_tokens', 'cache_creation_tokens', 'cache_creation_1h_tokens', 'cache_read_tokens', 'timestamp_ms', 'token_eligible',
+] as const;
+
+const USAGE_SQL = `
+  SELECT model,
+    (COALESCE(input_tokens, 0) + COALESCE(cache_creation_tokens, 0) + COALESCE(cache_read_tokens, 0)) > ? AS long_prompt,
+    SUM(COALESCE(input_tokens, 0)) AS input, SUM(COALESCE(output_tokens, 0)) AS output,
+    SUM(COALESCE(cache_creation_tokens, 0)) AS cache_write, SUM(COALESCE(cache_creation_1h_tokens, 0)) AS cache_write_1h,
+    SUM(COALESCE(cache_read_tokens, 0)) AS cache_read
+  FROM usage_facts
+  WHERE token_eligible = 1 AND timestamp_ms >= ? AND timestamp_ms < ?
+  GROUP BY model, long_prompt
+  ORDER BY model, long_prompt`;
+
+/** The newest `usage-cache-v<N>-<hash>.db`: highest N, then name. */
+function newestCache(dir: string): string | null {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return null;
+  }
+  const caches = names
+    .map((n) => ({ n, v: /^usage-cache-v(\d+)-.*\.db$/.exec(n)?.[1] }))
+    .filter((x): x is { n: string; v: string } => x.v !== undefined)
+    .sort((a, b) => Number(b.v) - Number(a.v) || b.n.localeCompare(a.n));
+  return caches[0] ? join(dir, caches[0].n) : null;
+}
+
+/** Tokens per model for the year from agentsview's usage cache, read-only; null means "use the logs". */
+export async function readUsageCache(home: string, year: number): Promise<UsageRow[] | null> {
+  const path = newestCache(join(home, '.agentsview'));
+  if (!path) return null;
+  const sqlite = await loadSqlite();
+  if (!sqlite) return null;
+  let db;
+  try {
+    db = new sqlite.DatabaseSync(path, { readOnly: true });
+  } catch {
+    return null;
+  }
+  try {
+    const cols = new Set((db.prepare('PRAGMA table_info(usage_facts)').all() as { name: string }[]).map((c) => c.name));
+    if (!USAGE_REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
+    const rows = db.prepare(USAGE_SQL).all(LONG_PROMPT_TOKENS, Date.UTC(year, 0, 1), Date.UTC(year + 1, 0, 1)) as {
+      model: string | null; long_prompt: number; input: number; output: number; cache_write: number; cache_write_1h: number; cache_read: number;
+    }[];
+    return rows.map((r) => ({
+      model: r.model ?? '',
+      input: r.input,
+      output: r.output,
+      cacheWrite: r.cache_write,
+      cacheWrite1h: r.cache_write_1h,
+      cacheRead: r.cache_read,
+      longPrompt: r.long_prompt === 1,
+    }));
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+}
+
+function add(acc: Map<string, UsageRow>, r: UsageRow): void {
+  const key = `${r.model}\u0000${r.longPrompt}`;
+  const a = acc.get(key);
+  if (!a) acc.set(key, { ...r });
+  else {
+    a.input += r.input;
+    a.output += r.output;
+    a.cacheWrite += r.cacheWrite;
+    a.cacheWrite1h += r.cacheWrite1h;
+    a.cacheRead += r.cacheRead;
+  }
+}
+
+/**
+ * Fallback: tokens from Claude Code's per-message usage (each message once: a message's usage repeats
+ * on every content line) and Codex's last cumulative totals per session. Covers only the period the
+ * logs still hold; `from` is the earliest day seen.
+ */
+export async function readUsageFromLogs(home: string, year: number): Promise<{ rows: UsageRow[]; from: string | null }> {
+  const acc = new Map<string, UsageRow>();
+  const prefix = String(year);
+  let from: string | null = null;
+  const seen = (ts: string) => {
+    if (from === null || ts < from) from = ts.slice(0, 10);
+  };
+
+  const ccFiles = (await changedSince(await listFiles(join(home, '.claude', 'projects'), (n) => n.endsWith('.jsonl'), 1), year)).files;
+  for (const file of ccFiles) {
+    const messages = new Set<string>();
+    await readJsonl(
+      file,
+      (row) => {
+        const ts = str(row.timestamp);
+        const msg = obj(row.message);
+        const u = obj(msg?.usage);
+        const model = str(msg?.model);
+        if (!ts || ts.slice(0, 4) !== prefix || !u || !model) return;
+        const id = str(msg?.id) ?? str(row.requestId) ?? str(row.uuid);
+        if (id) {
+          if (messages.has(id)) return;
+          messages.add(id);
+        }
+        seen(ts);
+        const input = num(u.input_tokens) ?? 0;
+        const cacheWrite = num(u.cache_creation_input_tokens) ?? 0;
+        const cacheRead = num(u.cache_read_input_tokens) ?? 0;
+        add(acc, {
+          model,
+          input,
+          output: num(u.output_tokens) ?? 0,
+          cacheWrite,
+          cacheWrite1h: num(obj(u.cache_creation)?.ephemeral_1h_input_tokens) ?? 0,
+          cacheRead,
+          longPrompt: input + cacheWrite + cacheRead > LONG_PROMPT_TOKENS,
+        });
+      },
+      (line) => line.includes('"usage"'),
+    ).catch(() => null);
+  }
+
+  const cxRoot = join(home, '.codex', 'sessions');
+  const cxListed: string[] = [];
+  for (const y of [year - 1, year, year + 1]) cxListed.push(...(await listFiles(join(cxRoot, String(y)), (n) => n.startsWith('rollout-') && n.endsWith('.jsonl'))));
+  for (const file of (await changedSince(cxListed, year)).files) {
+    let model = '';
+    let start: string | null = null;
+    let total: Record<string, unknown> | null = null;
+    await readJsonl(file, (row) => {
+      const ts = str(row.timestamp);
+      if (ts && start === null) start = ts;
+      const payload = obj(row.payload);
+      if (row.type === 'turn_context') model = str(payload?.model) ?? model;
+      else if (payload?.type === 'token_count') total = obj(obj(payload.info)?.total_token_usage) ?? total;
+    }).catch(() => null);
+    const t = total as Record<string, unknown> | null;
+    const s = start as string | null;
+    if (!t || !s || s.slice(0, 4) !== prefix) continue;
+    seen(s);
+    // OpenAI reports cached tokens as part of input.
+    const cached = num(t.cached_input_tokens) ?? 0;
+    const input = Math.max(0, (num(t.input_tokens) ?? 0) - cached);
+    add(acc, { model, input, output: num(t.output_tokens) ?? 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: cached, longPrompt: false });
+  }
+
+  return { rows: [...acc.values()].sort((a, b) => a.model.localeCompare(b.model) || Number(a.longPrompt) - Number(b.longPrompt)), from };
+}

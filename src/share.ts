@@ -32,6 +32,7 @@ type MinimalStats = {
   prompts: YearStats['prompts'];
   lines: YearStats['lines'];
   bSides: number | null;
+  spend?: YearStats['spend'];
 };
 
 export type FilteredStats = MinimalStats & {
@@ -60,8 +61,11 @@ function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
  * The privacy chokepoint (design §6, gate G0). Output is built by picking allowed fields,
  * never by deleting forbidden ones, so a field added to YearStats later stays private until allowed here.
  */
-export function filterStats(s: YearStats, level: ShareLevel): Shareable {
-  if (level === 'full') return copy({ level, ...s }) as Shareable;
+export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?: boolean } = {}): Shareable {
+  // Spend has its own gate on top of the level: it leaves only with --show-spend.
+  const { spend, ...rest } = s;
+  const spendPart = opts.showSpend && spend ? { spend: copy(spend) } : {};
+  if (level === 'full') return copy({ level, ...rest, ...spendPart }) as unknown as Shareable;
 
   const out: FilteredStats = {
     level,
@@ -97,6 +101,7 @@ export function filterStats(s: YearStats, level: ShareLevel): Shareable {
     prompts: copy(s.prompts),
     lines: copy(s.lines),
     bSides: s.bSides,
+    ...spendPart,
   };
   if (level === 'standard') {
     // Custom agent names and model labels are the user's own free text: shown from `standard` up.

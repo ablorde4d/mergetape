@@ -48,6 +48,7 @@ export function sensitiveStats(): YearStats {
   prompts: { total: 48000, perDay: 142 },
   lines: { written: 812345, deleted: 402311 },
   bSides: 23,
+  spend: { usd: 163_912.44, savedUsd: 1_204_331.9, unpricedModels: 2, priceDate: '2026-12-04' },
   caveats: ['private-repo: history is shallow', 'project /home/u/clientco skipped'],
   };
 }
