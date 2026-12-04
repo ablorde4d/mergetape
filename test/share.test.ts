@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCards } from '../src/cards.js';
-import { filterStats, isShareLevel, SHARE_LEVELS } from '../src/share.js';
+import { filterStats, isKnownModelLabel, isShareLevel, SHARE_LEVELS } from '../src/share.js';
 import { CANARIES, sensitiveStats } from './fixtures/stats.js';
 
 const leaks = (text: string) => CANARIES.filter((c) => text.includes(c));
@@ -18,7 +18,7 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(f.latestNight).toEqual({ localTime: '03:12', date: '2026-05-04' });
     expect(f.agentSessions).toEqual({ count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200, Other: 3 } });
     expect(f.agentsCredited).toEqual(['Claude', 'Codex']);
-    expect(f.topModels.map((m) => m.model)).toEqual(['Claude Opus 5.5', 'gpt-5-codex', 'llama3.3']);
+    expect(f.topModels.map((m) => m.model)).toEqual(['Claude Opus 5.5', 'gpt-5-codex', 'another model']);
     expect(f.repos).toBeUndefined();
     expect(f.bandRoles.map((r) => r.agent)).toEqual(['Claude']);
     expect(f.magnumOpus).toEqual({ commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16 });
@@ -26,6 +26,49 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(f.topAreas).toBeUndefined();
     expect(f.caveats).toBeUndefined();
     expect(JSON.stringify(f)).not.toContain('123456789');
+  });
+
+  it('minimal: model labels outside the known vendor patterns become "another model"', () => {
+    const st = sensitiveStats();
+    st.topModels = [
+      { model: 'Claude Opus 5.5', commits: 50 },
+      { model: 'acme-internal-proxy', commits: 30 },
+      { model: 'acme-finetune', commits: 20 },
+      { model: 'gpt-6.2-sol', commits: 10 },
+    ];
+    st.modelDebuts = [
+      { model: 'acme-internal-proxy', date: '2026-01-05' },
+      { model: 'Claude Fable 5.2', date: '2026-02-01' },
+      { model: 'acme-finetune', date: '2026-02-09' },
+      { model: 'gemini-4-neon', date: '2026-03-01' },
+      { model: 'o4-mini', date: '2026-03-02' },
+      { model: 'codex-mini', date: '2026-03-03' },
+    ];
+    const f = filterStats(st, 'minimal');
+    expect(f.topModels).toEqual([
+      { model: 'another model', commits: 50 },
+      { model: 'Claude Opus 5.5', commits: 50 },
+      { model: 'gpt-6.2-sol', commits: 10 },
+    ]);
+    expect(f.modelDebuts).toEqual([
+      { model: 'another model', date: '2026-01-05' },
+      { model: 'Claude Fable 5.2', date: '2026-02-01' },
+      { model: 'gemini-4-neon', date: '2026-03-01' },
+      { model: 'o4-mini', date: '2026-03-02' },
+      { model: 'codex-mini', date: '2026-03-03' },
+    ]);
+    expect(JSON.stringify(f)).not.toMatch(/acme/);
+    expect(filterStats(st, 'standard').modelDebuts.map((d) => d.model)).toContain('acme-finetune');
+  });
+
+  it.each([
+    ['Claude Opus 5.5', true], ['Claude Sonnet 4', true], ['Claude Haiku 5.5', true], ['Claude Fable 5.2', true], ['Claude Mythos 5', true],
+    ['claude-opus-5-5', true], ['gpt-5-codex', true], ['GPT-6.2-sol', true], ['gemini-3.5-flash-lite', true], ['o3', true], ['o4-mini', true],
+    ['codex', true], ['codex-mini', true],
+    ['acme-internal-proxy', false], ['acme-finetune', false], ['llama3.3', false], ['Claude', false], ['Claude Opus', false],
+    ['gpt acme secret', false], ['o5', false], ['Gemini acme', false],
+  ])('known model label %s → %s', (label, known) => {
+    expect(isKnownModelLabel(label)).toBe(known);
   });
 
   it('standard: adds repo names and code areas, still no paths, shas or tokens', () => {

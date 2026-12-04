@@ -61,6 +61,44 @@ function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
 }
 
 /**
+ * Model labels that name a public vendor model: Claude Opus/Sonnet/Haiku/Fable/Mythos with a version,
+ * gpt-…, gemini-…, o3/o4… and codex…. Anything else in a co-author name is free text (a proxy or
+ * fine-tune name) and shows as "another model" below `standard`.
+ */
+const KNOWN_MODEL_LABELS = [
+  /^claude[ -](opus|sonnet|haiku|fable|mythos)[ -]\d+([.-]\d+)*$/i,
+  /^gpt-\d[a-z0-9.]*(-[a-z0-9.]+)*$/i,
+  /^gemini-\d[a-z0-9.]*(-[a-z0-9.]+)*$/i,
+  /^o[34](-[a-z0-9.]+)*$/i,
+  /^codex(-[a-z0-9.]+)*$/i,
+];
+export const isKnownModelLabel = (label: string): boolean => KNOWN_MODEL_LABELS.some((r) => r.test(label.trim()));
+export const ANOTHER_MODEL = 'another model';
+
+/** Unknown labels become "another model", merged into one row; most commits first, then by name. */
+function minimalTopModels(models: YearStats['topModels']): YearStats['topModels'] {
+  const merged = new Map<string, number>();
+  for (const m of models) {
+    if (m.custom) continue;
+    const key = isKnownModelLabel(m.model) ? m.model : ANOTHER_MODEL;
+    merged.set(key, (merged.get(key) ?? 0) + m.commits);
+  }
+  return [...merged].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([model, commits]) => ({ model, commits }));
+}
+
+/** Unknown labels become one "another model" debut, on the earliest of their dates. */
+function minimalDebuts(debuts: YearStats['modelDebuts']): YearStats['modelDebuts'] {
+  const out: YearStats['modelDebuts'] = [];
+  for (const d of debuts) {
+    const model = isKnownModelLabel(d.model) ? d.model : ANOTHER_MODEL;
+    const seen = out.find((x) => x.model === model);
+    if (!seen) out.push({ model, date: d.date });
+    else if (d.date < seen.date) seen.date = d.date;
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.model.localeCompare(b.model));
+}
+
+/**
  * The privacy chokepoint (design §6, gate G0). Output is built by picking allowed fields,
  * never by deleting forbidden ones, so a field added to YearStats later stays private until allowed here.
  */
@@ -75,7 +113,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     year: s.year,
     commits: copy(s.commits),
     agentsCredited: s.agentsCredited.filter((a) => KNOWN_AGENTS.has(a)),
-    topModels: copy(s.topModels.filter((m) => !m.custom)),
+    topModels: minimalTopModels(s.topModels),
     activeDays: s.activeDays,
     longestStreak: copy(s.longestStreak),
     busiestMonth: copy(s.busiestMonth),
@@ -98,7 +136,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
           closing: { date: s.openingClosing.closing.date, time: s.openingClosing.closing.time },
         }
       : null,
-    modelDebuts: copy(s.modelDebuts),
+    modelDebuts: minimalDebuts(s.modelDebuts),
     orchestra: copy(s.orchestra),
     studioTime: copy(s.studioTime),
     prompts: copy(s.prompts),
@@ -116,6 +154,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     // Custom agent names and model labels are the user's own free text: shown from `standard` up.
     out.agentsCredited = copy(s.agentsCredited);
     out.topModels = copy(s.topModels);
+    out.modelDebuts = copy(s.modelDebuts);
     if (out.agentSessions && s.agentSessions) out.agentSessions.byAgent = copy(s.agentSessions.byAgent);
     out.repos = copy(s.repos);
     out.topAreas = copy(s.topAreas);
