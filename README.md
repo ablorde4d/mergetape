@@ -25,6 +25,15 @@ Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
 
 The hero card is your commit count. Agents are credited like guest artists: **Ada Example (feat. Claude, Codex)**.
 
+<p>
+  <img src="docs/examples/hero-square.png" alt="Hero card: 15,400 commits, with a bar per month" width="320">
+  <img src="docs/examples/orchestra-square.png" alt="Orchestra card: 9 agents at once, a dot per agent" width="320">
+  <img src="docs/examples/hero-story.png" alt="Hero card, story size" width="180">
+  <img src="docs/examples/orchestra-story.png" alt="Orchestra card, story size" width="180">
+</p>
+
+The examples come from a made-up year at the default `minimal` level.
+
 ## Requirements
 
 Node 20 or newer and `git`. Optional: a GitHub token (or the `gh` CLI, logged in), and local logs from
@@ -84,7 +93,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions: median minutes and prompts, and the share of first prompts that read as plan, build, fix, review or test. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
-| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal as "Untitled"; the key from standard; `--opus-title` always |
+| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key from standard; `--opus-title` always |
 | `musician` ★ | The musician you're most like | your stats | see below | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
@@ -136,11 +145,13 @@ per-message usage and Codex's token totals, which only cover what the logs still
 from when). Prices are in [`src/pricing.json`](src/pricing.json), per million tokens: input, output,
 5-minute and 1-hour cache writes, and cache reads.
 
-- Source: Anthropic's pricing page, <https://platform.claude.com/docs/en/about-claude/pricing>, as of
-  2026-12-04.
-- OpenAI and Google prices are not in the list yet (their pages couldn't be fetched when it was built),
-  so their models count as unpriced: the card says "excludes N unpriced models". A PR adding them from
-  the official pages, with the date, is welcome. Prices are never guessed.
+- Sources, all as of 2026-12-04: Anthropic <https://platform.claude.com/docs/en/about-claude/pricing>,
+  OpenAI <https://developers.openai.com/api/docs/pricing> and Google <https://aistudio.google.com/docs/pricing>.
+- Models with a long-prompt rate are priced per request at the long rate once the prompt passes the
+  model's own threshold.
+- OpenAI and Google list no cache-write price, so cache writes for their models are priced at the input
+  rate. Models not in the list count as unpriced: the card says "excludes N unpriced models". Prices are
+  never guessed.
 - "Caching saved" is what your cache reads would have cost at the input price, minus what they cost at
   the cache-read price.
 
@@ -154,7 +165,7 @@ anything else, so no card can show a field its level doesn't allow.
 
 | Level | Shows |
 |---|---|
-| `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus as "Untitled", the musician |
+| `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus without its title, the musician |
 | `standard` | minimal, plus repository names, top folders, ticket keys, and agent names and model labels from your own `--agent` rules |
 | `full` | everything, including caveats; for private viewing |
 
