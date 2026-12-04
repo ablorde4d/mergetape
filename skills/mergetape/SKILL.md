@@ -141,15 +141,15 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
   in the private copy, commit subjects and ticket titles).
 - **Never post for them.** Hand over the text and the card file paths.
 
-## 6. Offer a private link (only if you have a page-publishing tool)
+## 7. Offer a private link (only if you have a page-publishing tool)
 
 If you can publish web pages (a Claude artifact tool, for example), offer once: "Want a private link to the
 click-through deck? Only you can open it until you choose to share it."
 
-- Publish `~/mergetape-<year>/index.html` as it is; it is self-contained (fonts and graphics inlined, no
-  outside scripts). Title it "<display name>'s mergetape <year>".
-- Publish only output made at `--share minimal`. If the run used `standard` or `full`, say what that level
-  adds (repo names, ticket keys, commit subjects) and rerun at `minimal` first unless they insist.
+- Publish the minimal copy's `index.html` as it is (`~/mergetape-<year>/public/` or `.../check/`); it is
+  self-contained (fonts and graphics inlined, no outside scripts). Title it "<display name>'s mergetape <year>".
+- Never publish the `team` or `private` copy unless they explicitly ask, after the one-line warning from
+  step 6 about the names it contains.
 - Publishing uploads the page to that service, so it needs their yes. Never make it public or share it
   yourself; hand over the link.
 - No publishing tool: skip this step; the folder and PNGs are the deliverable.
