@@ -49,6 +49,8 @@ async function setup() {
     git_branch: 'canary-branch/CANARYTIX-77-thing',
     parent_session_id: i === 0 ? 's1' : null,
   }));
+  // More sessions on a branch whose "key" no commit names: it must never become the magnum opus.
+  rows.push(...Array.from({ length: 30 }, (_, i) => ({ ...rows[1]!, id: `f${i}`, git_branch: 'ada/fix-login-2', parent_session_id: null })));
   const fetchImpl = async (_url: unknown, init?: RequestInit) => {
     const { query } = JSON.parse(String(init!.body)) as { query: string };
     if (query.includes('viewer')) return new Response(JSON.stringify({ data: { viewer: { login: 'ada-example' } } }), { status: 200 });
@@ -99,6 +101,7 @@ describe('v0.2 leak test, end to end', () => {
     const r = await run('standard', ['--show-spend']);
     expect(ALWAYS_PRIVATE.filter((x) => r.text.includes(x))).toEqual([]);
     expect(r.text).toContain('canarytix-77');
+    expect(r.text).not.toContain('login-2');
   });
 
   it.each(['minimal', 'standard', 'full'])('%s: no spend without --show-spend; with it, the bill', async (share) => {

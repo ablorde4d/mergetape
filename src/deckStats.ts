@@ -74,8 +74,11 @@ export function bandRoles(sessions: AgentSessionEvent[]): BandRole[] {
   return rows.sort((a, b) => b.sessions - a.sessions || a.agent.localeCompare(b.agent));
 }
 
-/** Ticket keys in uppercase; a lowercase pair such as `http-proxy-3` in a subject is usually a package name. */
-const TICKET = /\b([A-Z][A-Z0-9]+)-(\d+)\b/g;
+/**
+ * Ticket keys in uppercase: a project key of up to 10 letters and digits with at least one letter
+ * (`EX-12`, `9X-1234`). A lowercase pair such as `http-proxy-3` in a subject is usually a package name.
+ */
+const TICKET = /\b(?=[A-Z0-9]*[A-Z])([A-Z0-9]{1,10})-(\d+)\b/g;
 /** Branches are usually lowercase (`ada/ex-7-settings`), so there any case counts. */
 const TICKET_ANY_CASE = new RegExp(TICKET.source, 'gi');
 /** Look-alikes that are versions and standards, not tickets. */
@@ -92,7 +95,11 @@ export function ticketKeys(text: string, { anyCase = false } = {}): string[] {
 
 export type MagnumOpus = { key: string; commits: number; sessions: number; first: string; last: string; weeks: number };
 
-/** The ticket with the highest commits + 10 × sessions, from commit subjects and session branches. */
+/**
+ * The ticket with the highest commits + 10 × sessions, from commit subjects and session branches. A
+ * branch key counts only when some commit subject names the same ticket, so branch names such as
+ * `fix-login-2`, `release-2026` or `lodash-4` never become tickets.
+ */
 export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEvent[]): MagnumOpus | null {
   const acc = new Map<string, { commits: number; sessions: number; first: string; last: string }>();
   const hit = (key: string, date: string, kind: 'commits' | 'sessions') => {
@@ -103,7 +110,10 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
     acc.set(key, a);
   };
   for (const c of commits) for (const k of ticketKeys(c.subject)) hit(k, localDate(c.authoredAt), 'commits');
-  for (const s of sessions.filter(isTopLevel)) for (const k of ticketKeys(s.gitBranch ?? '', { anyCase: true })) hit(k, s.startedAt.slice(0, 10), 'sessions');
+  const named = new Set(acc.keys());
+  for (const s of sessions.filter(isTopLevel)) {
+    for (const k of ticketKeys(s.gitBranch ?? '', { anyCase: true })) if (named.has(k)) hit(k, s.startedAt.slice(0, 10), 'sessions');
+  }
   const best = [...acc].sort(
     (a, b) => b[1].commits + 10 * b[1].sessions - (a[1].commits + 10 * a[1].sessions) || b[1].commits - a[1].commits || a[0].localeCompare(b[0]),
   )[0];

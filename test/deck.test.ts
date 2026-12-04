@@ -70,6 +70,22 @@ describe('magnumOpus', () => {
     expect(ticketKeys('bump gpt-5 and sha-256', { anyCase: true })).toEqual([]);
   });
 
+  it('accepts digit-led project keys with at least one letter', () => {
+    expect(ticketKeys('fix: 9X-1234 crash on save (EX-5)')).toEqual(['9X-1234', 'EX-5']);
+    expect(ticketKeys('ada/9x-77-settings', { anyCase: true })).toEqual(['9X-77']);
+    expect(ticketKeys('chore: bump 2026-12 notes')).toEqual([]);
+  });
+
+  it('counts a branch key only when a commit subject names the same ticket', () => {
+    const junk = ['ada/fix-login-2', 'issue-123', 'release-2026', 'v2-3', 'lodash-4'];
+    const sessions = junk.flatMap((b) => Array.from({ length: 5 }, () => s('Claude', 30, { gitBranch: b })));
+    expect(magnumOpus([ac('2026-03-02T10:00:00Z', 'feat: something')], sessions)).toBeNull();
+
+    const commits = [ac('2026-03-02T10:00:00Z', 'feat: 9X-4 a')];
+    const more = [s('Claude', 30, { gitBranch: 'ada/9x-4-thing' }), s('Claude', 30, { gitBranch: 'ada/fix-login-2' })];
+    expect(magnumOpus(commits, more)).toMatchObject({ key: '9X-4', commits: 1, sessions: 1 });
+  });
+
   it('scores commits + 10 × sessions, with dates and weeks', () => {
     const commits = [ac('2026-03-02T10:00:00Z', 'feat: EX-1 a'), ac('2026-03-20T10:00:00Z', 'fix: EX-1 b'), ...Array.from({ length: 15 }, () => ac('2026-05-01T10:00:00Z', 'feat: EX-2'))];
     const sessions = [s('Claude', 30, { gitBranch: 'ada/ex-1-thing', startedAt: '2026-02-27T10:00:00Z' }), s('Claude', 30, { gitBranch: 'ada/EX-1-more' }), s('Claude', 30, { gitBranch: 'main' })];
