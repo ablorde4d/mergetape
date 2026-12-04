@@ -10,9 +10,9 @@ export class NotAGitRepoError extends Error {
   }
 }
 
-type GitResult = { code: number; stdout: string; stderr: string };
+export type GitResult = { code: number; stdout: string; stderr: string };
 
-function runGit(cwd: string, args: string[]): Promise<GitResult> {
+export function runGit(cwd: string, args: string[]): Promise<GitResult> {
   return new Promise((resolve) => {
     const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
