@@ -4,6 +4,15 @@ import { commitSubjectsIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
+/** Text the Codex app injects as "user" messages: instructions, skills, environment, not something you typed. */
+const INJECTED = /^\s*(# AGENTS\.md instructions|<environment_context>|<user_instructions>|<skill>|<permissions|<turn_aborted>|<subagent)/i;
+
+const userText = (payload: Record<string, unknown>): string | null => {
+  const content = payload.content;
+  if (!Array.isArray(content)) return null;
+  return content.map((c) => str(obj(c)?.text) ?? '').join('') || null;
+};
+
 const isRollout = (n: string) => n.startsWith('rollout-') && (n.endsWith('.jsonl') || n.endsWith('.jsonl.zst'));
 
 /**
@@ -36,6 +45,9 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
       let branch: string | null = null;
       let first: string | null = null;
       let prompts = 0;
+      let typed = 0;
+      let firstTyped: string | null = null;
+      let automated = false;
       const subjects = new Set<string>();
       const r = await read(file, (row) => {
         const ts = str(row.timestamp);
@@ -46,9 +58,19 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
           start = str(payload.timestamp) ?? ts;
           cwd = str(payload.cwd);
           branch = str(obj(payload.git)?.branch);
+          // The Codex app marks its subagents, and its "guardian" reviewer, with an object source; `codex exec` runs are scripted.
+          const source = payload.source;
+          if ((source && typeof source === 'object') || source === 'exec' || str(payload.parent_thread_id)) automated = true;
         } else if (payload?.type === 'user_message') {
           prompts++;
           first ??= str(payload.message);
+        } else if (row.type === 'response_item' && payload?.type === 'message' && payload.role === 'user') {
+          const text = userText(payload);
+          if (text && !INJECTED.test(text)) {
+            typed++;
+            firstTyped ??= text;
+            if (typed === 1 && /^\s*Automation:/.test(text)) automated = true;
+          }
         } else if (row.type === 'turn_context' && payload) {
           model = str(payload.model) ?? model;
         } else if (/call$/.test(str(payload?.type) ?? '')) {
@@ -76,8 +98,9 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
         outputTokens: tokens,
         model,
         project: cwd,
-        prompts,
-        firstMessage: first,
+        prompts: prompts || typed,
+        firstMessage: first ?? firstTyped,
+        ...(automated ? { topLevel: false } : {}),
         gitBranch: branch,
         ...(subjects.size ? { commitSubjects: [...subjects] } : {}),
       });

@@ -383,3 +383,25 @@ describe('geminiConnector', () => {
     expect(out[0]).toMatchObject({ endedAt: '2026-02-01T08:20:00Z', prompts: 1 });
   });
 });
+
+describe('Codex app sessions', () => {
+  const row = (type: string, payload: object, ts = '2026-08-01T10:00:00Z') => JSON.stringify({ timestamp: ts, type, payload });
+  const user = (text: string) => row('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] });
+  const write = (dir: string, name: string, meta: object, ...rows: string[]) =>
+    writeFileSync(join(dir, name), [row('session_meta', { id: name, timestamp: '2026-08-01T10:00:00Z', cwd: '/w', ...meta }), ...rows].join('\n') + '\n');
+
+  it('counts only typed prompts, and keeps subagents, the guardian and automations out of your own sessions', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-app-'));
+    write(dir, 'rollout-a.jsonl', { source: 'vscode' }, user('# AGENTS.md instructions for /w'), user('<skill> <name>lfg</name>'), user('make the export faster'), user('now add a test'));
+    write(dir, 'rollout-b.jsonl', { source: { subagent: { thread_spawn: { parent_thread_id: 'a' } } } }, user('do part 1'));
+    write(dir, 'rollout-c.jsonl', { source: { subagent: { other: 'guardian' } } });
+    write(dir, 'rollout-d.jsonl', { source: 'vscode' }, user('Automation: Test coverage improver Automation ID: x'));
+    const out = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    const by = Object.fromEntries(out.map((s) => [s.sessionId, s]));
+    expect(by['rollout-a.jsonl']).toMatchObject({ prompts: 2, firstMessage: 'make the export faster' });
+    expect(by['rollout-a.jsonl']!.topLevel).toBeUndefined();
+    expect(by['rollout-b.jsonl']!.topLevel).toBe(false);
+    expect(by['rollout-c.jsonl']!.topLevel).toBe(false);
+    expect(by['rollout-d.jsonl']!.topLevel).toBe(false);
+  });
+});
