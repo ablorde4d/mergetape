@@ -21,7 +21,7 @@ const SCALE: Record<PngSize, {
   line: number; footer: number; gap: number; visual: number; text: number;
 }> = {
   square: { pad: 72, label: 24, command: 22, bigMax: 200, soloBigMax: 300, caption: 36, soloCaption: 48, line: 26, footer: 21, gap: 22, visual: 330, text: 22 },
-  story: { pad: 88, label: 28, command: 26, bigMax: 280, soloBigMax: 420, caption: 48, soloCaption: 68, line: 38, footer: 24, gap: 44, visual: 700, text: 30 },
+  story: { pad: 88, label: 28, command: 26, bigMax: 280, soloBigMax: 440, caption: 48, soloCaption: 96, line: 40, footer: 24, gap: 44, visual: 700, text: 30 },
 };
 
 const SERIF = 'Source Serif 4';
@@ -98,11 +98,12 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
   const k = SCALE[size];
   const inner = width - k.pad * 2;
   const lines = card.lines ?? [];
-  const solo = !card.visual && !card.grid?.length && lines.length === 0;
+  // Nothing under the caption but a few lines: the numbers get the room.
+  const solo = !card.visual && !card.grid?.length && lines.length <= 3;
   const bigSize = fitSize(card.big, inner, solo ? k.soloBigMax : k.bigMax);
   const story = size === 'story';
   const maxLines = card.visual ? (story ? 8 : card.visual.kind === 'timeline' ? 4 : 2) : story ? 12 : card.grid ? 4 : 8;
-  const lineSize = lines.length > 6 && !story ? Math.round(k.line * 0.85) : k.line;
+  const lineSize = lines.length > 6 && !story ? Math.round(k.line * 0.85) : solo ? Math.round(k.line * 1.2) : k.line;
   const vinyl = card.id === 'hero' || card.id === 'back-cover';
   const disc = story ? 900 : 760;
   // The chart stays clear of the vinyl disc in the bottom-right corner.
@@ -119,7 +120,7 @@ export async function renderPng(card: Card, size: PngSize): Promise<Buffer> {
   ];
   const body: Child[] = [
     el('div', { display: 'flex', fontFamily: SERIF, fontWeight: 600, fontSize: bigSize, lineHeight: 1.02, color: THEME.ink, marginTop: k.gap, letterSpacing: -bigSize * 0.02 }, card.big),
-    el('div', { display: 'flex', fontFamily: SERIF, fontStyle: 'italic', fontSize: solo ? k.soloCaption : k.caption, lineHeight: 1.3, color: THEME.ink, marginTop: k.gap * 0.6, maxWidth: inner, flexWrap: 'wrap' }, card.caption),
+    el('div', { display: 'flex', fontFamily: SERIF, fontStyle: 'italic', fontSize: solo ? k.soloCaption : k.caption, lineHeight: 1.3, color: THEME.ink, marginTop: k.gap * (solo ? 1 : 0.6), maxWidth: inner, flexWrap: 'wrap' }, card.caption),
   ];
   if (shown.length) {
     body.push(col({ marginTop: k.gap, borderTop: `1px solid ${THEME.rule}`, paddingTop: 12 }, shown.map((l) => lineNode(l, inner, lineSize))));

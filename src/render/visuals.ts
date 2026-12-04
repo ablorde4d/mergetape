@@ -105,10 +105,11 @@ const TINTS = [THEME.shades[4], THEME.shades[3], THEME.shades[2], THEME.shades[1
 /** A bar per row split into classes; a swatch legend on top. */
 function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox): Node {
   const legendH = box.text * 1.2 + 16;
-  const rowH = Math.min(box.text * 6.5, (box.height - legendH) / Math.max(1, v.rows.length));
+  // Rows share the height as if there were at least three, so one agent doesn't become a slab.
+  const rowH = Math.min(box.text * 6.5, (box.height - legendH) / Math.max(3, v.rows.length));
   const barH = Math.max(10, Math.round(rowH * 0.42));
   const text = Math.round(Math.min(box.text * 1.15, rowH / 3));
-  return col({ width: '100%', height: box.height }, [
+  return col({ width: '100%' }, [
     row({ width: '100%', gap: text * 1.5, marginBottom: 16, flexWrap: 'wrap' }, v.legend.map((l, i) =>
       row({ alignItems: 'center', gap: 6 }, [el('div', { display: 'flex', width: text, height: text, backgroundColor: TINTS[i % TINTS.length] }), label(l, text)]),
     )),
@@ -130,10 +131,10 @@ function stacked(v: Extract<Visual, { kind: 'stacked' }>, box: VisualBox): Node 
 
 /** Label, a track with its fill, and a note per row. */
 function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox): Node {
-  const rowH = Math.min(box.text * 6, box.height / Math.max(1, v.rows.length));
+  const rowH = Math.min(box.text * 6, box.height / Math.max(2, v.rows.length));
   const barH = Math.max(10, Math.round(rowH * 0.36));
   const text = Math.round(Math.min(box.text * 1.2, rowH / 3));
-  return col({ width: '100%', height: box.height, justifyContent: 'center' }, v.rows.map((r) =>
+  return col({ width: '100%' }, v.rows.map((r) =>
     col({ width: '100%', height: rowH, justifyContent: 'center' }, [
       row({ width: '100%', justifyContent: 'space-between', marginBottom: 10 }, [
         label(r.label, text, THEME.ink),
