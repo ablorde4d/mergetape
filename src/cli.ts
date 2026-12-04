@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
-import { buildCards, CARD_IDS } from './cards.js';
+import { buildCards, CARD_IDS, type Card } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector } from './connectors/agentsview.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
@@ -155,6 +155,28 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext, log: str
   }
 }
 
+const CARD_FILE = new RegExp(`^(${CARD_IDS.join('|')})-(square|story)\\.png$`);
+
+/**
+ * Renders everything first, then writes, then removes card PNGs an earlier run left behind
+ * (e.g. a `full` run's areas card before a `minimal` run). Only files named like mergetape's own
+ * cards are removed, because --out may point at a folder that holds other things.
+ */
+async function writeOutputs(out: string, cards: Card[], html: string): Promise<void> {
+  const files = new Map<string, Uint8Array>();
+  for (const card of cards) {
+    files.set(`${card.id}-square.png`, await renderPng(card, 'square'));
+    files.set(`${card.id}-story.png`, await renderPng(card, 'story'));
+  }
+  const dir = join(out, 'cards');
+  await mkdir(dir, { recursive: true });
+  for (const name of await readdir(dir)) {
+    if (CARD_FILE.test(name) && !files.has(name)) await rm(join(dir, name), { force: true });
+  }
+  await writeFile(join(out, 'index.html'), html);
+  for (const [name, png] of files) await writeFile(join(dir, name), png);
+}
+
 export async function main(
   argv: string[],
   env: Record<string, string | undefined>,
@@ -226,12 +248,7 @@ export async function main(
     const cards = buildCards(shareable, { displayName, drop: opts.drop });
 
     const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
-    await mkdir(join(out, 'cards'), { recursive: true });
-    await writeFile(join(out, 'index.html'), renderHtml(cards, { displayName, year: opts.year }));
-    for (const card of cards) {
-      await writeFile(join(out, 'cards', `${card.id}-square.png`), await renderPng(card, 'square'));
-      await writeFile(join(out, 'cards', `${card.id}-story.png`), await renderPng(card, 'story'));
-    }
+    await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year }));
 
     // 5. Summary. It obeys the sharing level too: terminal output gets pasted into chats and issues.
     const full = opts.share === 'full';

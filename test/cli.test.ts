@@ -81,6 +81,21 @@ describe('main', () => {
     expect(files).toContain('hero-square.png');
   });
 
+  it('a second run into the same folder leaves only its own cards, and keeps files it did not write', async () => {
+    const repo = await fixture();
+    const out = outDir();
+    const args = ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', out];
+    await main([...args, '--share', 'full'], {}, capture().io, deps);
+    expect(readdirSync(join(out, 'cards'))).toContain('areas-square.png');
+    writeFileSync(join(out, 'cards', 'my-notes.txt'), 'keep me');
+    await main([...args, '--share', 'minimal', '--drop', 'late-night'], {}, capture().io, deps);
+    const files = readdirSync(join(out, 'cards'));
+    expect(files.some((f) => f.startsWith('areas-'))).toBe(false);
+    expect(files.some((f) => f.startsWith('late-night-'))).toBe(false);
+    expect(files).toContain('hero-square.png');
+    expect(files).toContain('my-notes.txt');
+  });
+
   it('exits 1 with a one-line message for a folder that is not a git repo', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'not-a-repo-'));
     const c = capture();
