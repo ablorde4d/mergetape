@@ -24,14 +24,38 @@ export const isExcludedPath = (path: string) => EXCLUDED_PATHS.some((r) => r.tes
 
 export type Lines = { written: number; deleted: number };
 
+/**
+ * The path a numstat row now refers to. With rename detection git writes moves as
+ * `src/{old.ts => new.ts}` or `old.ts => new.ts`; an empty side (`src/{ => lib}/a.ts`) leaves a
+ * doubled slash, which is collapsed.
+ */
+export function numstatPath(raw: string): string {
+  const braced = /^(.*)\{(.*) => (.*)\}(.*)$/.exec(raw);
+  if (braced) return `${braced[1]}${braced[3]}${braced[4]}`.replace(/\/{2,}/g, '/').replace(/^\//, '');
+  const i = raw.indexOf(' => ');
+  return i < 0 ? raw : raw.slice(i + 4);
+}
+
+export type NumstatRow = { path: string; added: number; deleted: number };
+
+/** Counted `git log --numstat` rows: binary files (`-  -`) and excluded paths are left out. */
+export function numstatRows(out: string): NumstatRow[] {
+  const rows: NumstatRow[] = [];
+  for (const row of out.split('\n')) {
+    const m = /^(\d+)\t(\d+)\t(.+)$/.exec(row);
+    if (!m) continue;
+    const path = numstatPath(m[3]!);
+    if (!isExcludedPath(path)) rows.push({ path, added: Number(m[1]), deleted: Number(m[2]) });
+  }
+  return rows;
+}
+
 /** Sums `git log --numstat` rows; binary files (`-  -`) and excluded paths don't count. */
 export function parseNumstat(out: string): Lines {
   const lines: Lines = { written: 0, deleted: 0 };
-  for (const row of out.split('\n')) {
-    const m = /^(\d+)\t(\d+)\t(.+)$/.exec(row);
-    if (!m || isExcludedPath(m[3]!)) continue;
-    lines.written += Number(m[1]);
-    lines.deleted += Number(m[2]);
+  for (const r of numstatRows(out)) {
+    lines.written += r.added;
+    lines.deleted += r.deleted;
   }
   return lines;
 }
@@ -55,15 +79,16 @@ export async function isPartialClone(repo: string): Promise<boolean> {
 const RS = '\x1e';
 
 /**
- * Line counts per commit for exactly these commits, each against its first parent. Shas go in on
- * stdin. Per commit, because which commits count is only settled once GitHub has answered.
+ * Line counts per commit for exactly these commits, each against its first parent, with renames
+ * detected so a moved file isn't counted as written and deleted. Shas go in on stdin. Per commit,
+ * because which commits count is only settled once GitHub has answered.
  */
 export async function localLines(repo: string, shas: string[]): Promise<Map<string, Lines>> {
   const out = new Map<string, Lines>();
   if (shas.length === 0) return out;
   const r = await runGit(
     repo,
-    ['-c', 'core.quotepath=off', 'log', '--no-walk=unsorted', '--stdin', '--numstat', '--no-renames', `--format=${RS}%H`, '--no-color'],
+    ['-c', 'core.quotepath=off', 'log', '--no-walk=unsorted', '--stdin', '--numstat', '-M', `--format=${RS}%H`, '--no-color'],
     shas.join('\n') + '\n',
   );
   if (r.code !== 0) throw new Error(`git log --numstat failed: ${r.stderr.trim()}`);

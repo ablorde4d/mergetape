@@ -1,6 +1,8 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { gitIn, fullClone, makeRepo } from './helpers/fixtureRepo.js';
-import { isExcludedPath, isPartialClone, linesFromFiles, localLines, parseNumstat, sumLines } from '../src/lines.js';
+import { isExcludedPath, isPartialClone, linesFromFiles, localLines, numstatPath, parseNumstat, sumLines } from '../src/lines.js';
 
 describe('isExcludedPath', () => {
   it.each([
@@ -21,6 +23,17 @@ describe('parseNumstat / linesFromFiles', () => {
     expect(parseNumstat(out)).toEqual({ written: 13, deleted: 6 });
   });
 
+  it('reads renamed paths as the new path, for exclusions too', () => {
+    expect(numstatPath('src/{old.ts => new.ts}')).toBe('src/new.ts');
+    expect(numstatPath('{lib => src}/a.ts')).toBe('src/a.ts');
+    expect(numstatPath('src/{ => vendor}/a.ts')).toBe('src/vendor/a.ts');
+    expect(numstatPath('src/{vendor => }/a.ts')).toBe('src/a.ts');
+    expect(numstatPath('old.ts => vendor/new.ts')).toBe('vendor/new.ts');
+    expect(numstatPath('src/plain.ts')).toBe('src/plain.ts');
+    const out = ['4\t1\tsrc/{a.ts => b.ts}', '9\t0\t{src => vendor}/c.ts', '7\t0\told.ts => dist/old.js', ''].join('\n');
+    expect(parseNumstat(out)).toEqual({ written: 4, deleted: 1 });
+  });
+
   it('sums GitHub PR files the same way', () => {
     expect(linesFromFiles([{ path: 'src/a.ts', additions: 5, deletions: 1 }, { path: 'dist/a.js', additions: 99, deletions: 99 }])).toEqual({ written: 5, deleted: 1 });
   });
@@ -39,6 +52,21 @@ describe('localLines', () => {
     expect(sumLines(per.values())).toEqual({ written: 3, deleted: 2 });
     expect(per.get(shas[0]!)).toEqual({ written: 0, deleted: 2 });
     expect((await localLines(repo, [])).size).toBe(0);
+  });
+});
+
+describe('localLines with renames', () => {
+  it('counts a moved 200-line file as moved, not as written plus deleted', async () => {
+    const body = Array.from({ length: 200 }, (_, i) => `line ${i}`).join('\n') + '\n';
+    const repo = await makeRepo([
+      { author: 'Ada Example', email: 'ada@example.com', date: '2026-02-01T10:00:00Z', message: 'feat: a', files: { 'src/big.ts': body } },
+    ]);
+    const env = { GIT_AUTHOR_NAME: 'Ada Example', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_COMMITTER_NAME: 'Ada Example', GIT_COMMITTER_EMAIL: 'ada@example.com' };
+    mkdirSync(join(repo, 'lib'));
+    gitIn(repo, ['mv', 'src/big.ts', 'lib/big.ts']);
+    gitIn(repo, ['commit', '-q', '-m', 'refactor: move big.ts'], env);
+    const sha = gitIn(repo, ['rev-parse', 'HEAD']).trim();
+    expect((await localLines(repo, [sha])).get(sha)).toEqual({ written: 0, deleted: 0 });
   });
 });
 
