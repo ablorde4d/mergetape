@@ -112,8 +112,9 @@ export function computeStats(input: {
     bump(months, date.slice(5, 7));
     bump(repos, c.repo);
 
+    // Agent-authored commits carry the agent's clock (usually UTC), not yours, so they can't say how late you worked.
     const hour = Number(c.authoredAt.slice(11, 13));
-    if (hour >= 0 && hour < 5) {
+    if (c.mode !== 'agent-authored' && hour >= 0 && hour < 5) {
       const t = localTime(c.authoredAt);
       if (!latestNight || t > latestNight.localTime) latestNight = { localTime: t, date, repo: c.repo, sha: c.sha };
     }

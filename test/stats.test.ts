@@ -78,6 +78,23 @@ describe('computeStats', () => {
     expect(z.topModels).toEqual([]);
   });
 
+  it('latest night uses only commits you wrote yourself, never agent-authored ones (their clock is UTC)', () => {
+    const m = computeStats({
+      year: 2026,
+      commits: [
+        ac('2026-03-01T04:30:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
+        ac('2026-03-02T01:15:00-05:00', { mode: 'with-agent', agents: ['Claude'] }),
+        ac('2026-03-03T00:30:00-05:00'),
+        ac('2026-03-04T10:00:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
+      ],
+      sessions: [],
+      caveats: [],
+    });
+    expect(m.latestNight).toMatchObject({ localTime: '01:15', date: '2026-03-02' });
+    expect(m.longestStreak!.days).toBe(4);
+    expect(m.busiestMonth).toEqual({ month: 3, commits: 4 });
+  });
+
   it('ranks models by commits', () => {
     const co = (model: string | null, agent = 'Claude') => ({ mode: 'with-agent' as const, agents: [agent], models: model ? [model] : [] });
     const m = computeStats({
