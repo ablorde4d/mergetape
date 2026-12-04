@@ -6,7 +6,7 @@ import type { Shareable } from './share.js';
 
 /** Every card, in story order. Side A is you, side B the band; the back cover closes the record. */
 export const CARD_IDS = [
-  'hero', 'credits', 'biggest-day', 'golden-hour', 'night-owl', 'streak', 'genre', 'areas', 'lines', 'opening-closing',
+  'hero', 'credits', 'biggest-day', 'golden-hour', 'night-owl', 'streak', 'genre', 'areas', 'projects', 'lines', 'opening-closing',
   'remixes', 'b-sides', 'tickets', 'cycle', 'bug-feature', 'reviews',
   'orchestra', 'hours-with', 'studio-time', 'discography', 'prompts', 'band-roles', 'spend',
   'magnum-opus', 'musician', 'back-cover',
@@ -20,7 +20,7 @@ export const DEFAULT_CARDS: readonly CardId[] = [
 
 export type Side = 'A' | 'B' | 'bonus';
 const SIDE: Record<CardId, Side> = {
-  hero: 'A', credits: 'A', 'biggest-day': 'A', 'golden-hour': 'A', 'night-owl': 'A', streak: 'A', genre: 'A', areas: 'A',
+  hero: 'A', credits: 'A', 'biggest-day': 'A', 'golden-hour': 'A', 'night-owl': 'A', streak: 'A', genre: 'A', areas: 'A', projects: 'A',
   lines: 'A', 'opening-closing': 'A', remixes: 'A', 'b-sides': 'A', tickets: 'A', cycle: 'A', 'bug-feature': 'A', reviews: 'A',
   orchestra: 'B', 'hours-with': 'B', 'studio-time': 'B', discography: 'B', prompts: 'B', 'band-roles': 'B', spend: 'B',
   'magnum-opus': 'bonus', musician: 'bonus', 'back-cover': 'bonus',
@@ -255,6 +255,28 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'areas', label: 'WHERE YOU LIVED', command: `$ git log --author=me ${since} --name-only | cut -d/ -f1 | sort | uniq -c`,
       big: `${topArea.path}/`, caption: otherAreas.map((x) => `${x.path}/`).join(' · '), footer: 'top-level folders by commits',
+    });
+  }
+
+  const pr = s.projects;
+  if (pr && pr.rows.length > 0) {
+    const [top] = pr.rows;
+    // The top name is the headline only where it may be shown: from standard, or a public repo.
+    const named = s.level !== 'minimal' || (pr.source === 'repos' && top!.public);
+    const span = (r: { firstMonth: number; lastMonth: number }) =>
+      r.firstMonth === r.lastMonth ? MONTHS[r.firstMonth - 1]!.slice(0, 3) : `${MONTHS[r.firstMonth - 1]!.slice(0, 3)}–${MONTHS[r.lastMonth - 1]!.slice(0, 3)}`;
+    const unit = pr.source === 'repos' ? 'repos' : pr.source === 'tickets' ? 'ticket projects' : 'top-level folders';
+    out.push({
+      id: 'projects', label: 'YOUR ALBUMS', command: `$ git log --author=me ${since} | group --by=${pr.source === 'repos' ? 'repo' : pr.source === 'tickets' ? 'ticket-project' : 'folder'}`,
+      big: named ? top!.name : plural(pr.total, 'album'), caption: named && pr.total > 1 ? `and ${plural(pr.total - 1, 'other album')} · where your year went` : 'where your year went',
+      visual: {
+        kind: 'meters',
+        rows: pr.rows.map((r) => ({
+          label: `${r.name} · ${sharePct(r.commits, c.total)}`, value: c.total > 0 ? r.commits / c.total : 0,
+          note: [span(r), `${r.agentShare}% agents`, r.leadAgent ? `feat. ${r.leadAgent}` : null].filter(Boolean).join(' · '),
+        })),
+      },
+      footer: `by your commits, from ${unit}`, track: `${plural(pr.total, 'album')}`,
     });
   }
 

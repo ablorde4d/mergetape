@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { countBSides, countReviews, mergedPrFiles, PR_FILES_LIMIT } from '../src/connectors/githubExtras.js';
+import { countBSides, countReviews, mergedPrFiles, PR_FILES_LIMIT, publicRepoRefs } from '../src/connectors/githubExtras.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const noSleep = async () => {};
@@ -112,5 +112,21 @@ describe('countReviews', () => {
   it('throws when the search for your own reviews fails', async () => {
     const f = fake((c) => (String(c.variables.q).includes('-author:') ? json({}, 503) : answer(c)));
     await expect(countReviews(input, { fetch: f.impl, sleep: noSleep })).rejects.toThrow('GitHub returned an error');
+  });
+});
+
+describe('publicRepoRefs', () => {
+  it('is true only when GitHub says a repository is not private; no answer or an error counts as private', async () => {
+    const f = fake((c) => {
+      const name = String(c.variables.name);
+      if (name === 'open') return json({ data: { repository: { isPrivate: false } } });
+      if (name === 'closed') return json({ data: { repository: { isPrivate: true } } });
+      if (name === 'gone') return json({ data: { repository: null }, errors: [{ message: 'Could not resolve to a Repository' }] });
+      return json({}, 500);
+    });
+    const refs = ['open', 'closed', 'gone', 'broken'].map((name) => ({ owner: 'example-org', name }));
+    expect(await publicRepoRefs(refs, 't', { fetch: f.impl, sleep: noSleep })).toEqual([true, false, false, false]);
+    expect(f.calls.every((c) => c.query.includes('isPrivate'))).toBe(true);
+    expect(f.calls).toHaveLength(4);
   });
 });

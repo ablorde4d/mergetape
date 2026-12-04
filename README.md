@@ -49,11 +49,11 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 - **Runs locally; nothing is uploaded.** No account, no telemetry, and nothing written outside the output
   folder. The only network calls are read-only GitHub API queries (to match agent-authored commits to your
   pull requests, count unmerged pull requests, read merged-PR files on blob-less clones, and count
-  reviews for the reviews card). Pass
+  reviews for the reviews card, and ask whether each repo is public for the albums card). Pass
   `--no-github` for none at all. Ticket cards come from a file you export from your tracker; mergetape
   never asks a tracker for anything.
 - **Safe to share by default (`--share minimal`).** Cards show counts, dates, languages, your display name
-  and recognized agent and model names. They never show repo names, folder paths, commit subjects, branch
+  and recognized agent and model names. They never show private repo names, folder paths, commit subjects, branch
   names, ticket IDs, emails, pull request titles, teammates or prompts. Opt into more with
   `--share standard` or `--share full`.
 - **Enforced before anything renders, terminal included.** The cards only ever receive the stats your
@@ -90,7 +90,7 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 - **The musician you're most like:** matched on how you work (see below).
 - **The tracklist:** a back cover with up to eight highlights.
 
-You get up to 10 cards by default, or up to 22 with `--cards all`. Cards with no data are skipped,
+You get up to 10 cards by default, or up to 23 with `--cards all`. Cards with no data are skipped,
 `--show-spend` adds the studio bill, and `--tickets` adds three ticket cards to `--cards all`. Each comes as a 1080×1080 square for feeds and a 1080×1920 vertical
 image for stories.
 
@@ -307,6 +307,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `streak` | Longest streak | git | longest run of days with a commit, plus a week-by-week grid (53 or 54 columns) in five shades | minimal |
 | `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
 | `areas` | Where you lived | git | top-level folders by commits | standard |
+| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more; else the projects of tickets your commits name (`--tickets`); else the repo's top-level folders. Each row: share of your commits, share made with agents, first to last month, and the agent credited most | minimal, with names hidden (see below) |
 | `lines` | Lines on the record | git or GitHub | lines written and deleted (see below) | minimal |
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
@@ -432,12 +433,18 @@ anything else, so no card can show a field its level doesn't allow.
 
 | Level | Shows |
 |---|---|
-| `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus without its title, the musician |
+| `minimal` (default) | counts, dates and times, shares, credits and model labels from built-in agents, languages, agent session counts and hours, peaks, prompts, lines, band roles of built-in agents (others count as "Other" or are left out), the magnum opus without its title, the musician, and the names of public GitHub repos on the albums card |
 | `standard` | minimal, plus repository names, top folders, ticket keys, ticket project or team names, and agent names and model labels from your own `--agent` rules |
 | `full` | everything, including the magnum opus ticket's title, caveats and, in the terminal, the top 5 folders and file extensions behind "lines written"; for private viewing |
 
+**Repo names on the albums card.** At `minimal` the albums card names a repository only when GitHub says
+it is public: one small query per repo, made only when that card is shown over two or more repos. Every
+other repo is "a private repo" (or "private repo 1", "private repo 2" …), including repos not on GitHub,
+any GitHub error, and every repo under `--no-github`. Folders and ticket projects are "project 1",
+"project 2" … From `standard` up, every name shows.
+
 Below `full`, the outputs never include commit subjects, ticket titles, branch names, prompt text, repository paths,
-commit hashes, pull request titles, teammates or token counts; `minimal` also leaves out repository names,
+commit hashes, pull request titles, teammates or token counts; `minimal` also leaves out repository names (except public GitHub repos on the albums card),
 folders and ticket keys. Spend has its own gate: it appears only with `--show-spend`, at any level.
 
 The terminal summary obeys the sharing level too, since terminal output tends to get pasted into chats
@@ -451,7 +458,7 @@ prints the details.
 | Source | Read from | Gives |
 |---|---|---|
 | git (required) | `git log` on each repo's default branch: the `--repo` paths, the current folder, or the repositories found under `--repos` | commits, co-author lines, files touched, time of day |
-| GitHub (optional) | GitHub GraphQL API, reads only | who opened the PR each agent-authored commit landed in; your closed-unmerged PR count (B-sides); merged-PR files for line counts on blob-less clones; with the reviews card shown, six search counts: pull requests you reviewed, and yours reviewed by each agent reviewer (see below) |
+| GitHub (optional) | GitHub GraphQL API, reads only | who opened the PR each agent-authored commit landed in; your closed-unmerged PR count (B-sides); merged-PR files for line counts on blob-less clones; with the reviews card shown, six search counts: pull requests you reviewed, and yours reviewed by each agent reviewer (see below); with the albums card shown over two or more repos, whether each repo is public |
 | Claude Code (optional) | `~/.claude/projects/*/*.jsonl` | sessions, hours, models, output tokens |
 | Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (plain or `.zst`, as the Codex app writes them) | sessions, hours, models, output tokens, the `git commit` commands each session ran |
 | Codex on another machine (optional) | `--codex-logs <dir>`: a copy of that machine's `~/.codex/sessions` (and `archived_sessions`) | the same, for the Codex app or CLI on a laptop you don't run mergetape on |

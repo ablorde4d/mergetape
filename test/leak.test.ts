@@ -211,3 +211,59 @@ describe('export file leak scan', () => {
     expect(text.trim().split('\n')).toHaveLength(54);
   });
 });
+
+describe('projects card names at minimal', () => {
+  const ada = { author: 'Ada Example', email: 'ada@example.com' };
+  async function repos() {
+    const base = mkdtempSync(join(tmpdir(), 'mergetape-leak-projects-'));
+    const make = async (dir: string, remote: string | null, folder: string) => {
+      const path = join(base, dir);
+      renameSync(await makeRepo([{ ...ada, date: '2026-03-01T10:00:00+00:00', message: 'feat: x', files: { [`${folder}/a.ts`]: '1' } }]), path);
+      if (remote) git(path, ['remote', 'add', 'origin', remote]);
+      return path;
+    };
+    return {
+      pub: await make('canary-public-repo', 'git@github.com:example-org/canary-public-repo.git', 'canary-folder-one'),
+      priv: await make('canary-private-repo', 'git@github.com:example-org/canary-private-repo.git', 'canary-folder-two'),
+      local: await make('canary-local-only', null, 'canary-folder-three'),
+    };
+  }
+  const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+    const { query, variables } = JSON.parse(String(init!.body)) as { query: string; variables: Record<string, string> };
+    if (query.includes('isPrivate')) return new Response(JSON.stringify({ data: { repository: { isPrivate: variables.name !== 'canary-public-repo' } } }), { status: 200 });
+    if (query.includes('viewer')) return new Response(JSON.stringify({ data: { viewer: { login: 'ada-example' } } }), { status: 200 });
+    if (query.includes('search')) return new Response(JSON.stringify({ data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }), { status: 200 });
+    return new Response(JSON.stringify({ data: { repository: {} } }), { status: 200 });
+  };
+  const run = async (repoPaths: string[], share: string, extra: string[] = []) => {
+    const out = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-out-')), 'o');
+    const c = capture();
+    let cards: Card[] = [];
+    const code = await main(
+      [...repoPaths.flatMap((r) => ['--repo', r]), '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--no-agents', '--out', out, ...extra],
+      { GITHUB_TOKEN: 't' }, c.io, { fetch: fetchImpl as unknown as typeof fetch, runGh: async () => null, sleep: async () => {}, onCards: (k: Card[]) => (cards = k) },
+    );
+    expect(code).toBe(0);
+    return { text: (c.out + readFileSync(join(out, 'index.html'), 'utf8') + JSON.stringify(cards)).toLowerCase(), cards };
+  };
+
+  it('names a public repo, never a private or local one, a folder or (with --no-github) anything', async () => {
+    const r = await repos();
+    const min = await run([r.pub, r.priv, r.local], 'minimal');
+    expect(min.cards.map((k) => k.id)).toContain('projects');
+    expect(min.text).toContain('canary-public-repo');
+    expect(['canary-private-repo', 'canary-local-only', 'canary-folder'].filter((x) => min.text.includes(x))).toEqual([]);
+    const off = await run([r.pub, r.priv, r.local], 'minimal', ['--no-github']);
+    expect(off.cards.map((k) => k.id)).toContain('projects');
+    expect(['canary-public-repo', 'canary-private-repo', 'canary-local-only', 'canary-folder'].filter((x) => off.text.includes(x))).toEqual([]);
+    const std = await run([r.pub, r.priv, r.local], 'standard');
+    for (const x of ['canary-public-repo', 'canary-private-repo', 'canary-local-only']) expect(std.text).toContain(x);
+  });
+
+  it('a single repo: its folders are "project N" at minimal and named from standard', async () => {
+    const r = await repos();
+    expect((await run([r.pub], 'minimal')).text).not.toContain('canary-folder');
+    const std = await run([r.pub], 'standard');
+    expect(std.cards.find((k) => k.id === 'projects')!.big).toBe('canary-folder-one');
+  });
+});

@@ -63,6 +63,14 @@ export function sensitiveStats(): YearStats {
     completed: 120, withAgents: 84, medianDays: 3.5, timed: 110, fromCreated: 10, bugs: 40, features: 60,
     projects: [{ name: 'CANARY-TICKET-PROJECT', tickets: 70 }, { name: 'Web', tickets: 50 }],
   },
+  projects: {
+    source: 'repos', total: 7,
+    rows: [
+      { name: 'private-repo', public: false, commits: 9000, agentShare: 80, firstMonth: 1, lastMonth: 12, leadAgent: 'Claude' },
+      { name: 'open-tool', public: true, commits: 4000, agentShare: 60, firstMonth: 3, lastMonth: 7, leadAgent: 'CANARY-AGENT' },
+      { name: 'ACME-CORP-SECRET-site', public: false, commits: 2400, agentShare: 0, firstMonth: 5, lastMonth: 5, leadAgent: null },
+    ],
+  },
   reviews: { given: 1532, agentReviewedPrs: [{ agent: 'Copilot', prs: 210 }, { agent: 'Codex', prs: 1 }, { agent: 'CANARY-AGENT', prs: 3 }] },
   musician: { id: 'duo', runnerUp: 'conductor' },
   musicianScores: [{ id: 'duo', score: 1.25 }, { id: 'conductor', score: 1.1 }, { id: 'night', score: 1.02 }],

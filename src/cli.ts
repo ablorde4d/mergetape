@@ -25,7 +25,7 @@ import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './con
 import { githubConnector } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
-import { githubAccess, linesContributors, readBSides, readLinesOfCode, readReviews, totalLines } from './extras.js';
+import { githubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
 import type { Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
@@ -338,6 +338,13 @@ async function readSpend(opts: Options, ctx: ConnectorContext, deps: Deps): Prom
   return out;
 }
 
+/** Repository names (as commits carry them) whose every checkout read is public on GitHub. */
+function publicNames(commits: CommitEvent[], repoOf: Map<string, string>, publicPaths: Set<string>): Set<string> {
+  const verdict = new Map<string, boolean>();
+  for (const c of commits) verdict.set(c.repo, (verdict.get(c.repo) ?? true) && publicPaths.has(repoOf.get(c.sha)!));
+  return new Set([...verdict].filter(([, open]) => open).map(([name]) => name));
+}
+
 /** Card ids of earlier versions too, so their PNGs are cleaned up on the next run. */
 const OLD_CARD_IDS = ['feat', 'models', 'agent-hours', 'busiest-month', 'late-night', 'languages'];
 const CARD_FILE = new RegExp(`^(${[...CARD_IDS, ...OLD_CARD_IDS].join('|')})-(square|story)\\.png$`);
@@ -577,8 +584,11 @@ export async function main(
         : null;
       return { ...out, reviews };
     };
-    const [github, agentLogs, loc, bSides, spend, reviews] = await Promise.all([
-      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps), readRev(),
+    // Which repos are public: asked only for the projects card over two or more repos. Public ones may be named at minimal.
+    const readPublic = async () =>
+      opts.github && shown.has('projects') && opts.repos.length >= 2 ? readPublicRepos(opts.repos, access, ghDeps) : new Set<string>();
+    const [github, agentLogs, loc, bSides, spend, reviews, publicPaths] = await Promise.all([
+      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps), readRev(), readPublic(),
     ]);
     for (const g of [github, agentLogs, loc, bSides, spend, reviews]) {
       caveats.push(...g.caveats);
@@ -615,6 +625,7 @@ export async function main(
       spend: spend.spend,
       tickets,
       reviews: reviews.reviews,
+      publicRepos: publicNames(commits, repoOf, publicPaths),
     });
     const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
     const cards = buildCards(shareable, {

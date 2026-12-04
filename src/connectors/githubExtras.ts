@@ -122,3 +122,22 @@ export async function countReviews(
   const agentReviewedPrs = [...byAgent].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([agent, prs]) => ({ agent, prs }));
   return { given, agentReviewedPrs, failed: failed.sort() };
 }
+
+const VISIBILITY_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { isPrivate } }';
+
+/**
+ * Which of these repositories GitHub says are public, one small query each. Anything GitHub doesn't
+ * answer for (no access, not found, an error) counts as private.
+ */
+export async function publicRepoRefs(repos: RepoRef[], token: string, deps: Deps = {}): Promise<boolean[]> {
+  const fetchImpl = deps.fetch ?? fetch;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  return mapLimit(repos, CONCURRENCY, async (r) => {
+    try {
+      const body = await gql(fetchImpl, sleep, token, VISIBILITY_QUERY, { owner: r.owner, name: r.name });
+      return (body.data!.repository as { isPrivate?: unknown }).isPrivate === false;
+    } catch {
+      return false;
+    }
+  });
+}
