@@ -60,7 +60,9 @@ describe('card copy', () => {
     expect(c.credits).toMatchObject({ big: 'Ada Example', caption: 'feat. Claude, Codex, CANARY-AGENT' });
     expect(c.credits!.visual).toEqual({
       kind: 'notes', title: 'LINER NOTES',
-      rows: [{ label: 'feat(claude)', value: '66%' }, { label: 'feat(codex)', value: '8%' }, { label: 'feat(canary-agent)', value: '<1%' }],
+      rows: [{ label: 'feat(claude)', value: '66%' }, { label: 'feat(codex)', value: '8%' }, { label: 'feat(canary-agent)', value: '<1%' },
+        { label: 'you, solo', value: '25%' },
+      ],
     });
   });
 

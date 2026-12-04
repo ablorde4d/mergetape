@@ -164,9 +164,12 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: opts.displayName, caption: `feat. ${s.agentsCredited.join(', ')}`,
       visual: {
         kind: 'notes', title: 'LINER NOTES',
-        rows: s.agentCommits.slice(0, 6).map((a) => ({
-          label: `feat(${a.agent.toLowerCase().replace(/\s+/g, '-')})`, value: sharePct(a.commits, c.total),
-        })),
+        rows: [
+          ...s.agentCommits.filter((a) => a.commits > 0).slice(0, 5).map((a) => ({
+            label: `feat(${a.agent.toLowerCase().replace(/\s+/g, '-')})`, value: sharePct(a.commits, c.total),
+          })),
+          ...(c.solo > 0 ? [{ label: 'you, solo', value: sharePct(c.solo, c.total) }] : []),
+        ],
       },
       footer: `${plural(s.agentsCredited.length, 'guest')} on the record`, track: `feat. ${s.agentsCredited.slice(0, 3).join(', ')}`,
     });
