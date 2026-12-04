@@ -119,10 +119,23 @@ describe('card copy', () => {
     });
   });
 
-  it('magnum opus: your title, else the ticket key from standard, else Untitled', () => {
-    expect(byId(sensitiveStats(), 'standard')['magnum-opus']).toMatchObject({ big: 'ACME-CORP-SECRET-42', caption: '310 commits · 88 sessions · 16 weeks' });
-    expect(byId(sensitiveStats(), 'minimal')['magnum-opus']!.big).toBe('Untitled');
-    expect(byId(sensitiveStats(), 'minimal', { opusTitle: 'The Settings Saga' })['magnum-opus']!.big).toBe('The Settings Saga');
+  it('magnum opus: your title, else the ticket key from standard; with no title, the commit count', () => {
+    expect(byId(sensitiveStats(), 'standard')['magnum-opus']).toMatchObject({
+      label: 'YOUR MAGNUM OPUS', big: 'ACME-CORP-SECRET-42', caption: '310 commits · 16 weeks · 88 agent sessions', footer: 'Apr 1 → Jul 15',
+      track: 'Magnum opus: ACME-CORP-SECRET-42',
+    });
+    const untitled = byId(sensitiveStats(), 'minimal')['magnum-opus']!;
+    expect(untitled).toMatchObject({
+      label: 'YOUR MAGNUM OPUS', big: '310 commits', caption: 'one project · 16 weeks · 88 agent sessions', footer: 'Apr 1 → Jul 15',
+      track: 'Magnum opus: 310 commits',
+    });
+    expect(JSON.stringify(untitled)).not.toMatch(/untitled/i);
+    expect(byId(sensitiveStats(), 'minimal', { opusTitle: 'The Settings Saga' })['magnum-opus']).toMatchObject({
+      big: 'The Settings Saga', caption: '310 commits · 16 weeks · 88 agent sessions',
+    });
+    const st = sensitiveStats();
+    st.magnumOpus = { ...st.magnumOpus!, sessions: null };
+    expect(byId(st, 'minimal')['magnum-opus']!.caption).toBe('one project · 16 weeks');
   });
 
   it('musician: the artist and runner-up, or archetypes with --no-artists', () => {

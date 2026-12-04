@@ -275,11 +275,15 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
 
   if (s.magnumOpus) {
     const m = s.magnumOpus;
-    const title = opts.opusTitle?.trim() || m.key || 'Untitled';
+    // The title is yours (--opus-title) or, from standard, the ticket key. Without one the commit
+    // count is the headline.
+    const title = opts.opusTitle?.trim() || m.key || null;
+    const rest = [plural(m.weeks, 'week'), m.sessions === null ? null : plural(m.sessions, 'agent session')];
+    const big = title ?? plural(m.commits, 'commit');
     out.push({
       id: 'magnum-opus', label: 'YOUR MAGNUM OPUS', command: '$ git log --grep=<ticket> | agentsview sessions --branch=<ticket>',
-      big: title, caption: [plural(m.commits, 'commit'), m.sessions === null ? null : plural(m.sessions, 'session'), plural(m.weeks, 'week')].filter(Boolean).join(' · '),
-      footer: `${shortDate(m.first)} → ${shortDate(m.last)}`, track: `Magnum opus: ${title}`,
+      big, caption: [title ? plural(m.commits, 'commit') : 'one project', ...rest].filter(Boolean).join(' · '),
+      footer: `${shortDate(m.first)} → ${shortDate(m.last)}`, track: `Magnum opus: ${big}`,
     });
   }
 
