@@ -72,4 +72,11 @@ describe('computeStats: top-level vs including subagents', () => {
     expect(st.studioTime).toEqual({ topHours: 3, allHours: 3.8 });
     expect(st.prompts).toEqual({ total: 8, perDay: 1 });
   });
+
+  it('leaves the "with subagents" figures out when only the direct log readers were the source', () => {
+    const direct = sessions.map((x) => ({ ...x, source: 'claude-code' as const, topLevel: undefined }));
+    const d = computeStats({ year: 2026, commits: [], sessions: direct, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
+    expect(d.orchestra).toEqual({ top: { peak: 4, date: '2026-03-01' }, all: null });
+    expect(d.studioTime).toEqual({ topHours: 3.8, allHours: null });
+  });
 });

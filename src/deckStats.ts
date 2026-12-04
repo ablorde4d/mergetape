@@ -49,7 +49,8 @@ const round1 = (x: number) => Math.round(x * 10) / 10;
  */
 export function bandRoles(sessions: AgentSessionEvent[]): BandRole[] {
   const byAgent = new Map<string, AgentSessionEvent[]>();
-  for (const s of sessions.filter(isTopLevel)) byAgent.set(s.agent, [...(byAgent.get(s.agent) ?? []), s]);
+  // Sessions whose source can't say what the first prompt was (firstMessage absent) are left out.
+  for (const s of sessions.filter((x) => isTopLevel(x) && x.firstMessage !== undefined)) byAgent.set(s.agent, [...(byAgent.get(s.agent) ?? []), s]);
   const rows: BandRole[] = [];
   for (const [agent, list] of byAgent) {
     if (list.length < MIN_SESSIONS) continue;
@@ -93,7 +94,8 @@ export function ticketKeys(text: string, { anyCase = false } = {}): string[] {
   return [...out];
 }
 
-export type MagnumOpus = { key: string; commits: number; sessions: number; first: string; last: string; weeks: number };
+/** `sessions` is null when no session says what branch it was on (or there were no sessions). */
+export type MagnumOpus = { key: string; commits: number; sessions: number | null; first: string; last: string; weeks: number };
 
 /**
  * The ticket with the highest commits + 10 × sessions, from commit subjects and session branches. A
@@ -111,7 +113,8 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
   };
   for (const c of commits) for (const k of ticketKeys(c.subject)) hit(k, localDate(c.authoredAt), 'commits');
   const named = new Set(acc.keys());
-  for (const s of sessions.filter(isTopLevel)) {
+  const withBranch = sessions.filter((s) => isTopLevel(s) && s.gitBranch !== undefined);
+  for (const s of withBranch) {
     for (const k of ticketKeys(s.gitBranch ?? '', { anyCase: true })) if (named.has(k)) hit(k, s.startedAt.slice(0, 10), 'sessions');
   }
   const best = [...acc].sort(
@@ -120,5 +123,5 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
   if (!best) return null;
   const [key, a] = best;
   const days = (Date.parse(a.last) - Date.parse(a.first)) / 86_400_000 + 1;
-  return { key, ...a, weeks: Math.ceil(days / 7) };
+  return { key, ...a, sessions: withBranch.length ? a.sessions : null, weeks: Math.ceil(days / 7) };
 }

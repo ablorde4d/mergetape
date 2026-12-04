@@ -97,12 +97,13 @@ export function agentsviewConnector(
         'export', 'sessions',
         '--date-from', `${ctx.year}-01-01`,
         '--date-to', `${ctx.year}-12-31`,
-        '--all', '--format', 'ndjson',
+        '--all', '--include-children', '--include-automated', '--include-one-shot', '--format', 'ndjson',
       ]);
       if (text === null) return [];
       const year = String(ctx.year);
       const out: AgentSessionEvent[] = [];
       let skipped = 0;
+      let unknownFields = false;
       for await (const line of linesOf(text)) {
         if (!line.trim()) continue;
         let row: Record<string, unknown> | null;
@@ -124,9 +125,16 @@ export function agentsviewConnector(
           continue;
         }
         if (startedAt.slice(0, 4) !== year) continue;
-        // Subagent and automated sessions aren't time you spent with an agent; they count only toward
-        // the "including subagents" figures.
-        const topLevel = !str(row.parent_session_id) && row.is_automated !== true;
+        // The database path's rule (SESSIONS_SQL): subagent, automated and one-shot sessions (one prompt
+        // or none reported) aren't time you spent with an agent; they count only toward the "including
+        // subagents" figures.
+        const prompts = num(row.user_message_count);
+        const automated = row.is_automated === true || num(row.is_automated) === 1;
+        const topLevel = !str(row.parent_session_id) && !automated && prompts !== null && prompts > 1;
+        // Rows without these fields leave them unknown (absent), so band roles and the magnum opus
+        // skip them rather than read every session as having no prompt and no branch.
+        const known = 'first_message' in row && 'git_branch' in row;
+        if (!known) unknownFields = true;
         out.push({
           kind: 'agent_session',
           source: 'agentsview',
@@ -138,12 +146,14 @@ export function agentsviewConnector(
           model: topModel(row.model_usage),
           project: str(row.project),
           topLevel,
-          prompts: num(row.user_message_count),
-          firstMessage: str(row.first_message),
-          gitBranch: str(row.git_branch),
+          prompts,
+          ...(known ? { firstMessage: str(row.first_message), gitBranch: str(row.git_branch) } : {}),
         });
       }
       if (skipped > 0) ctx.caveat(`agentsview: skipped ${plural(skipped, 'unreadable line')}`);
+      if (unknownFields) {
+        ctx.caveat('agentsview export has no first prompts or branches: band roles and the magnum opus session count are left out');
+      }
       return out;
     },
   };

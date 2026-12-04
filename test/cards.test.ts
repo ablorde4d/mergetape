@@ -96,6 +96,15 @@ describe('card copy', () => {
     expect(c.prompts).toMatchObject({ big: '48,000', caption: 'prompts sent · 142 a day' });
   });
 
+  it('orchestra and studio time without the "with subagents" figures when the source could not tell', () => {
+    const st = sensitiveStats();
+    st.orchestra = { top: st.orchestra!.top, all: null };
+    st.studioTime = { topHours: st.studioTime!.topHours, allHours: null };
+    const d = byId(st, 'minimal');
+    expect(d.orchestra!.caption).toBe('agents at once on Oct 14');
+    expect(d['studio-time']!.caption).toBe('agent hours: 0.62 years of round-the-clock work');
+  });
+
   it('discography timeline and band roles', () => {
     expect(c.discography!.lines).toEqual([{ accent: 'Feb 1', text: 'Claude Opus 5' }, { accent: 'Sep 1', text: 'Claude Opus 5.5' }]);
     expect(c['band-roles']).toMatchObject({ big: 'Claude on build' });

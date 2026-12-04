@@ -53,6 +53,15 @@ describe('bandRoles', () => {
     expect(roles[0]).toMatchObject({ agent: 'Codex', role: 'lead', medianMinutes: 60 });
   });
 
+  it('leaves out sessions whose source could not say what the first prompt was', () => {
+    const unknown = Array.from({ length: 12 }, () => {
+      const x = s('Claude', 30);
+      delete x.firstMessage;
+      return x;
+    });
+    expect(bandRoles(unknown)).toEqual([]);
+  });
+
   it('an unmatched agent that is not the longest-running one is a session player', () => {
     const sessions = [
       ...Array.from({ length: 10 }, () => s('Claude', 90, { firstMessage: 'hello' })),
@@ -91,6 +100,13 @@ describe('magnumOpus', () => {
     const sessions = [s('Claude', 30, { gitBranch: 'ada/ex-1-thing', startedAt: '2026-02-27T10:00:00Z' }), s('Claude', 30, { gitBranch: 'ada/EX-1-more' }), s('Claude', 30, { gitBranch: 'main' })];
     expect(magnumOpus(commits, sessions)).toEqual({ key: 'EX-1', commits: 2, sessions: 2, first: '2026-02-27', last: '2026-03-20', weeks: 4 });
     expect(magnumOpus([], [])).toBeNull();
+  });
+
+  it('has no session count when no session says what branch it was on', () => {
+    const commits = [ac('2026-03-02T10:00:00Z', 'feat: EX-1 a')];
+    expect(magnumOpus(commits, [s('Claude', 30)])).toMatchObject({ key: 'EX-1', commits: 1, sessions: null });
+    expect(magnumOpus(commits, [])).toMatchObject({ sessions: null });
+    expect(magnumOpus(commits, [s('Claude', 30, { gitBranch: null })])).toMatchObject({ sessions: 0 });
   });
 });
 

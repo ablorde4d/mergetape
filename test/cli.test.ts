@@ -147,6 +147,7 @@ describe('main', () => {
     });
     expect(ran).toBe(false);
     expect(c.out).toMatch(/agentsview: off · claude-code: 1 · codex: 1/);
+    expect(c.out).toContain("Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out");
   });
 
   it('runs the GitHub lookup and the agent readers at the same time', async () => {
@@ -325,8 +326,8 @@ describe('main', () => {
     renameSync(made, repo);
     execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:CANARY-OWNER/CANARY-REPO-NAME.git'], { cwd: repo });
     const rows = [
-      { id: 's1', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z', project: '/CANARY-PROJECT/x' },
-      { id: 's2', agent: 'canarytoolz', started_at: '2026-03-03T10:00:00Z', ended_at: '2026-03-03T11:00:00Z', project: '/CANARY-PROJECT/y', model_usage: { 'canary-model-q': 5 } },
+      { id: 's1', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z', project: '/CANARY-PROJECT/x', user_message_count: 3 },
+      { id: 's2', agent: 'canarytoolz', started_at: '2026-03-03T10:00:00Z', ended_at: '2026-03-03T11:00:00Z', project: '/CANARY-PROJECT/y', model_usage: { 'canary-model-q': 5 }, user_message_count: 3 },
     ];
     const fetchImpl = async () =>
       new Response(JSON.stringify({ data: { repository: null }, errors: [{ message: 'CANARY-API-ERROR for CANARY-OWNER' }] }), { status: 200 });

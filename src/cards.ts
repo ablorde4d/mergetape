@@ -207,7 +207,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     const { top, all } = s.orchestra;
     out.push({
       id: 'orchestra', label: 'MOST AGENTS AT ONCE', command: '$ agentsview sessions | sweep --max-concurrent',
-      big: fmt(top.peak), caption: `agents at once on ${shortDate(top.date)} · ${fmt(all.peak)} counting subagents`,
+      big: fmt(top.peak), caption: `agents at once on ${shortDate(top.date)}${all ? ` · ${fmt(all.peak)} counting subagents` : ''}`,
       footer: 'sessions capped at 12 hours', track: `Orchestra: ${plural(top.peak, 'agent')} at once`,
     });
   }
@@ -227,7 +227,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     const st = s.studioTime;
     out.push({
       id: 'studio-time', label: 'TOTAL AGENT HOURS', command: '$ agentsview sessions | sum --duration',
-      big: fmt(st.topHours), caption: `agent hours: ${years(st.topHours)} years of round-the-clock work · ${fmt(st.allHours)} with subagents`,
+      big: fmt(st.topHours),
+      caption: `agent hours: ${years(st.topHours)} years of round-the-clock work${st.allHours === null ? '' : ` · ${fmt(st.allHours)} with subagents`}`,
       footer: 'every session added up, each capped at 12 hours', track: `Studio time: ${plural(st.topHours, 'agent hour')}`,
     });
   }
@@ -277,7 +278,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     const title = opts.opusTitle?.trim() || m.key || 'Untitled';
     out.push({
       id: 'magnum-opus', label: 'YOUR MAGNUM OPUS', command: '$ git log --grep=<ticket> | agentsview sessions --branch=<ticket>',
-      big: title, caption: `${plural(m.commits, 'commit')} · ${plural(m.sessions, 'session')} · ${plural(m.weeks, 'week')}`,
+      big: title, caption: [plural(m.commits, 'commit'), m.sessions === null ? null : plural(m.sessions, 'session'), plural(m.weeks, 'week')].filter(Boolean).join(' · '),
       footer: `${shortDate(m.first)} → ${shortDate(m.last)}`, track: `Magnum opus: ${title}`,
     });
   }

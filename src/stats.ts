@@ -36,10 +36,13 @@ export type YearStats = {
   /** Subjects are free text: `full` only. */
   openingClosing: { opening: Moment; closing: Moment } | null;
   modelDebuts: { model: string; date: string }[];
-  /** Peak concurrent sessions: top-level only, and including subagents and automated sessions. */
-  orchestra: { top: Peak; all: Peak } | null;
-  /** Summed session hours (each capped at 12 h), top-level and including subagents. */
-  studioTime: { topHours: number; allHours: number } | null;
+  /**
+   * Peak concurrent sessions: top-level only, and including subagents and automated sessions. `all`
+   * is null when the source can't tell subagents apart (the direct Claude Code and Codex readers).
+   */
+  orchestra: { top: Peak; all: Peak | null } | null;
+  /** Summed session hours (each capped at 12 h), top-level and including subagents (null as above). */
+  studioTime: { topHours: number; allHours: number | null } | null;
   /** Prompts you sent in top-level sessions. */
   prompts: { total: number; perDay: number } | null;
   lines: { written: number; deleted: number } | null;
@@ -139,7 +142,9 @@ export function computeStats(input: {
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
   const topSessions = input.sessions.filter(isTopLevel);
   const topPeak = peakConcurrency(topSessions);
-  const allPeak = peakConcurrency(input.sessions);
+  // Only agentsview marks subagents; sessions read straight from Claude Code or Codex logs can't.
+  const subagentsKnown = input.sessions.some((s) => s.source === 'agentsview');
+  const allPeak = subagentsKnown ? peakConcurrency(input.sessions) : null;
   const commits = {
     total: mine.length,
     solo: mine.filter((c) => c.mode === 'solo').length,
@@ -240,8 +245,10 @@ export function computeStats(input: {
     remixes: mine.filter((c) => isRevert(c.subject)).length,
     openingClosing: openingClosing(mine),
     modelDebuts: modelDebuts(mine),
-    orchestra: topPeak && allPeak ? { top: topPeak, all: allPeak } : null,
-    studioTime: input.sessions.length ? { topHours: summedHours(topSessions), allHours: summedHours(input.sessions) } : null,
+    orchestra: topPeak ? { top: topPeak, all: allPeak } : null,
+    studioTime: input.sessions.length
+      ? { topHours: summedHours(topSessions), allHours: subagentsKnown ? summedHours(input.sessions) : null }
+      : null,
     prompts: promptStats(topSessions, input.year, now),
     lines: input.lines ?? null,
     bSides: input.bSides ?? null,

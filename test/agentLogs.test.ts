@@ -104,7 +104,10 @@ describe('agentsviewConnector', () => {
       return AGENTSVIEW;
     };
     const out = await sessions(agentsviewConnector(run).collect(ctx(HOME, caveats)));
-    expect(calls[0]).toEqual(['export', 'sessions', '--date-from', '2026-01-01', '--date-to', '2026-12-31', '--all', '--format', 'ndjson']);
+    expect(calls[0]).toEqual([
+      'export', 'sessions', '--date-from', '2026-01-01', '--date-to', '2026-12-31', '--all',
+      '--include-children', '--include-automated', '--include-one-shot', '--format', 'ndjson',
+    ]);
     expect(out.map((s) => [s.agent, s.model, s.outputTokens])).toEqual([
       ['Claude', 'claude-opus-5-5', 600],
       ['Codex', 'gpt-5-codex', 80],
@@ -112,19 +115,40 @@ describe('agentsviewConnector', () => {
       ['Newtool', null, null],
     ]);
     expect(out.every((s) => s.source === 'agentsview')).toBe(true);
-    expect(caveats).toEqual(['agentsview: skipped 1 unreadable line']);
+    expect(caveats).toEqual([
+      'agentsview: skipped 1 unreadable line',
+      'agentsview export has no first prompts or branches: band roles and the magnum opus session count are left out',
+    ]);
   });
 
-  it('marks subagent (child) and automated sessions as not top-level', async () => {
+  it('marks subagent, automated and one-shot sessions as not top-level, as the database path does', async () => {
+    const at = { started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z', user_message_count: 3 };
     const rows = [
-      { id: 'top', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' },
-      { id: 'child', agent: 'claude', started_at: '2026-03-02T10:10:00Z', ended_at: '2026-03-02T10:20:00Z', parent_session_id: 'top' },
-      { id: 'bot', agent: 'claude', started_at: '2026-03-02T12:00:00Z', ended_at: '2026-03-02T13:00:00Z', is_automated: true },
-      { id: 'plain', agent: 'codex', started_at: '2026-03-03T10:00:00Z', ended_at: null, parent_session_id: null, is_automated: false },
+      { id: 'top', agent: 'claude', ...at },
+      { id: 'child', agent: 'claude', ...at, parent_session_id: 'top' },
+      { id: 'bot', agent: 'claude', ...at, is_automated: true },
+      { id: 'bot1', agent: 'claude', ...at, is_automated: 1 },
+      { id: 'oneshot', agent: 'claude', ...at, user_message_count: 1 },
+      { id: 'nocount', agent: 'claude', ...at, user_message_count: null },
+      { id: 'plain', agent: 'codex', ...at, ended_at: null, parent_session_id: null, is_automated: false },
     ];
     const text = rows.map((r) => JSON.stringify(r)).join('\n');
     const out = await sessions(agentsviewConnector(async () => text).collect(ctx(HOME, [])));
-    expect(out.map((s) => [s.sessionId, s.topLevel])).toEqual([['top', true], ['child', false], ['bot', false], ['plain', true]]);
+    expect(out.map((s) => [s.sessionId, s.topLevel])).toEqual([
+      ['top', true], ['child', false], ['bot', false], ['bot1', false], ['oneshot', false], ['nocount', false], ['plain', true],
+    ]);
+  });
+
+  it('keeps first prompts and branches when export rows carry them; leaves them unknown otherwise', async () => {
+    const at = { agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z', user_message_count: 3 };
+    const withFields = JSON.stringify({ id: 'a', ...at, first_message: 'fix EX-1', git_branch: 'ada/ex-1' });
+    const caveats: string[] = [];
+    const [a] = await sessions(agentsviewConnector(async () => withFields).collect(ctx(HOME, caveats)));
+    expect([a!.firstMessage, a!.gitBranch]).toEqual(['fix EX-1', 'ada/ex-1']);
+    expect(caveats).toEqual([]);
+    const [b] = await sessions(agentsviewConnector(async () => JSON.stringify({ id: 'b', ...at })).collect(ctx(HOME, caveats)));
+    expect(b).not.toHaveProperty('firstMessage');
+    expect(b).not.toHaveProperty('gitBranch');
   });
 
   it('returns nothing and no caveat when agentsview is not installed', async () => {

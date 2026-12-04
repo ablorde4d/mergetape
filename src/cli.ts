@@ -216,6 +216,9 @@ async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): P
   } else {
     parts.push(await optional<AgentSessionEvent>(claudeCodeConnector, ctx));
     parts.push(await optional<AgentSessionEvent>(codexConnector, ctx));
+    if (parts.slice(1).some((p) => p.events.length > 0)) {
+      parts[1]!.caveats.push({ text: "Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out" });
+    }
   }
   return {
     events: dedupeSessions(parts.flatMap((p) => p.events)),
