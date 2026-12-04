@@ -125,6 +125,48 @@ describe('main', () => {
     expect(queries.some((q) => q.includes('associatedPullRequests'))).toBe(true);
   });
 
+  it('skips the Claude Code and Codex readers when agentsview has sessions for the year', async () => {
+    const repo = await fixture();
+    const row = { id: 'av-1', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' };
+    const c = capture();
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--out', outDir()], { HOME }, c.io, {
+      agentsview: async () => JSON.stringify(row),
+    });
+    expect(c.out).toMatch(/agentsview: 1 · claude-code: covered by agentsview · codex: covered by agentsview/);
+    expect(c.out).not.toMatch(/unreadable line/);
+  });
+
+  it('--no-agentsview reads the Claude Code and Codex logs without running agentsview', async () => {
+    const repo = await fixture();
+    let ran = false;
+    const c = capture();
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agentsview', '--out', outDir()], { HOME }, c.io, {
+      agentsview: async () => ((ran = true), null),
+    });
+    expect(ran).toBe(false);
+    expect(c.out).toMatch(/agentsview: off · claude-code: 1 · codex: 1/);
+  });
+
+  it('runs the GitHub lookup and the agent readers at the same time', async () => {
+    const repo = await makeRepo([
+      { author: 'Claude', email: 'noreply@anthropic.com', date: '2026-03-02T10:00:00+00:00', message: 'by agent', files: { b: '1' } },
+    ]);
+    execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:example-org/example-app.git'], { cwd: repo });
+    let agentsviewStarted!: () => void;
+    const started = new Promise<void>((r) => (agentsviewStarted = r));
+    let overlapped = false;
+    const fetchImpl = async () => {
+      overlapped = await Promise.race([started.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 500))]);
+      return new Response(JSON.stringify({ data: { repository: {} } }), { status: 200 });
+    };
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--github-login', 'ada-example', '--out', outDir()], { HOME, GITHUB_TOKEN: 't' }, capture().io, {
+      fetch: fetchImpl as typeof fetch,
+      runGh: async () => null,
+      agentsview: async () => (agentsviewStarted(), null),
+    });
+    expect(overlapped).toBe(true);
+  });
+
   it('counts a commit once when the same repo is passed twice', async () => {
     const repo = await fixture();
     const c = capture();

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
-import { listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
+import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
 /** Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl */
@@ -8,11 +8,12 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl): Connecto
   id: 'codex',
   async collect(ctx) {
     const root = join(ctx.home, '.codex', 'sessions');
-    const files: string[] = [];
+    const listed: string[] = [];
     // Folders are named by local date; read the neighbouring years too so sessions near midnight on 31 Dec aren't lost.
     for (const y of [ctx.year - 1, ctx.year, ctx.year + 1]) {
-      files.push(...(await listFiles(join(root, String(y)), (n) => n.startsWith('rollout-') && n.endsWith('.jsonl'))));
+      listed.push(...(await listFiles(join(root, String(y)), (n) => n.startsWith('rollout-') && n.endsWith('.jsonl'))));
     }
+    const { files } = await changedSince(listed, ctx.year);
     const year = String(ctx.year);
     const out: AgentSessionEvent[] = [];
     let skipped = 0;

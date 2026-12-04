@@ -9,7 +9,7 @@ import { parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
 import { buildCards, CARD_IDS, type Card } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
-import { agentsviewConnector } from './connectors/agentsview.js';
+import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector } from './connectors/codex.js';
 import { dedupeSessions } from './connectors/dedupe.js';
@@ -29,7 +29,7 @@ export type Deps = {
   fetch?: typeof fetch;
   cwd?: string;
   /** Runs the agentsview binary; injectable so tests never read the machine's real archive. */
-  agentsview?: (args: string[]) => Promise<string | null>;
+  agentsview?: AgentsviewRunner;
   sleep?: (ms: number) => Promise<void>;
   /** Reads `gh auth token`; injectable so tests never use the machine's real GitHub login. */
   runGh?: () => Promise<string | null>;
@@ -52,6 +52,7 @@ Usage: npx mergetape [options]
   --out <dir>             Output folder (default: ./mergetape-<year>)
   --no-github             Don't call the GitHub API
   --no-agents             Don't read local agent session logs
+  --no-agentsview         Don't run agentsview; read Claude Code and Codex logs directly
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
   -h, --help              Show this help
 `;
@@ -67,6 +68,7 @@ type Options = {
   out: string | null;
   github: boolean;
   agents: boolean;
+  agentsview: boolean;
   extraAgents: AgentRule[];
   help: boolean;
 };
@@ -89,6 +91,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         out: { type: 'string' },
         'no-github': { type: 'boolean' },
         'no-agents': { type: 'boolean' },
+        'no-agentsview': { type: 'boolean' },
         agent: { type: 'string', multiple: true },
         help: { type: 'boolean', short: 'h' },
       },
@@ -132,6 +135,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     out: v.out ?? null,
     github: !v['no-github'],
     agents: !v['no-agents'],
+    agentsview: !v['no-agentsview'],
     extraAgents,
     help: v.help ?? false,
   };
@@ -145,17 +149,47 @@ async function gitConfig(repo: string, key: string): Promise<string | null> {
 const fmt = (n: number) => n.toLocaleString('en-US');
 const plural = (n: number, w: string) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
 
+/** What one source produced. Caveats and log lines are buffered so sources can run at the same time. */
+type Gathered<T> = { events: T[]; caveats: Caveat[]; log: string[] };
+const gathered = <T>(log: string[] = []): Gathered<T> => ({ events: [], caveats: [], log });
+
 /** Runs one optional connector; a failure becomes a caveat, never a crash. */
-async function optional<T>(connector: Connector, ctx: ConnectorContext, log: string[]): Promise<T[]> {
+async function optional<T>(connector: Connector, ctx: ConnectorContext): Promise<Gathered<T>> {
+  const out = gathered<T>();
+  const local: ConnectorContext = {
+    ...ctx,
+    caveat: (text, detail) => out.caveats.push(detail === undefined ? { text } : { text, detail }),
+  };
   try {
-    const events = (await connector.collect(ctx)) as T[];
-    log.push(`${connector.id}: ${fmt(events.length)}`);
-    return events;
+    out.events = (await connector.collect(local)) as T[];
+    out.log.push(`${connector.id}: ${fmt(out.events.length)}`);
   } catch (err) {
-    ctx.caveat(`${connector.id} could not be read and was skipped`, (err as Error).message);
-    log.push(`${connector.id}: skipped`);
-    return [];
+    local.caveat(`${connector.id} could not be read and was skipped`, (err as Error).message);
+    out.log.push(`${connector.id}: skipped`);
   }
+  return out;
+}
+
+/**
+ * Agent sessions. agentsview's archive already holds Claude Code and Codex sessions, so when it has
+ * any for the year the direct readers are skipped.
+ */
+async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
+  if (!opts.agents) return gathered(['agent logs: off']);
+  const parts: Gathered<AgentSessionEvent>[] = [];
+  if (opts.agentsview) parts.push(await optional<AgentSessionEvent>(agentsviewConnector(deps.agentsview), ctx));
+  else parts.push(gathered(['agentsview: off']));
+  if (parts[0]!.events.length > 0) {
+    parts.push(gathered(['claude-code: covered by agentsview', 'codex: covered by agentsview']));
+  } else {
+    parts.push(await optional<AgentSessionEvent>(claudeCodeConnector, ctx));
+    parts.push(await optional<AgentSessionEvent>(codexConnector, ctx));
+  }
+  return {
+    events: dedupeSessions(parts.flatMap((p) => p.events)),
+    caveats: parts.flatMap((p) => p.caveats),
+    log: parts.flatMap((p) => p.log),
+  };
 }
 
 const CARD_FILE = new RegExp(`^(${CARD_IDS.join('|')})-(square|story)\\.png$`);
@@ -235,30 +269,27 @@ export async function main(
     const log = [`git: ${fmt(commits.length)} commits in ${opts.repos.length} repo${opts.repos.length === 1 ? '' : 's'}`];
 
     // 2. GitHub, only when some commit was written by an agent and has no owner yet.
-    let prs: PullRequestEvent[] = [];
     const lookups = new Map<string, string[]>();
     for (const c of attribute(commits, [], identity, opts.extraAgents)) {
       if (c.owner !== 'unattributed') continue;
       const repo = repoOf.get(c.sha)!;
       lookups.set(repo, [...(lookups.get(repo) ?? []), c.sha]);
     }
-    if (!opts.github) log.push('github: off');
-    else if (lookups.size === 0) log.push('github: not needed (no agent-authored commits)');
-    else {
+    const readPrs = async (): Promise<Gathered<PullRequestEvent>> => {
+      if (!opts.github) return gathered(['github: off']);
+      if (lookups.size === 0) return gathered(['github: not needed (no agent-authored commits)']);
       const requests = [...lookups].map(([repoPath, shas]) => ({ repoPath, shas }));
-      prs = await optional<PullRequestEvent>(githubConnector(requests, { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh }), ctx, log);
-    }
+      return optional<PullRequestEvent>(githubConnector(requests, { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh }), ctx);
+    };
 
-    // 3. Local agent session logs.
-    let sessions: AgentSessionEvent[] = [];
-    if (opts.agents) {
-      for (const c of [agentsviewConnector(deps.agentsview), claudeCodeConnector, codexConnector]) {
-        sessions.push(...(await optional<AgentSessionEvent>(c, ctx, log)));
-      }
-      sessions = dedupeSessions(sessions);
-    } else {
-      log.push('agent logs: off');
+    // 3. Local agent session logs, read while GitHub answers. Results are joined in a fixed order.
+    const [github, agentLogs] = await Promise.all([readPrs(), readSessions(opts, ctx, deps)]);
+    for (const g of [github, agentLogs]) {
+      caveats.push(...g.caveats);
+      log.push(...g.log);
     }
+    const prs = github.events;
+    const sessions = agentLogs.events;
 
     // 4. Numbers, then the privacy filter, then everything that renders.
     const attributed = attribute(commits, prs, identity, opts.extraAgents);

@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { agentsviewConnector } from '../src/connectors/agentsview.js';
+import { agentsviewConnector, runAgentsview } from '../src/connectors/agentsview.js';
 import { claudeCodeConnector, makeClaudeCodeConnector } from '../src/connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from '../src/connectors/codex.js';
 import { readJsonl } from '../src/connectors/jsonl.js';
@@ -172,5 +172,74 @@ describe('unreadable log files', () => {
     const out = await sessions(makeCodexConnector(failOn('rollout-2026')).collect(ctx(HOME, caveats)));
     expect(out).toEqual([]);
     expect(caveats).toEqual(['Codex logs: 1 file could not be read']);
+  });
+});
+
+describe('log files last changed before the year', () => {
+  const oldHome = () => {
+    const home = mkdtempSync(join(tmpdir(), 'mergetape-home-'));
+    cpSync(HOME, home, { recursive: true });
+    const old = new Date('2025-06-01T00:00:00Z');
+    utimesSync(join(home, '.claude/projects/-work-example-app/s0.jsonl'), old, old);
+    utimesSync(join(home, '.codex/sessions/2025/06/01/rollout-2025-06-01T08-00-00-y.jsonl'), old, old);
+    return home;
+  };
+  const spy = (seen: string[]): typeof readJsonl => async (path, onRow, wanted) => {
+    seen.push(path);
+    return readJsonl(path, onRow, wanted);
+  };
+
+  it('Claude Code: are not opened, and do not trigger the retention warning', async () => {
+    const seen: string[] = [];
+    const caveats: string[] = [];
+    const out = await sessions(makeClaudeCodeConnector(spy(seen)).collect(ctx(oldHome(), caveats)));
+    expect(out).toHaveLength(1);
+    expect(seen.some((p) => p.endsWith('s0.jsonl'))).toBe(false);
+    expect(seen.some((p) => p.endsWith('s1.jsonl'))).toBe(true);
+    expect(caveats.join(' ')).not.toMatch(/only from/);
+  });
+
+  it('Codex: are not opened', async () => {
+    const seen: string[] = [];
+    const out = await sessions(makeCodexConnector(spy(seen)).collect(ctx(oldHome(), [])));
+    expect(out).toHaveLength(1);
+    expect(seen.some((p) => p.includes('rollout-2025'))).toBe(false);
+  });
+});
+
+describe('runAgentsview', () => {
+  const withFakeAgentsview = async (script: string | null, fn: () => Promise<void>) => {
+    const bin = mkdtempSync(join(tmpdir(), 'mergetape-bin-'));
+    if (script !== null) {
+      writeFileSync(join(bin, 'agentsview'), `#!/bin/sh\n${script}\n`);
+      chmodSync(join(bin, 'agentsview'), 0o755);
+    }
+    const path = process.env.PATH;
+    process.env.PATH = script === null ? bin : `${bin}:${path}`;
+    try {
+      await fn();
+    } finally {
+      process.env.PATH = path;
+    }
+  };
+  const row = JSON.stringify({ id: 'a', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' });
+
+  it('streams sessions from the binary', async () => {
+    await withFakeAgentsview(`echo '${row}'; echo '${row.replace('"a"', '"b"')}'`, async () => {
+      const out = await sessions(agentsviewConnector().collect(ctx(HOME, [])));
+      expect(out.map((s) => s.sessionId)).toEqual(['a', 'b']);
+    });
+  });
+
+  it('is null when agentsview is not installed', async () => {
+    await withFakeAgentsview(null, async () => {
+      expect(await runAgentsview(['export'])).toBeNull();
+    });
+  });
+
+  it('throws after the output when agentsview exits with an error', async () => {
+    await withFakeAgentsview(`echo '${row}'; exit 3`, async () => {
+      await expect(agentsviewConnector().collect(ctx(HOME, []))).rejects.toThrow(/exited with code 3/);
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
-import { listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
+import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
 type Acc = { start: string; end: string; tokens: number; sawTokens: boolean; models: Map<string, number>; cwd: string | null };
@@ -10,8 +10,9 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
   id: 'claude-code',
   async collect(ctx) {
     const root = join(ctx.home, '.claude', 'projects');
-    const files = await listFiles(root, (n) => n.endsWith('.jsonl'), 1);
-    if (files.length === 0) return [];
+    const listed = await listFiles(root, (n) => n.endsWith('.jsonl'), 1);
+    if (listed.length === 0) return [];
+    const { files, old } = await changedSince(listed, ctx.year);
 
     const acc = new Map<string, Acc>();
     let skipped = 0;
@@ -71,7 +72,8 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     }
     if (unreadable > 0) ctx.caveat(`Claude Code logs: ${plural(unreadable, 'file')} could not be read`);
     if (skipped > 0) ctx.caveat(`Claude Code logs: skipped ${plural(skipped, 'unreadable line')} (a session may still be running)`);
-    if (oldest !== null && oldest.slice(0, 10) > `${ctx.year}-02-01`) {
+    // Files older than the year mean the logs do reach back before it: no retention gap.
+    if (old === 0 && oldest !== null && oldest.slice(0, 10) > `${ctx.year}-02-01`) {
       ctx.caveat(
         `Claude Code logs only from ${oldest.slice(0, 10)}; older sessions were removed by Claude Code's log retention (raise cleanupPeriodDays in Claude Code's settings to keep more)`,
       );

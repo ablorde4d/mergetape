@@ -1,24 +1,42 @@
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { agentDisplayName } from '../agents.js';
 import type { AgentSessionEvent } from '../events.js';
 import { num, obj, plural, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
-/** Runs the agentsview binary; null when it isn't installed or fails. */
-export function runAgentsview(args: string[]): Promise<string | null> {
-  return new Promise((resolve) => {
-    const chunks: Buffer[] = [];
-    let child;
-    try {
-      child = spawn('agentsview', args, { stdio: ['ignore', 'pipe', 'ignore'] });
-    } catch {
-      resolve(null);
-      return;
-    }
-    child.stdout.on('data', (b: Buffer) => chunks.push(b));
-    child.on('error', () => resolve(null));
-    child.on('close', (code) => resolve(code === 0 ? Buffer.concat(chunks).toString('utf8') : null));
+/** agentsview's output: a whole string (tests) or a stream of lines; null when it isn't installed. */
+export type AgentsviewOutput = string | AsyncIterable<string> | null;
+export type AgentsviewRunner = (args: string[]) => Promise<AgentsviewOutput>;
+
+/**
+ * Runs the agentsview binary and streams its stdout line by line, so a year of sessions is never
+ * held in memory as one string. Null when it isn't installed; a non-zero exit throws after the lines.
+ */
+export async function runAgentsview(args: string[]): Promise<AgentsviewOutput> {
+  let child;
+  try {
+    child = spawn('agentsview', args, { stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch {
+    return null;
+  }
+  const started = await new Promise<boolean>((resolve) => {
+    child.once('spawn', () => resolve(true));
+    child.once('error', () => resolve(false));
   });
+  if (!started) return null;
+  const exit = new Promise<number | null>((resolve) => child.once('close', (code) => resolve(code)));
+  const stdout = child.stdout;
+  return (async function* () {
+    for await (const line of createInterface({ input: stdout, crlfDelay: Infinity })) yield line;
+    const code = await exit;
+    if (code !== 0) throw new Error(`agentsview exited with code ${code}`);
+  })();
+}
+
+async function* linesOf(out: string | AsyncIterable<string>): AsyncIterable<string> {
+  if (typeof out === 'string') yield* out.split('\n');
+  else yield* out;
 }
 
 const weight = (v: unknown): number => {
@@ -49,7 +67,7 @@ function topModel(usage: unknown): string | null {
 }
 
 /** agentsview's session archive: the breadth source for a full year and for agents without a direct connector. */
-export function agentsviewConnector(run: (args: string[]) => Promise<string | null> = runAgentsview): Connector {
+export function agentsviewConnector(run: AgentsviewRunner = runAgentsview): Connector {
   return {
     id: 'agentsview',
     async collect(ctx) {
@@ -63,7 +81,7 @@ export function agentsviewConnector(run: (args: string[]) => Promise<string | nu
       const year = String(ctx.year);
       const out: AgentSessionEvent[] = [];
       let skipped = 0;
-      for (const line of text.split('\n')) {
+      for await (const line of linesOf(text)) {
         if (!line.trim()) continue;
         let row: Record<string, unknown> | null;
         try {

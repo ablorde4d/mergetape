@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -52,3 +52,19 @@ export const obj = (v: unknown): Record<string, unknown> | null =>
   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Drops files last modified before the year (with a day's margin for time zones): they can't hold
+ * a session from it. Returns how many were dropped.
+ */
+export async function changedSince(files: string[], year: number): Promise<{ files: string[]; old: number }> {
+  const cutoff = Date.UTC(year - 1, 11, 31);
+  const keep: string[] = [];
+  let old = 0;
+  for (const f of files) {
+    const mtime = await stat(f).then((st) => st.mtimeMs, () => Infinity);
+    if (mtime < cutoff) old++;
+    else keep.push(f);
+  }
+  return { files: keep, old };
+}
