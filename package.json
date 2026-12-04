@@ -1,0 +1,31 @@
+{
+  "name": "mergetape",
+  "version": "0.1.0",
+  "description": "Your year in code, feat. your agents. A Wrapped-style year in review built from git, pull requests and AI agent sessions.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "mergetape": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "assets"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "satori": "^0.12.2"
+  }
+}
