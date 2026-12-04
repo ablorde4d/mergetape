@@ -244,6 +244,65 @@ describe('main', () => {
     expect(full.out).toContain('CANARY-REPO-NAME');
   });
 
+  it('end to end at minimal: no canary from co-authors, custom agents, agent names, paths or API errors leaks', async () => {
+    const base = mkdtempSync(join(tmpdir(), 'mergetape-e2e-'));
+    const parent = join(base, 'CANARY-PATH-SEGMENT');
+    mkdirSync(parent);
+    const made = await makeRepo([
+      {
+        ...ada,
+        date: '2026-03-01T10:00:00+00:00',
+        message: 'CANARY-COMMIT-TITLE\n\nCo-authored-by: CANARY-COAUTHOR Model 7 <bot@canary-agent.example>\nCo-authored-by: CANARY-PERSON <canary.person@example.com>',
+        files: { 'canary-area/a.ts': '1' },
+      },
+      {
+        ...ada,
+        date: '2026-03-02T02:30:00-05:00',
+        message: 'two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>',
+        files: { 'canary-area/b.ts': '1' },
+      },
+      { author: 'Claude', email: 'noreply@anthropic.com', date: '2026-03-03T10:00:00+00:00', message: 'by agent', files: { 'canary-area/c.ts': '1' } },
+    ]);
+    const repo = join(parent, 'CANARY-REPO-NAME');
+    renameSync(made, repo);
+    execFileSync('git', ['remote', 'add', 'origin', 'git@github.com:CANARY-OWNER/CANARY-REPO-NAME.git'], { cwd: repo });
+    const rows = [
+      { id: 's1', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z', project: '/CANARY-PROJECT/x' },
+      { id: 's2', agent: 'canarytoolz', started_at: '2026-03-03T10:00:00Z', ended_at: '2026-03-03T11:00:00Z', project: '/CANARY-PROJECT/y', model_usage: { 'canary-model-q': 5 } },
+    ];
+    const fetchImpl = async () =>
+      new Response(JSON.stringify({ data: { repository: null }, errors: [{ message: 'CANARY-API-ERROR for CANARY-OWNER' }] }), { status: 200 });
+    const canaries = [
+      'canary-path-segment', 'canary-repo-name', 'canary-owner', 'canary-commit-title', 'canary-coauthor', 'canary-person',
+      'canary-agent', 'canary-custom-agent', 'canarytoolz', 'canary-project', 'canary-model', 'canary-api-error', 'canary-area',
+      'ada@example.com',
+    ];
+    const run = async (share: string) => {
+      const out = join(mkdtempSync(join(tmpdir(), 'mergetape-out-')), 'o');
+      const c = capture();
+      const code = await main(
+        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--github-login', 'ada-example', '--share', share, '--out', out,
+          '--agent', 'CANARY-CUSTOM-AGENT=canary-agent\\.example'],
+        { HOME: join(base, 'empty-home'), GITHUB_TOKEN: 't' },
+        c.io,
+        { fetch: fetchImpl as unknown as typeof fetch, runGh: async () => null, sleep: async () => {}, agentsview: async () => rows.map((r) => JSON.stringify(r)).join('\n') },
+      );
+      expect(code).toBe(0);
+      const html = readFileSync(join(out, 'index.html'), 'utf8');
+      return { text: (c.out + c.err).replaceAll(out, '<out>') + html, html, stdout: c.out };
+    };
+    const minimal = await run('minimal');
+    expect(canaries.filter((x) => minimal.text.toLowerCase().includes(x))).toEqual([]);
+    expect(minimal.html).toContain('Claude Opus 5.5');
+    expect(minimal.html).toContain('Other 1');
+    expect(minimal.stdout).toMatch(/GitHub query failed/);
+    const full = await run('full');
+    expect(full.html).toContain('CANARY-CUSTOM-AGENT');
+    expect(full.html).toContain('CANARY-COAUTHOR Model 7');
+    expect(full.html).toContain('Canarytoolz');
+    expect(full.stdout).toContain('CANARY-API-ERROR');
+  });
+
   it('names your emails in "Matched as you" only at full', async () => {
     const repo = await fixture();
     for (const [share, shown] of [['minimal', false], ['full', true]] as const) {
