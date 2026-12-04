@@ -45,7 +45,7 @@ npx mergetape [options]
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
 | `--no-github` | Don't call the GitHub API | |
 | `--no-agents` | Don't read local agent session logs | |
-| `--no-agentsview` | Don't run agentsview; read Claude Code and Codex logs directly | |
+| `--no-agentsview` | Don't use agentsview; read Claude Code and Codex logs directly | |
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
 
 Card ids for `--drop`: `hero`, `feat`, `models`, `agent-hours`, `streak`, `busiest-month`, `late-night`,
@@ -82,7 +82,7 @@ prints the details.
 | GitHub (optional) | GitHub GraphQL API: the pull requests of agent-authored commits | who opened the PR each agent-authored commit landed in |
 | Claude Code (optional) | `~/.claude/projects/*/*.jsonl` | sessions, hours, models, output tokens |
 | Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | sessions, hours, models, output tokens |
-| agentsview (optional) | `agentsview export sessions` | a full year of sessions from many agents; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
+| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes | a full year of sessions from many agents; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
 

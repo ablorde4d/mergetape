@@ -1,0 +1,95 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** One session row as read from agentsview's archive. */
+export type AgentsviewDbRow = {
+  id: string;
+  agent: string;
+  started_at: string;
+  ended_at: string | null;
+  total_output_tokens: number | null;
+  project: string | null;
+};
+
+/** Reads a year of sessions; null means "can't read the archive directly, use the export command". */
+export type AgentsviewDbReader = (home: string, year: number) => Promise<AgentsviewDbRow[] | null>;
+
+/**
+ * The columns this reader depends on. agentsview's storage is internal to it and can change between
+ * versions, so the reader checks for every one of them first and falls back to the slow but stable
+ * `agentsview export` command when any is missing.
+ */
+export const REQUIRED_COLUMNS = [
+  'id',
+  'agent',
+  'started_at',
+  'ended_at',
+  'total_output_tokens',
+  'project',
+  'parent_session_id',
+  'is_automated',
+  'user_message_count',
+  'deleted_at',
+] as const;
+
+/**
+ * Matches the sessions `agentsview export sessions` returns by default: top-level (no parent),
+ * not automated, not deleted, and more than one prompt from you (agentsview calls single-prompt
+ * sessions "one-shot" and leaves them out).
+ */
+export const SESSIONS_SQL = `
+  SELECT id, agent, started_at, ended_at, total_output_tokens, project
+  FROM sessions
+  WHERE started_at >= ? AND started_at < ?
+    AND deleted_at IS NULL
+    AND parent_session_id IS NULL
+    AND COALESCE(is_automated, 0) = 0
+    AND COALESCE(user_message_count, 0) > 1`;
+
+type SqliteModule = {
+  DatabaseSync: new (path: string, opts?: { readOnly?: boolean }) => {
+    prepare(sql: string): { all(...params: unknown[]): unknown[] };
+    close(): void;
+  };
+};
+
+/** node:sqlite exists from Node 22.5; on older Node it doesn't, and some versions warn on import. */
+async function loadSqlite(): Promise<SqliteModule | null> {
+  const emit = process.emitWarning;
+  process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+    const text = typeof warning === 'string' ? warning : warning.message;
+    if (/sqlite/i.test(text)) return;
+    (emit as (...a: unknown[]) => void).call(process, warning, ...rest);
+  }) as typeof process.emitWarning;
+  try {
+    return (await import('node:sqlite' as string)) as SqliteModule;
+  } catch {
+    return null;
+  } finally {
+    process.emitWarning = emit;
+  }
+}
+
+export const readAgentsviewDb: AgentsviewDbReader = async (home, year) => {
+  const path = join(home, '.agentsview', 'sessions.db');
+  if (!existsSync(path)) return null;
+  const sqlite = await loadSqlite();
+  if (!sqlite) return null;
+  let db;
+  try {
+    db = new sqlite.DatabaseSync(path, { readOnly: true });
+  } catch {
+    return null;
+  }
+  try {
+    const cols = new Set(
+      (db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((c) => c.name),
+    );
+    if (!REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
+    return db.prepare(SESSIONS_SQL).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+};

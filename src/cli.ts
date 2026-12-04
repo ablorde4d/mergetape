@@ -10,6 +10,7 @@ import { attribute } from './attribute.js';
 import { buildCards, CARD_IDS, type Card } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
+import type { AgentsviewDbReader } from './connectors/agentsviewDb.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector } from './connectors/codex.js';
 import { dedupeSessions } from './connectors/dedupe.js';
@@ -30,6 +31,8 @@ export type Deps = {
   cwd?: string;
   /** Runs the agentsview binary; injectable so tests never read the machine's real archive. */
   agentsview?: AgentsviewRunner;
+  /** Reads agentsview's archive directly; injectable for the same reason. */
+  agentsviewDb?: AgentsviewDbReader;
   sleep?: (ms: number) => Promise<void>;
   /** Reads `gh auth token`; injectable so tests never use the machine's real GitHub login. */
   runGh?: () => Promise<string | null>;
@@ -177,7 +180,7 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext): Promise
 async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
   if (!opts.agents) return gathered(['agent logs: off']);
   const parts: Gathered<AgentSessionEvent>[] = [];
-  if (opts.agentsview) parts.push(await optional<AgentSessionEvent>(agentsviewConnector(deps.agentsview), ctx));
+  if (opts.agentsview) parts.push(await optional<AgentSessionEvent>(agentsviewConnector(deps.agentsview, deps.agentsviewDb), ctx));
   else parts.push(gathered(['agentsview: off']));
   if (parts[0]!.events.length > 0) {
     parts.push(gathered(['claude-code: covered by agentsview', 'codex: covered by agentsview']));

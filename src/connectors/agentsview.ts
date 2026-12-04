@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline';
 import { agentDisplayName } from '../agents.js';
 import type { AgentSessionEvent } from '../events.js';
 import { num, obj, plural, str } from './jsonl.js';
+import { readAgentsviewDb, type AgentsviewDbReader } from './agentsviewDb.js';
 import type { Connector } from './types.js';
 
 /** agentsview's output: a whole string (tests) or a stream of lines; null when it isn't installed. */
@@ -67,10 +68,27 @@ function topModel(usage: unknown): string | null {
 }
 
 /** agentsview's session archive: the breadth source for a full year and for agents without a direct connector. */
-export function agentsviewConnector(run: AgentsviewRunner = runAgentsview): Connector {
+export function agentsviewConnector(
+  run: AgentsviewRunner = runAgentsview,
+  readDb: AgentsviewDbReader = readAgentsviewDb,
+): Connector {
   return {
     id: 'agentsview',
     async collect(ctx) {
+      const rows = await readDb(ctx.home, ctx.year);
+      if (rows !== null) {
+        return rows.map((r) => ({
+          kind: 'agent_session' as const,
+          source: 'agentsview' as const,
+          agent: agentDisplayName(r.agent),
+          sessionId: r.id,
+          startedAt: r.started_at,
+          endedAt: r.ended_at,
+          outputTokens: r.total_output_tokens,
+          model: null,
+          project: r.project,
+        }));
+      }
       const text = await run([
         'export', 'sessions',
         '--date-from', `${ctx.year}-01-01`,
