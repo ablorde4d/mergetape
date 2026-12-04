@@ -299,7 +299,7 @@ export type TicketStats = {
 const BUG = /\b(bugs?|defects?|incidents?)\b/i;
 const FEATURE = /\b(features?|stor(y|ies)|enhancements?)\b/i;
 
-/** Ticket stats for the year from your tickets: shipped means completed in the year and not cancelled. */
+/** Ticket stats for the year from your tickets: shipped means completed in the year and not canceled. */
 export function ticketStats(
   mine: Ticket[],
   year: number,

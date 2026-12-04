@@ -319,10 +319,10 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
 | `b-sides` | B-sides | GitHub | your pull requests created in the year and closed without merging | minimal |
-| `tickets` | Tickets shipped | `--tickets` | your tickets completed in the year (not cancelled, won't-do or duplicate), and the share named by an agent-assisted commit of yours or an agent session's branch | minimal (project names: standard) |
+| `tickets` | Tickets shipped | `--tickets` | your tickets completed in the year (not canceled, won't-do or duplicate), and the share named by an agent-assisted commit of yours or an agent session's branch | minimal (project names: standard) |
 | `cycle` | From ticket to merge | `--tickets` | median days from started to completed, or from created when a ticket has no start date | minimal |
 | `reviews` | Reviews | GitHub | pull requests created in the year that you reviewed and didn't open, and for each agent reviewer, how many of your pull requests it reviewed (GitHub search counts, exact past 1,000). Skipped with `--no-github` | minimal |
-| `bug-feature` | Bugs vs. features | `--tickets` | completed tickets labelled or typed bug, defect or incident, against feature, story or enhancement | minimal |
+| `bug-feature` | Bugs vs. features | `--tickets` | completed tickets labeled or typed bug, defect or incident, against feature, story or enhancement | minimal |
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
@@ -371,7 +371,7 @@ list or a comma-separated string. A coding agent can write this file from whatev
 
 **Yours** means the assignee is your `--name`, any `--email`, or a `--tracker-name`, ignoring case. A file
 with no assignee column (or a JSON line with no `assignee`) is taken to hold only your tickets, and the
-summary says how many were counted that way. A ticket whose status or resolution says cancelled, won't
+summary says how many were counted that way. A ticket whose status or resolution says canceled, won't
 do, duplicate, declined, invalid, obsolete or rejected isn't counted as shipped.
 
 ### The musician you're most like

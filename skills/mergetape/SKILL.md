@@ -33,7 +33,7 @@ git log --all --since="$(date +%Y)-01-01" --format='%an <%ae>' | sort | uniq -c 
 ls -d ~/.agentsview/sessions.db ~/.claude/projects ~/.codex/sessions ~/.gemini/tmp 2>/dev/null
 # The folder their checkouts live in
 ls -d ~/code ~/src ~/dev ~/projects ~/repos ~/work 2>/dev/null
-# GitHub repos they committed to this year (only if gh is logged in)
+# GitHub repos they committed to this year (only if gh is logged in; say the line below first)
 gh search commits --author=<login> --committer-date=">=$(date +%Y)-01-01" --json repository --limit 1000 \
   --jq '.[].repository.fullName' | sort -u
 ```
@@ -45,8 +45,10 @@ once however many checkouts or worktrees it has.
 Compare the GitHub list with the `origin` remotes of the checkouts under that folder. For any repo with
 their commits that isn't cloned, offer in step 2 to clone it with
 `git clone --filter=blob:none <url> <folder>/<name>` into a folder they choose. Ask first; never clone
-without a yes. The GitHub list holds repo names, which pass through your model provider: say so in the
-privacy line.
+without a yes. The GitHub list holds repo names, private ones included, which pass through your model
+provider. Before running that command, tell the user in one line: "Listing the GitHub repos you
+committed to sends their names, private ones included, through my model provider." Skip it if they
+object.
 
 From the identity list, pick the ones that are the user: same name or obvious variants, their GitHub
 no-reply address (`<id>+<login>@users.noreply.github.com`), old laptop hostnames

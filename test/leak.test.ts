@@ -146,6 +146,11 @@ describe('v0.2 leak test, end to end', () => {
       expect([...ALWAYS_PRIVATE, ...MINIMAL_ONLY, ...STANDARD_OK].filter((x) => r.text.includes(x))).toEqual([]);
     }
     expect(prFilesRead() > 0).toBe(partial);
+    // Positive control: the albums card did render, from the tickets file's projects, so its names were scanned.
+    const r = await run('minimal');
+    expect(r.html).toContain('YOUR ALBUMS');
+    expect(r.html).toContain('from ticket projects');
+    expect(r.html).toContain('project 1');
   });
 
   it.each([false, true])('standard (partial clone: %s): ticket ids, names and labels may show, nothing else', async (partial) => {

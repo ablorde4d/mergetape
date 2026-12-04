@@ -100,7 +100,7 @@ describe('mergetape --repos, end to end', () => {
       const c = capture();
       const code = await main(
         ['--repos', root, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--share', share, '--out', join(mkdtempSync(join(tmpdir(), 'mt-repos-out-')), 'o')],
-        {}, c.io, { cwd: root, onCards: (k: Card[]) => (cards = k) },
+        {}, c.io, { cwd: join(root, 'app'), onCards: (k: Card[]) => (cards = k) },
       );
       expect(code).toBe(0);
       return c.out;
@@ -121,7 +121,7 @@ describe('mergetape --repos, end to end', () => {
     await main(['--repo', join(root, 'app'), '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', join(mkdtempSync(join(tmpdir(), 'mt-repos-out-')), 'o')], {}, c.io, { onCards: (k: Card[]) => (cards = k) });
     expect(cards.find((k) => k.id === 'hero')!.footer).toBe('0 with agents · 1 with no agent found');
     const none = capture();
-    expect(await main(['--repos', root, '--year', '2026', '--email', 'nobody@example.com', '--name', 'Nobody', '--no-github', '--no-agents'], {}, none.io, { cwd: root })).toBe(2);
+    expect(await main(['--repos', root, '--year', '2026', '--email', 'nobody@example.com', '--name', 'Nobody', '--no-github', '--no-agents'], {}, none.io, { cwd: join(root, 'app') })).toBe(2);
     expect(none.err).toMatch(/No repository under the --repos folder has a commit of yours in 2026 \(7 repositories found\)/);
     expect(none.err).not.toContain(root);
   });
