@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { agentsviewConnector } from '../src/connectors/agentsview.js';
-import { readAgentsviewDb, REQUIRED_COLUMNS } from '../src/connectors/agentsviewDb.js';
+import { readAgentsviewDb, readModelUses, REQUIRED_COLUMNS } from '../src/connectors/agentsviewDb.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 
 type Row = {
@@ -105,5 +105,37 @@ describe('agentsviewConnector with the archive', () => {
     const out = await agentsviewConnector(async () => ((ran = true), JSON.stringify(row))).collect(ctx(home));
     expect(ran).toBe(true);
     expect(out.map((s) => (s as { sessionId: string }).sessionId)).toEqual(['from-export']);
+  });
+});
+
+describe('readModelUses', () => {
+  const homeWithMessages = (rows: [string | null, string][], columns = 'model TEXT, timestamp TEXT') => {
+    const home = mkdtempSync(join(tmpdir(), 'mergetape-av-models-'));
+    mkdirSync(join(home, '.agentsview'));
+    const db = new DatabaseSync(join(home, '.agentsview', 'sessions.db'));
+    db.exec(`CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, ${columns})`);
+    if (columns.includes('model')) {
+      const insert = db.prepare('INSERT INTO messages (session_id, model, timestamp) VALUES (?, ?, ?)');
+      for (const [model, ts] of rows) insert.run('s', model, ts);
+    }
+    db.close();
+    return home;
+  };
+
+  it("gives each model's first message of the year and its message count; skips empty models and other years", async () => {
+    const home = homeWithMessages([
+      ['gpt-5.5', '2026-04-24T00:06:23Z'], ['gpt-5.5', '2026-04-20T10:00:00Z'], ['gpt-5.5', '2025-12-31T23:00:00Z'],
+      ['claude-opus-5-5', '2026-09-22T18:52:06Z'], [null, '2026-05-01T00:00:00Z'], ['', '2026-05-01T00:00:00Z'], ['gpt-6', '2027-01-01T00:00:00Z'],
+    ]);
+    const rows = await readModelUses(home, 2026);
+    expect(rows!.sort((a, b) => a.model.localeCompare(b.model))).toEqual([
+      { model: 'claude-opus-5-5', first: '2026-09-22T18:52:06Z', uses: 1 },
+      { model: 'gpt-5.5', first: '2026-04-20T10:00:00Z', uses: 2 },
+    ]);
+  });
+
+  it('is null without an archive, or when the messages table lacks a model column', async () => {
+    expect(await readModelUses('/nonexistent-home', 2026)).toBeNull();
+    expect(await readModelUses(homeWithMessages([], 'timestamp TEXT'), 2026)).toBeNull();
   });
 });

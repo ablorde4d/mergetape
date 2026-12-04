@@ -221,8 +221,60 @@ function notes(v: Extract<Visual, { kind: 'notes' }>, box: VisualBox, p: number)
   ]);
 }
 
+/** Group colours by tone: red, ink, blue, green, then a muted brown for everything else. */
+const TONES = [THEME.accent, THEME.ink, THEME.blue, THEME.scope, THEME.brown];
+
+/**
+ * The year as a rule with month ticks and a dot per point, coloured by group. Points too close to
+ * share the rule stack upwards in columns, so a busy week stays countable; the groups and their
+ * counts sit above.
+ */
+function groupedTimeline(v: Extract<Visual, { kind: 'timeline' }>, groups: { label: string; count: number; tone: number }[], box: VisualBox, progress: number): Node {
+  const key = Math.round(box.text * 0.9);
+  const legendH = key * 1.2 + 14;
+  const monthsH = box.text * 1.2 + 8;
+  const plotH = box.height - legendH - monthsH - 10;
+  // The largest dot (up to the label size) at which the tallest column of stacked dots still fits.
+  const stacks = (d: number) => {
+    const step = (d * 1.15) / box.width;
+    const cols = new Map<number, number>();
+    return v.points.map((p) => {
+      const c = Math.round(Math.min(1, Math.max(0, p.at)) / step);
+      const k = cols.get(c) ?? 0;
+      cols.set(c, k + 1);
+      return { c, k, step, tone: p.tone ?? 1 };
+    });
+  };
+  let d = Math.round(box.text * 1.1);
+  let placed = stacks(d);
+  while (d > 6 && Math.max(...placed.map((p) => p.k + 1)) * d * 1.15 > plotH) placed = stacks(--d);
+  return col({ width: '100%', height: box.height }, [
+    row({ width: '100%', flexWrap: 'wrap', columnGap: key, rowGap: 6, marginBottom: 10 }, groups.map((g) =>
+      row({ alignItems: 'center', gap: Math.round(key * 0.4) }, [
+        el('div', { display: 'flex', width: key * 0.8, height: key * 0.8, borderRadius: key * 0.4, backgroundColor: TONES[g.tone] ?? THEME.brown }),
+        label(`${g.label} ${g.count.toLocaleString('en-US')}`, key, THEME.ink),
+      ]),
+    )),
+    row({ width: '100%', height: plotH, position: 'relative' }, [
+      el('div', { display: 'flex', position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: THEME.rule }),
+      ...Array.from({ length: 13 }, (_, m) => el('div', {
+        display: 'flex', position: 'absolute', left: `${(m / 12) * 100}%`, bottom: 0, width: 2, height: 10, backgroundColor: THEME.rule,
+      })),
+      ...placed.map((p, i) => animated('pop', el('div', {
+        display: 'flex', position: 'absolute', left: `${Math.min(1, p.c * p.step) * 100}%`, bottom: 6 + p.k * Math.round(d * 1.15),
+        width: d, height: d, borderRadius: d / 2, marginLeft: -d / 2, backgroundColor: TONES[p.tone] ?? THEME.brown,
+        ...fade(stagger(progress, i, placed.length)),
+      }))),
+    ]),
+    row({ width: '100%', marginTop: 8 }, 'JFMAMJJASOND'.split('').map((m) =>
+      el('div', { display: 'flex', flexGrow: 1, flexBasis: 0 }, [label(m, Math.round(box.text * 0.85))]),
+    )),
+  ]);
+}
+
 /** The year as a rule with month ticks; a dot per debut, numbered in order. */
 function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox, p: number): Node {
+  if (v.groups) return groupedTimeline(v, v.groups, box, p);
   const d = Math.round(box.text * 1.8);
   const lineY = Math.round(d * 0.5) + 4;
   return col({ width: '100%', height: box.height, justifyContent: 'center' }, [

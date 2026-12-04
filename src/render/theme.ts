@@ -8,6 +8,8 @@ export const THEME = {
   accent: '#c0502e',
   /** Scopes inside feat(…). */
   scope: '#4f7a3a',
+  /** A blue for the one series the other colours can't tell apart (Google's models on the discography). */
+  blue: '#33658a',
   /** Contribution-grid shades, 0 (none) to 4 (busiest): ink tints on paper. */
   shades: ['#e7dcc5', '#cdb894', '#a88d66', '#6e5a43', '#241c14'],
 } as const;

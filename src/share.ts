@@ -107,16 +107,14 @@ function minimalTopModels(models: YearStats['topModels']): YearStats['topModels'
   return [...merged].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([model, commits]) => ({ model, commits }));
 }
 
-/** Unknown labels become one "another model" debut, on the earliest of their dates. */
+/**
+ * Unknown labels are each renamed "another model" on their own date, so the card's count stays true
+ * while their names wait for `standard`.
+ */
 function minimalDebuts(debuts: YearStats['modelDebuts']): YearStats['modelDebuts'] {
-  const out: YearStats['modelDebuts'] = [];
-  for (const d of debuts) {
-    const model = isKnownModelLabel(d.model) ? d.model : ANOTHER_MODEL;
-    const seen = out.find((x) => x.model === model);
-    if (!seen) out.push({ model, date: d.date });
-    else if (d.date < seen.date) seen.date = d.date;
-  }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || a.model.localeCompare(b.model));
+  return debuts
+    .map((d) => ({ model: isKnownModelLabel(d.model) ? d.model : ANOTHER_MODEL, date: d.date }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.model.localeCompare(b.model));
 }
 
 /**

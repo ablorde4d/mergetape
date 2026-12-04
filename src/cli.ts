@@ -11,7 +11,9 @@ import { attribute } from './attribute.js';
 import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type CardId, type CardSelection } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
-import { readCommitMessages, type AgentsviewDbReader, type CommitMessageReader } from './connectors/agentsviewDb.js';
+import {
+  readCommitMessages, readModelUses, type AgentsviewDbReader, type CommitMessageReader, type ModelUse, type ModelUsesReader,
+} from './connectors/agentsviewDb.js';
 import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from './connectors/codex.js';
@@ -47,6 +49,8 @@ export type Deps = {
   agentsviewDb?: AgentsviewDbReader;
   /** Reads the git commit commands agents ran in agentsview's archive; injectable for the same reason. */
   commitMessages?: CommitMessageReader;
+  /** Reads per-model message counts from agentsview's archive; injectable for the same reason. */
+  modelUses?: ModelUsesReader;
   /** Reads agentsview's token usage cache; injectable for the same reason. */
   usageCache?: typeof readUsageCache;
   sleep?: (ms: number) => Promise<void>;
@@ -629,10 +633,21 @@ export async function main(
     // Which repos are public: asked only for the projects card over two or more repos. Public ones may be named at minimal.
     const readPublic = async () =>
       opts.github && shown.has('projects') && opts.repos.length >= 2 ? readPublicRepos(opts.repos, access, ghDeps) : new Set<string>();
-    const [github, agentLogs, loc, bSides, spend, reviews, publicPaths] = await Promise.all([
-      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps), readRev(), readPublic(),
+    // Every model's first message: one scan of agentsview's messages (seconds on a large archive), made
+    // only when the discography card is shown.
+    const readModels = async () => {
+      const out = { ...gathered<never>(), uses: null as ModelUse[] | null };
+      if (!opts.agents || !opts.agentsview || !shown.has('discography')) return out;
+      const t0 = Date.now();
+      out.uses = await (deps.modelUses ?? readModelUses)(ctx.home, opts.year);
+      const took = ((Date.now() - t0) / 1000).toFixed(1);
+      out.log.push(`models: ${out.uses ? `agentsview messages (${took} s)` : 'agentsview messages unreadable'}`);
+      return out;
+    };
+    const [github, agentLogs, loc, bSides, spend, reviews, publicPaths, models] = await Promise.all([
+      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps), readRev(), readPublic(), readModels(),
     ]);
-    for (const g of [github, agentLogs, loc, bSides, spend, reviews]) {
+    for (const g of [github, agentLogs, loc, bSides, spend, reviews, models]) {
       caveats.push(...g.caveats);
       log.push(...g.log);
     }
@@ -668,6 +683,7 @@ export async function main(
       tickets,
       reviews: reviews.reviews,
       publicRepos: publicNames(commits, repoOf, publicPaths),
+      modelUses: models.uses,
     });
     const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
     const cards = buildCards(shareable, {

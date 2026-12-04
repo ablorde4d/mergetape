@@ -137,3 +137,40 @@ export const readCommitMessages: CommitMessageReader = async (home, sessionIds) 
     db.close();
   }
 };
+
+/**
+ * Each model's first message of the year and how many messages it wrote, straight from the
+ * messages table. One grouped scan with no join (a join to sessions takes minutes on a large
+ * archive), so messages of sessions deleted in agentsview still count here.
+ */
+export const MODEL_USES_SQL = `
+  SELECT model, MIN(timestamp) AS first, COUNT(*) AS uses
+  FROM messages
+  WHERE model IS NOT NULL AND model <> '' AND timestamp >= ? AND timestamp < ?
+  GROUP BY model`;
+
+export type ModelUse = { model: string; first: string; uses: number };
+/** Reads a year of per-model message counts; null when the archive can't be read directly. */
+export type ModelUsesReader = (home: string, year: number) => Promise<ModelUse[] | null>;
+
+export const readModelUses: ModelUsesReader = async (home, year) => {
+  const path = join(home, '.agentsview', 'sessions.db');
+  if (!existsSync(path)) return null;
+  const sqlite = await loadSqlite();
+  if (!sqlite) return null;
+  let db;
+  try {
+    db = new sqlite.DatabaseSync(path, { readOnly: true });
+  } catch {
+    return null;
+  }
+  try {
+    const cols = new Set((db.prepare('PRAGMA table_info(messages)').all() as { name: string }[]).map((c) => c.name));
+    if (!['model', 'timestamp'].every((c) => cols.has(c))) return null;
+    return db.prepare(MODEL_USES_SQL).all(`${year}-01-01`, `${year + 1}-01-01`) as ModelUse[];
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+};

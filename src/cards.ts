@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ROLE_CLASSES, type RoleClass } from './deckStats.js';
 import { ARTISTS, type Genre } from './genres.js';
+import { MAKERS, makerOf } from './models.js';
 import { MUSICIANS } from './musicians.js';
 import type { Shareable } from './share.js';
 
@@ -38,7 +39,8 @@ export type CardLine = { accent?: string; text: string; value?: string };
  * - stacked: one bar per row, split into `legend` classes (percent each); `note` at the right.
  * - meters: one bar per row, `value` 0–1, with a mono label and note.
  * - notes: a boxed list of label · value pairs ("liner notes").
- * - timeline: points along the year, `at` 0–1 from 1 January.
+ * - timeline: points along the year, `at` 0–1 from 1 January. With `groups`, each point's `tone`
+ *   (0–4) picks its group's colour, and the groups are listed with their counts.
  */
 export type Visual =
   | { kind: 'bars'; bars: { value: number; label?: string; accent?: boolean }[] }
@@ -49,7 +51,11 @@ export type Visual =
   /** `note` sits right of the label; `meta`, when given, goes in small text under the bar and the label is cut to one line. */
   | { kind: 'meters'; rows: { label: string; value: number; note?: string; meta?: string }[] }
   | { kind: 'notes'; title: string; rows: { label: string; value: string }[] }
-  | { kind: 'timeline'; points: { at: number; label: string }[] };
+  | {
+      kind: 'timeline';
+      points: { at: number; label: string; tone?: number }[];
+      groups?: { label: string; count: number; tone: number }[];
+    };
 
 export type Card = {
   id: CardId;
@@ -111,6 +117,8 @@ function yearFraction(date: string): number {
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MAX_TRACKS = 8;
+/** The discography lists only the newest debuts; the timeline above it shows every one. */
+const MAX_RECENT_DEBUTS = 5;
 const ROLE_ORDER = Object.keys(ROLE_CLASSES) as RoleClass[];
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -407,12 +415,17 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   }
 
   if (s.modelDebuts.length > 0) {
+    // Makers come from the filtered labels, so a model renamed "another model" counts as "other".
+    const debuts = s.modelDebuts.map((d) => ({ ...d, tone: MAKERS.indexOf(makerOf(d.model)) }));
+    const groups = MAKERS.map((label, tone) => ({ label, count: debuts.filter((d) => d.tone === tone).length, tone }))
+      .filter((g) => g.count > 0)
+      .sort((a, b) => Number(a.label === 'other') - Number(b.label === 'other') || b.count - a.count || a.tone - b.tone);
     out.push({
-      id: 'discography', label: 'MODELS RELEASED ON YOUR RECORD', command: "$ git log --author=me --format='%(trailers:key=Co-authored-by)' --reverse",
-      big: plural(s.modelDebuts.length, 'model'), caption: 'debuted on your commits this year',
-      lines: s.modelDebuts.map((d) => ({ accent: shortDate(d.date), text: d.model })),
-      footer: 'first co-authored commit per model', track: `Discography: ${plural(s.modelDebuts.length, 'model')}`,
-      visual: { kind: 'timeline', points: s.modelDebuts.map((d) => ({ at: yearFraction(d.date), label: d.model })) },
+      id: 'discography', label: 'MODELS RELEASED ON YOUR RECORD', command: '$ git log --format=%(trailers) + sessions | first-seen',
+      big: plural(debuts.length, 'model'), caption: 'debuted on your record this year',
+      lines: debuts.slice(-MAX_RECENT_DEBUTS).reverse().map((d) => ({ accent: shortDate(d.date), text: d.model })),
+      footer: 'first commit or session per model', track: `Discography: ${plural(debuts.length, 'model')}`,
+      visual: { kind: 'timeline', points: debuts.map((d) => ({ at: yearFraction(d.date), label: d.model, tone: d.tone })), groups },
     });
   }
 

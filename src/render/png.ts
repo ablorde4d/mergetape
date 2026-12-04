@@ -108,14 +108,18 @@ export async function renderPng(card: Card, size: PngSize, progress = 1): Promis
   const bigSize = fitSize(card.big, inner, solo ? k.soloBigMax : k.bigMax);
   const big = progress < 1 && countsUp(card) ? countAt(card.big, progress) : card.big;
   const story = size === 'story';
-  const maxLines = card.visual ? (story ? 8 : card.visual.kind === 'timeline' ? 4 : 2) : story ? 12 : card.grid ? 4 : 8;
+  const grouped = card.visual?.kind === 'timeline' && !!card.visual.groups;
+  const maxLines = card.visual ? (story ? 8 : grouped ? 5 : card.visual.kind === 'timeline' ? 4 : 2) : story ? 12 : card.grid ? 4 : 8;
   const lineSize = lines.length > 6 && !story ? Math.round(k.line * 0.85) : solo ? Math.round(k.line * 1.2) : k.line;
   const vinyl = card.id === 'hero' || card.id === 'back-cover';
   const disc = story ? 900 : 760;
   // The chart stays clear of the vinyl disc in the bottom-right corner.
   const visualWidth = vinyl ? Math.round(inner * 0.6) : inner;
   const shown = lines.slice(0, maxLines);
-  const visualHeight = Math.round(k.visual * (card.visual?.kind === 'timeline' ? 0.45 : 1) - (story ? 0 : Math.max(0, shown.length - 1) * k.line * 1.45));
+  // A timeline coloured by group carries its legend and stacked dots: it gets a fixed share instead.
+  const visualHeight = grouped
+    ? Math.round(k.visual * (story ? 0.6 : 0.75))
+    : Math.round(k.visual * (card.visual?.kind === 'timeline' ? 0.45 : 1) - (story ? 0 : Math.max(0, shown.length - 1) * k.line * 1.45));
 
   const head: Child[] = [
     row({ justifyContent: 'space-between', borderBottom: `2px solid ${THEME.rule}`, paddingBottom: 14, fontFamily: MONO, fontSize: k.label, letterSpacing: 3, color: THEME.brown }, [

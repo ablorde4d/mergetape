@@ -102,6 +102,28 @@ describe('card copy', () => {
     expect(c.prompts).toMatchObject({ big: '48,000', caption: 'prompts sent · 142 a day' });
   });
 
+  it('discography: the true count, the five newest debuts, makers by count with "other" last', () => {
+    const st = sensitiveStats();
+    const models = [
+      'Claude Opus 4.6', 'GPT-5.4', 'Claude Sonnet 4.6', 'GPT-5.5', 'GLM-5.2', 'Gemini 4 Neon', 'acme-proxy-7', 'GPT-6.1 Sol',
+      'Claude Opus 5.5', 'DeepSeek V4 Flash', 'GPT-6.2 Sol', 'Claude Fable 5.2', 'Kimi K2', 'GPT-6.2 Astra', 'acme-proxy-8', 'acme-proxy-9',
+    ];
+    st.modelDebuts = models.map((model, i) => ({ model, date: `2026-${String(i % 12 + 1).padStart(2, '0')}-0${i < 12 ? 1 : 2}` }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const min = byId(st, 'minimal').discography!;
+    expect(min.big).toBe('16 models');
+    expect(min.lines).toHaveLength(5);
+    expect(min.lines![0]).toEqual({ accent: 'Dec 1', text: 'Claude Fable 5.2' });
+    const v = min.visual!;
+    expect(v.kind === 'timeline' && v.points).toHaveLength(16);
+    expect(v.kind === 'timeline' && v.groups).toEqual([
+      { label: 'OpenAI', count: 5, tone: 1 }, { label: 'Claude', count: 4, tone: 0 }, { label: 'open models', count: 3, tone: 3 },
+      { label: 'Google', count: 1, tone: 2 }, { label: 'other', count: 3, tone: 4 },
+    ]);
+    expect(JSON.stringify(min)).not.toContain('acme');
+    expect(JSON.stringify(byId(st, 'standard').discography)).toContain('acme-proxy-7');
+  });
+
   it('orchestra and studio time without the "with subagents" figures when the source could not tell', () => {
     const st = sensitiveStats();
     st.orchestra = { top: st.orchestra!.top, all: null };
@@ -112,8 +134,13 @@ describe('card copy', () => {
   });
 
   it('discography timeline and band roles', () => {
-    expect(c.discography!.lines).toEqual([{ accent: 'Feb 1', text: 'Claude Opus 5' }, { accent: 'Sep 1', text: 'Claude Opus 5.5' }]);
-    expect(c.discography!.visual).toEqual({ kind: 'timeline', points: [{ at: 31 / 365, label: 'Claude Opus 5' }, { at: 243 / 365, label: 'Claude Opus 5.5' }] });
+    expect(c.discography).toMatchObject({ big: '2 models', caption: 'debuted on your record this year', footer: 'first commit or session per model' });
+    expect(c.discography!.lines).toEqual([{ accent: 'Sep 1', text: 'Claude Opus 5.5' }, { accent: 'Feb 1', text: 'Claude Opus 5' }]);
+    expect(c.discography!.visual).toEqual({
+      kind: 'timeline',
+      points: [{ at: 31 / 365, label: 'Claude Opus 5', tone: 0 }, { at: 243 / 365, label: 'Claude Opus 5.5', tone: 0 }],
+      groups: [{ label: 'Claude', count: 2, tone: 0 }],
+    });
     expect(c['band-roles']).toMatchObject({ big: 'Claude on build' });
     expect(c['band-roles']!.lines).toBeUndefined();
     const v = c['band-roles']!.visual;

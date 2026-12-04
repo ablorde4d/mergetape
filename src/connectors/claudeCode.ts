@@ -8,7 +8,7 @@ type Acc = {
   end: string;
   tokens: number;
   sawTokens: boolean;
-  models: Map<string, number>;
+  models: Map<string, { uses: number; first: string }>;
   cwd: string | null;
 };
 type Prompts = { count: number; first: string | null; firstAt: string; branch: string | null };
@@ -76,7 +76,14 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
             a.tokens += out;
             a.sawTokens = true;
           }
-          if (model && !model.startsWith('<')) a.models.set(model, (a.models.get(model) ?? 0) + 1);
+          if (model && !model.startsWith('<')) {
+            const m = a.models.get(model);
+            if (!m) a.models.set(model, { uses: 1, first: ts });
+            else {
+              m.uses++;
+              if (ts < m.first) m.first = ts;
+            }
+          }
           a.cwd ??= str(row.cwd);
         },
         // Tool results are user rows too, and the bulkiest: skip them unparsed.
@@ -94,7 +101,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     for (const [id, a] of acc) {
       if (oldest === null || a.start < oldest) oldest = a.start;
       if (a.start.slice(0, 4) !== year) continue;
-      const model = [...a.models].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
+      const model = [...a.models].sort((x, y) => y[1].uses - x[1].uses)[0]?.[0] ?? null;
       out.push({
         kind: 'agent_session',
         source: 'claude-code',
@@ -104,6 +111,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         endedAt: a.end,
         outputTokens: a.sawTokens ? a.tokens : null,
         model,
+        ...(a.models.size ? { modelUses: [...a.models].map(([m, u]) => ({ model: m, first: u.first, uses: u.uses })) } : {}),
         project: a.cwd,
         prompts: prompts.get(id)?.count ?? 0,
         firstMessage: prompts.get(id)?.first ?? null,

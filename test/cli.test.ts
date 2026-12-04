@@ -138,6 +138,35 @@ describe('main', () => {
     expect(c.out).not.toMatch(/unreadable line/);
   });
 
+  it("reads agentsview's per-model message counts only when the discography card is shown", async () => {
+    const repo = await fixture();
+    const homes: string[] = [];
+    const modelUses = async (home: string) => {
+      homes.push(home);
+      return [
+        { model: 'claude-opus-5-5', first: '2026-02-01T09:00:00Z', uses: 100 },
+        { model: 'gpt-5.5', first: '2026-04-01T09:00:00Z', uses: 30 },
+        { model: 'gpt-5.6', first: '2026-07-11T04:07:26Z', uses: 1 },
+      ];
+    };
+    const args = ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--out', outDir()];
+    await main(args, { HOME }, capture().io, { ...deps, modelUses });
+    await main([...args, '--cards', 'hero,credits'], { HOME }, capture().io, { ...deps, modelUses });
+    await main([...args, '--cards', 'discography', '--no-agentsview'], { HOME }, capture().io, { ...deps, modelUses });
+    await main([...args, '--cards', 'discography', '--no-agents'], { HOME }, capture().io, { ...deps, modelUses });
+    expect(homes).toEqual([]);
+
+    const c = capture();
+    let disco: { big: string; lines?: { accent?: string; text: string }[] } | undefined;
+    await main([...args, '--cards', 'discography'], { HOME }, c.io, { ...deps, modelUses, onCards: (cs) => (disco = cs.find((x) => x.id === 'discography')) });
+    expect(homes).toEqual([HOME]);
+    expect(c.out).toMatch(/models: agentsview messages \(\d+\.\d s\)/);
+    // The trailer (Mar 2) and the archive (Feb 1) spell Claude Opus 5.5 differently: one model, the earlier date.
+    // The Claude Code fixture adds Claude Sonnet 5.5 (one message) and the Codex one gpt-5-codex (one turn): too few uses.
+    expect(disco!.big).toBe('2 models');
+    expect(disco!.lines).toEqual([{ accent: 'Apr 1', text: 'GPT-5.5' }, { accent: 'Feb 1', text: 'Claude Opus 5.5' }]);
+  });
+
   it('--no-agentsview reads the Claude Code and Codex logs without running agentsview', async () => {
     const repo = await fixture();
     let ran = false;

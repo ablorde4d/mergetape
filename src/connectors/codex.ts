@@ -40,6 +40,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
       let start: string | null = null;
       let cwd: string | null = null;
       let model: string | null = null;
+      const models = new Map<string, { uses: number; first: string }>();
       let tokens: number | null = null;
       let last: string | null = null;
       let branch: string | null = null;
@@ -73,6 +74,12 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
           }
         } else if (row.type === 'turn_context' && payload) {
           model = str(payload.model) ?? model;
+          const m = str(payload.model);
+          if (m && ts) {
+            const seen = models.get(m);
+            if (!seen) models.set(m, { uses: 1, first: ts });
+            else seen.uses++;
+          }
         } else if (/call$/.test(str(payload?.type) ?? '')) {
           const call = JSON.stringify(payload);
           if (call.includes('commit')) for (const k of commitSubjectsIn(call)) subjects.add(k);
@@ -97,6 +104,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
         endedAt: last,
         outputTokens: tokens,
         model,
+        ...(models.size ? { modelUses: [...models].map(([m, u]) => ({ model: m, first: u.first, uses: u.uses })) } : {}),
         project: cwd,
         prompts: prompts || typed,
         firstMessage: first ?? firstTyped,
