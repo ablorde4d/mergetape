@@ -45,13 +45,14 @@ npx mergetape [options]
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
 | `--no-github` | Don't call the GitHub API | |
 | `--no-agents` | Don't read local agent session logs | |
+| `--no-agentsview` | Don't run agentsview; read Claude Code and Codex logs directly | |
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
 
 Card ids for `--drop`: `hero`, `feat`, `models`, `agent-hours`, `streak`, `busiest-month`, `late-night`,
 `languages`, `areas`.
 
 Open `index.html` to preview every card (arrow keys or tap to move), then drop any you don't want and run
-again. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
+again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
 
 ## Sharing levels
 
@@ -60,30 +61,36 @@ anything else, so no card can show a field its level doesn't allow.
 
 | Level | Shows |
 |---|---|
-| `minimal` (default) | commit counts, agent credits, top models, active days, streak, busiest month, the *time* of your latest night, languages, agent session counts and hours |
-| `standard` | minimal, plus repository names, top folders, and which repo your latest night was in |
+| `minimal` (default) | commit counts, credits for built-in agents, model labels from built-in agents, active days, streak, busiest month, the *time* of your latest night, languages, agent session counts and hours (agents outside the built-in list count as "Other") |
+| `standard` | minimal, plus repository names, top folders, which repo your latest night was in, and agent names and model labels from your own `--agent` rules |
 | `full` | everything, including caveats; for private viewing |
 
 `minimal` never includes repository names, folder names, commit hashes, project paths, pull request or
 ticket titles, teammates, or token counts.
 
-The terminal summary is for you only and may name repositories in its caveats.
+The terminal summary obeys the sharing level too, since terminal output tends to get pasted into chats
+and issues. At `minimal` and `standard` it prints counts, the card list, the sharing level and the
+output folder, and caveats as generic text (for example "GitHub could not be read; agent-authored
+commits are shown as unattributed") without repository names, paths, emails or error text. `full`
+prints the details.
 
 ## What it reads
 
 | Source | Read from | Gives |
 |---|---|---|
 | git (required) | `git log` on each repo's default branch | commits, co-author lines, files touched, time of day |
-| GitHub (optional) | GitHub GraphQL API, merged pull requests | who opened the PR each agent-authored commit landed in |
+| GitHub (optional) | GitHub GraphQL API: the pull requests of agent-authored commits | who opened the PR each agent-authored commit landed in |
 | Claude Code (optional) | `~/.claude/projects/*/*.jsonl` | sessions, hours, models, output tokens |
 | Codex (optional) | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` | sessions, hours, models, output tokens |
-| agentsview (optional) | `agentsview export sessions` | a full year of sessions from many agents |
+| agentsview (optional) | `agentsview export sessions` | a full year of sessions from many agents; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
 
 ## How commits are counted
 
-1. The default branch only (`origin/HEAD`, else your current branch). Merge commits and bots
+1. The default branch only: `origin/HEAD`, else `origin/main`, `origin/master`, a local `main` or
+   `master`, else your current branch (with a caveat). A commit found in two repos counts once. Merge
+   commits and bots
    (`dependabot[bot]`, `renovate[bot]`, `github-actions` …) are left out.
 2. You are matched by email (your git email, plus any `--email`), and by name only when the commit email is
    a GitHub noreply address. `.mailmap` is applied.
@@ -92,9 +99,13 @@ Nothing is written anywhere except the output folder. There is no telemetry.
 4. A commit written by an agent itself counts as **by your agents** when it landed in a pull request you
    opened. GitHub decides that, so it needs a token (`GITHUB_TOKEN`, `GH_TOKEN` or `gh auth login`). Without
    one, or when no pull request contains the commit, it's reported as an *unattributed agent commit* and
-   left out of your total. mergetape only calls GitHub when it found agent-authored commits.
+   left out of your total. mergetape only calls GitHub when it found agent-authored commits. It first
+   reads the pull request number from local "Merge pull request #N" merge commits, then asks GitHub for
+   the pull request of each remaining commit (which covers squash and rebase merges), 50 commits per
+   query, and fetches authors only for the pull requests it needs.
 5. The year is cut on each commit's own date and time zone: a commit at 23:30 on 31 December in New York
-   belongs to that year. "Latest night" uses the commit's own clock, not yours.
+   belongs to that year. "Latest night" uses the commit's own clock, and only commits you wrote yourself
+   (alone or with an agent co-author): an agent's own commits carry its clock, usually UTC.
 
 ### Caveats
 
@@ -108,7 +119,9 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   `cleanupPeriodDays` in `~/.claude/settings.json`, for example `{ "cleanupPeriodDays": 400 }`.
   agentsview keeps its own archive, so if you use it you'll have the full year. The commit cards come from
   git co-author lines, which never expire.
-- Session hours count each session from its first to its last message, capped at 12 hours per session.
+- Session hours count the time at least one session was open (from first to last message, capped at 12
+  hours per session); parallel sessions are not added up. Subagent and automated sessions are left out.
+  Log files last changed before the year are not read.
 
 ## Agents and models
 
@@ -116,16 +129,20 @@ Any agent or model gets credit; recognition lives in one table, [`src/agents.ts`
 
 | Agent | Recognised by | Verified on a real repo |
 |---|---|---|
-| Claude | `@anthropic.com` email, or a name starting "Claude" | yes |
-| Copilot | `Copilot@users.noreply.github.com`, name "Copilot" | yes |
-| Codex | name starting "Codex", or `codex…@openai.com` | not yet |
-| Gemini | name starting "Gemini", `gemini-code-assist[bot]` | not yet |
+| Claude | `noreply@anthropic.com`, or a name starting "Claude"* | yes |
+| Copilot | `Copilot@users.noreply.github.com`, or the name "Copilot"* | yes |
+| Codex | `codex@openai.com`, or a name starting "Codex"* | not yet |
+| Gemini | `gemini@google.com`, `gemini-code-assist[bot]`, or a name starting "Gemini"* | not yet |
 | Jules | `google-labs-jules[bot]` | not yet |
-| Cursor | `cursoragent@cursor.com` | not yet |
-| Aider | name ending "(aider)" or starting "aider", `@aider.chat` | not yet |
+| Cursor | `cursoragent@cursor.com`, or the name "Cursor Agent"* | not yet |
+| Aider | `noreply@aider.chat`, a name ending "(aider)", or a name starting "aider"* | not yet |
 | Devin | `devin-ai-integration[bot]` | not yet |
-| Amp | `@ampcode.com` | not yet |
-| OpenCode | name "opencode" | not yet |
+| Amp | `amp@ampcode.com`, or the name "Amp"* | not yet |
+| OpenCode | an `opencode@` address, or the name "opencode"* | not yet |
+
+\* A name alone only counts when the email is empty or a GitHub noreply address, so a person named
+"Claude Martin" with their own email is not an agent. Rules you add with `--agent` match name or email
+without that guard.
 
 Model names come from the co-author line: `Claude Opus 5.5 (1M context)` counts as `Claude Opus 5.5`, and
 Aider's `aider (ollama/llama3.3)` counts as `llama3.3`, so open-source and self-hosted models show up too.
@@ -149,7 +166,8 @@ export type Connector = { id: string; collect(ctx: ConnectorContext): Promise<Me
 ```
 
 A connector is optional and independent: it returns `[]` when its source isn't there, and reports anything
-odd through `ctx.caveat(...)` rather than throwing. Tests use fixture files and temporary git repos; see
+odd through `ctx.caveat(text, detail)` rather than throwing. `text` is shown at every sharing level, so
+keep it generic; repository names, paths and error text go in `detail`, which only `full` shows. Tests use fixture files and temporary git repos; see
 `test/`.
 
 ```
