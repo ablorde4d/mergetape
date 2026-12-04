@@ -36,6 +36,8 @@ describe('filterStats (G0: the only way to shareable data)', () => {
     expect(text).not.toContain('/home/u/clientco');
     expect(text).not.toContain('deadbeefcafe');
     expect(text).not.toContain('123456789');
+    expect(text).not.toContain('SUBJECT-ONLY-CANARY');
+    expect(f.openingClosing).toEqual({ opening: { date: '2026-01-02', time: '09:15' }, closing: { date: '2026-12-03', time: '18:40' } });
     expect(f.latestNight).toEqual({ localTime: '03:12', date: '2026-05-04', repo: 'private-repo' });
     expect(f.agentsCredited).toContain('CANARY-AGENT');
     expect(f.topModels.map((m) => m.model)).toContain('CANARY-MODEL 9');

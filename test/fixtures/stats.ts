@@ -40,7 +40,7 @@ export function sensitiveStats(): YearStats {
   remixes: 14,
   openingClosing: {
     opening: { date: '2026-01-02', time: '09:15', subject: 'feat: ACME-CORP-SECRET kickoff' },
-    closing: { date: '2026-12-03', time: '18:40', subject: 'fix: customer-x hotfix' },
+    closing: { date: '2026-12-03', time: '18:40', subject: 'fix: SUBJECT-ONLY-CANARY hotfix' },
   },
   modelDebuts: [{ model: 'Claude Opus 5', date: '2026-02-01' }, { model: 'Claude Opus 5.5', date: '2026-09-01' }],
   orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } },
