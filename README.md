@@ -179,6 +179,17 @@ output folder, and caveats as generic text (for example "GitHub could not be rea
 agent-authored commits will show as unattributed") without repository names, paths, emails or error text. `full`
 prints the details.
 
+## Your year as a song
+
+The story page plays a short original track composed from your numbers (`--no-music` leaves it off):
+the tempo follows your commits per active day, the key turns minor when fixes, tests and refactors
+outnumber features, your musician match sets the groove (Quincy Jones swings, Daft Punk goes four on the
+floor, Brian Eno drops the drums), each credited agent plays its own instrument at a level set by its share
+of commits (Claude on piano, Codex on bass, Gemini on bells…), each month gets two bars with its own
+energy, and your busiest month gets the drop. Late-night years come out lo-fi. The same year always makes
+the same song. It's synthesised in the browser from the shared numbers alone, with no samples and no
+third-party music; "download the song" saves it as a WAV for your story or video.
+
 ## What it reads
 
 | Source | Read from | Gives |

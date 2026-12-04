@@ -17,6 +17,7 @@ import { codexConnector, makeCodexConnector } from './connectors/codex.js';
 import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
 import { antigravityConnector } from './connectors/antigravity.js';
 import { geminiConnector } from './connectors/gemini.js';
+import { composeSoundtrack } from './soundtrack.js';
 import { dedupeSessions } from './connectors/dedupe.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
@@ -79,6 +80,7 @@ Usage: npx mergetape [options]
   --sessions-file <path> Also count agent sessions listed in a JSON-lines file (cloud sessions,
                           other accounts): one {"agent","id","startedAt","endedAt"} per line; repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
+  --no-music              Leave the generated soundtrack off the story page
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   -h, --help              Show this help
 `;
@@ -101,6 +103,7 @@ type Options = {
   extraAgents: AgentRule[];
   codexLogs: string[];
   sessionsFiles: string[];
+  music: boolean;
   showSpend: boolean;
   help: boolean;
 };
@@ -130,6 +133,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         agent: { type: 'string', multiple: true },
         'codex-logs': { type: 'string', multiple: true },
         'sessions-file': { type: 'string', multiple: true },
+        'no-music': { type: 'boolean' },
         'show-spend': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
@@ -186,6 +190,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     extraAgents,
     codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)),
     sessionsFiles: (v['sessions-file'] ?? []).map((f) => resolve(cwd, f)),
+    music: !v['no-music'],
     showSpend: v['show-spend'] ?? false,
     help: v.help ?? false,
   };
@@ -446,7 +451,7 @@ export async function main(
 
     deps.onCards?.(cards);
     const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
-    await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year }));
+    await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year, soundtrack: opts.music ? composeSoundtrack(shareable) : null }));
 
     // 5. Summary. It obeys the sharing level too: terminal output gets pasted into chats and issues.
     const full = opts.share === 'full';
