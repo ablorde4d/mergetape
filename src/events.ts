@@ -1,3 +1,5 @@
+import type { RoleClass } from './deckStats.js';
+
 export type CommitEvent = {
   kind: 'commit';
   repo: string;
@@ -58,6 +60,14 @@ export type AgentSessionEvent = {
    * (Codex logs). Used only to credit commits; never leaves attribution.
    */
   commitSubjects?: string[];
+  /**
+   * Precomputed where the session ran, for sessions read from a `mergetape export` file: hashes of the
+   * commit subject keys it ran (see subjectHash), the role classes of its first prompt, and the ticket
+   * keys in its branch. Absent means unknown; an empty list means none.
+   */
+  commitSubjectHashes?: string[];
+  roleClasses?: RoleClass[];
+  branchTicketKeys?: string[];
 };
 
 export type MergetapeEvent = CommitEvent | PullRequestEvent | AgentSessionEvent;

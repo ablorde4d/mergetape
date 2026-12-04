@@ -9,6 +9,8 @@ import { languageOf } from './languages.js';
 import { bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
 import { isKnownModelLabel } from './agents.js';
 import { matchMusician, musicianScores, type MusicianInput } from './musicians.js';
+import { projectStats, topFolders, type ProjectStats } from './projects.js';
+import { ticketStats, type Ticket, type TicketStats } from './tickets.js';
 import { daysElapsed, isTopLevel, peakConcurrency, promptStats, span, summedHours } from './sessionStats.js';
 
 export type YearStats = {
@@ -28,6 +30,8 @@ export type YearStats = {
   topLanguages: { language: string; commits: number }[];
   topAreas: { path: string; commits: number }[];
   repos: { name: string; commits: number }[];
+  /** How many repositories hold your counted commits: a count, shown at every level. */
+  repoCount: number;
   agentSessions: { count: number; hours: number; byAgent: Record<string, number>; outputTokens: number | null } | null;
   /** "One commit every N minutes" over the year so far. */
   minutesPerCommit: number | null;
@@ -61,6 +65,12 @@ export type YearStats = {
   bandRoles: BandRole[];
   /** The ticket key is free text: `standard` and up. */
   magnumOpus: MagnumOpus | null;
+  /** From `--tickets` files: your tickets completed in the year. Counts at `minimal`, project names from `standard`. */
+  tickets: TicketStats | null;
+  /** Where your year went: repos, ticket projects or folders. Names below `standard` only for public repos. */
+  projects: ProjectStats | null;
+  /** Pull requests you reviewed, and yours each agent reviewed (GitHub search counts). Agent names are built-in. */
+  reviews: { given: number; agentReviewedPrs: { agent: string; prs: number }[] } | null;
   musician: { id: string; runnerUp: string | null };
   /** Every musician rule that fired, best first: the card draws the runners-up as bars. */
   musicianScores: { id: string; score: number }[];
@@ -153,13 +163,22 @@ export function computeStats(input: {
   lines?: { written: number; deleted: number } | null;
   bSides?: number | null;
   spend?: YearStats['spend'];
+  /** Every ticket read from `--tickets` files, and the ones that are yours. */
+  tickets?: { all: Ticket[]; mine: Ticket[] } | null;
+  reviews?: YearStats['reviews'];
+  /** Repository names (as commits carry them) that GitHub says are public. */
+  publicRepos?: ReadonlySet<string>;
 }): YearStats {
   const mine = input.commits.filter((c) => c.owner === 'you');
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
   const topSessions = input.sessions.filter(isTopLevel);
   const topPeak = peakConcurrency(topSessions);
   // Only agentsview marks subagents; sessions read straight from Claude Code or Codex logs can't.
-  const subagentsKnown = input.sessions.some((s) => s.source === 'agentsview');
+  // Subagent figures need a source that marks subagents: agentsview, or (with no plain Claude Code/Codex log
+  // reader in the mix, which can't tell them apart) any source that flags one, such as an export file.
+  const plainLogs = input.sessions.some((s) => s.source === 'claude-code' || s.source === 'codex');
+  const subagentsKnown =
+    input.sessions.some((s) => s.source === 'agentsview') || (!plainLogs && input.sessions.some((s) => s.topLevel === false));
   const allPeak = subagentsKnown ? peakConcurrency(input.sessions) : null;
   const commits = {
     total: mine.length,
@@ -200,15 +219,12 @@ export function computeStats(input: {
     }
 
     const langs = new Set<string>();
-    const dirs = new Set<string>();
     for (const f of c.files) {
       const l = languageOf(f.path);
       if (l) langs.add(l);
-      const slash = f.path.indexOf('/');
-      if (slash > 0) dirs.add(f.path.slice(0, slash));
     }
     for (const l of langs) bump(languages, l);
-    for (const d of dirs) bump(areas, d);
+    for (const d of topFolders(c)) bump(areas, d);
   }
 
   const sessionModels = new Map<string, number>();
@@ -256,6 +272,11 @@ export function computeStats(input: {
   };
   const musician = matchMusician(musicianInput);
 
+  const opus = magnumOpus(mine, input.sessions);
+  const opusTicket = opus ? input.tickets?.all.find((t) => t.key === opus.key) : undefined;
+  if (opus && opusTicket?.title) opus.title = opusTicket.title;
+  if (opus && opusTicket?.project) opus.project = opusTicket.project;
+
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 
   return {
@@ -270,6 +291,7 @@ export function computeStats(input: {
     topLanguages: ranked(languages).slice(0, TOP).map(([language, n]) => ({ language, commits: n })),
     topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
+    repoCount: repos.size,
     agentSessions: sessionStats(topSessions),
     minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
     daysElapsed: daysElapsed(input.year, now),
@@ -290,7 +312,13 @@ export function computeStats(input: {
     bSides: input.bSides ?? null,
     spend: input.spend ?? null,
     bandRoles: bandRoles(input.sessions),
-    magnumOpus: magnumOpus(mine, input.sessions),
+    magnumOpus: opus,
+    tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
+    reviews: input.reviews ?? null,
+    projects: projectStats(mine, {
+      publicRepos: input.publicRepos,
+      ticketProjects: new Map((input.tickets?.all ?? []).filter((t) => t.project).map((t) => [t.key, t.project!])),
+    }),
     musician,
     musicianScores: musicianScores(musicianInput),
     monthly: monthly(mine),

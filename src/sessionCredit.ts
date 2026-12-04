@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AttributedCommit } from './attribute.js';
 import type { AgentSessionEvent } from './events.js';
 
@@ -7,6 +8,14 @@ const MAX_SESSION_MS = 7 * 24 * 3600_000;
 /** Commit subjects compared loosely: case, punctuation and anything past 50 characters don't count. */
 export function subjectKey(subject: string): string {
   return subject.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 50);
+}
+
+/**
+ * A commit subject key as it may leave the machine (export files): the first 16 hex characters of its
+ * SHA-256. Crediting compares these hashes everywhere, so exported sessions match like local ones.
+ */
+export function subjectHash(key: string): string {
+  return createHash('sha256').update(key).digest('hex').slice(0, 16);
 }
 
 /** Undoes the one or two layers of string escaping that tool inputs are stored under. */
@@ -77,7 +86,8 @@ export type SessionCredit = { commits: AttributedCommit[]; byBranch: number; byS
  * - Otherwise it stays solo.
  *
  * `subjectsBySession` holds commit subjects read per session (agentsview's archive, for the sessions
- * open at the time); sessions that carry `commitSubjects` themselves count whenever they ran.
+ * open at the time); sessions that carry `commitSubjects` (or, from an export file, their hashes)
+ * themselves count whenever they ran.
  */
 export function creditFromSessions(
   commits: AttributedCommit[],
@@ -87,13 +97,19 @@ export function creditFromSessions(
 ): SessionCredit {
   const openAt = sessionIndex(sessions);
   const ranAnywhere = new Map<string, Set<string>>();
-  for (const s of sessions) for (const k of s.commitSubjects ?? []) (ranAnywhere.get(k) ?? ranAnywhere.set(k, new Set()).get(k)!).add(s.agent);
+  const ran = (hash: string, agent: string) => (ranAnywhere.get(hash) ?? ranAnywhere.set(hash, new Set()).get(hash)!).add(agent);
+  for (const s of sessions) {
+    for (const k of s.commitSubjects ?? []) ran(subjectHash(k), s.agent);
+    for (const h of s.commitSubjectHashes ?? []) ran(h, s.agent);
+  }
+  const hashedBySession = new Map([...subjectsBySession].map(([id, keys]) => [id, new Set([...keys].map(subjectHash))]));
   const agentOfSession = new Map(sessions.map((s) => [s.sessionId, s.agent]));
   const ranBy = (key: string, open: Window[]): Set<string> => {
-    const out = new Set(ranAnywhere.get(key) ?? []);
+    const hash = subjectHash(key);
+    const out = new Set(ranAnywhere.get(hash) ?? []);
     if (key.length < 6) return out;
-    for (const w of open) if (subjectsBySession.get(w.id)?.has(key)) out.add(w.agent);
-    for (const [id, keys] of subjectsBySession) if (keys.has(key) && !open.some((w) => w.id === id)) out.add(agentOfSession.get(id) ?? '');
+    for (const w of open) if (hashedBySession.get(w.id)?.has(hash)) out.add(w.agent);
+    for (const [id, hashes] of hashedBySession) if (hashes.has(hash) && !open.some((w) => w.id === id)) out.add(agentOfSession.get(id) ?? '');
     out.delete('');
     return out;
   };

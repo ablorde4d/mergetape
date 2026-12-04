@@ -1,14 +1,29 @@
+import { ROLE_CLASSES, ticketKeys, type RoleClass } from '../deckStats.js';
 import type { AgentSessionEvent } from '../events.js';
-import { plural, readJsonl, str } from './jsonl.js';
+import { num, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
+
+const HASH = /^[0-9a-f]{16}$/;
+
+/** A string list, or undefined when the field isn't a list (absent means unknown, not none). */
+const list = (v: unknown): string[] | undefined => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : undefined);
+
+/** Role classes: a list from `mergetape export`, or one label written by hand ("other" means none). */
+function roles(v: unknown): RoleClass[] | undefined {
+  const raw = typeof v === 'string' ? (v === 'other' ? [] : [v]) : list(v);
+  return raw?.filter((r): r is RoleClass => Object.hasOwn(ROLE_CLASSES, r));
+}
 
 /**
  * Agent sessions from JSON-lines files you supply: work no local log holds, such as cloud sessions
- * (Claude Code on the web, Codex cloud) or sessions under other accounts. One object per line:
+ * (Claude Code on the web, Codex cloud), sessions under other accounts, or `mergetape export` files
+ * from another machine. One object per line:
  *
  *   {"agent": "Claude", "startedAt": "2026-11-03T14:00:00Z", "endedAt": "2026-11-03T16:30:00Z", "id": "…", "project": "app"}
  *
- * `agent`, `startedAt` and `id` are required; `endedAt` and `project` are optional.
+ * `agent`, `startedAt` and `id` are required; `endedAt` and `project` are optional. Export files add
+ * `topLevel`, `prompts`, `model`, `role`, `ticketKeys` and `commitSubjectHashes`; values that don't
+ * have the expected shape are dropped.
  */
 export const makeSessionsFileConnector = (paths: string[], read: typeof readJsonl = readJsonl): Connector => ({
   id: 'sessions-file',
@@ -27,9 +42,17 @@ export const makeSessionsFileConnector = (paths: string[], read: typeof readJson
           return;
         }
         if (startedAt.slice(0, 4) !== year) return;
+        const prompts = num(row.prompts);
+        const role = roles(row.role);
+        const tickets = list(row.ticketKeys);
+        const hashes = list(row.commitSubjectHashes)?.filter((h) => HASH.test(h));
         out.push({
-          kind: 'agent_session', source: 'file', agent, sessionId: id, startedAt, endedAt, outputTokens: null, model: null,
-          project: str(row.project), topLevel: true,
+          kind: 'agent_session', source: 'file', agent, sessionId: id, startedAt, endedAt, outputTokens: null, model: str(row.model),
+          project: str(row.project), topLevel: typeof row.topLevel === 'boolean' ? row.topLevel : true,
+          ...(prompts === null ? {} : { prompts }),
+          ...(role === undefined ? {} : { roleClasses: role }),
+          ...(tickets === undefined ? {} : { branchTicketKeys: [...new Set(tickets.flatMap((k) => ticketKeys(k)))] }),
+          ...(hashes?.length ? { commitSubjectHashes: hashes } : {}),
         });
       });
       invalid += r.skipped;

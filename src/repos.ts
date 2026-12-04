@@ -1,0 +1,90 @@
+import { readdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { mapLimit } from './connectors/github.js';
+import { runGit } from './connectors/git.js';
+
+/** Folders never searched for repositories: dependencies and build output. Hidden folders are skipped too. */
+const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build']);
+export const MAX_DEPTH = 4;
+
+/**
+ * Git repositories under `root`, down to `maxDepth` folders below it: any folder with a `.git` folder
+ * or file (linked worktrees and submodules have a file). Symlinks aren't followed, so loops can't happen.
+ */
+export async function findRepos(root: string, maxDepth = MAX_DEPTH): Promise<string[]> {
+  const out: string[] = [];
+  const walk = async (dir: string, depth: number) => {
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    if (entries.some((e) => e.name === '.git' && (e.isDirectory() || e.isFile()))) out.push(dir);
+    if (depth >= maxDepth) return;
+    for (const e of entries) {
+      if (e.isDirectory() && !e.name.startsWith('.') && !SKIP.has(e.name)) await walk(join(dir, e.name), depth + 1);
+    }
+  };
+  await walk(resolve(root), 0);
+  return out.sort();
+}
+
+/** One key per repository: its origin remote, normalized (`git@github.com:a/b.git` = `https://github.com/a/b`). */
+export function remoteKey(url: string): string | null {
+  const u = url.trim().toLowerCase().replace(/\/+$/, '').replace(/\.git$/, '');
+  if (!u) return null;
+  const scp = /^(?:[^@/]+@)?([^:/]+):(?!\/)(.+)$/.exec(u);
+  if (scp) return `${scp[1]}/${scp[2]}`;
+  try {
+    const p = new URL(u);
+    return `${p.hostname}${p.pathname}`.replace(/\/+$/, '');
+  } catch {
+    return u;
+  }
+}
+
+/** Checkouts of one repository (clones of the same origin, or worktrees sharing one git folder) get one key. */
+export async function repoKey(repo: string): Promise<string | null> {
+  const origin = await runGit(repo, ['remote', 'get-url', 'origin']);
+  const key = origin.code === 0 ? remoteKey(origin.stdout) : null;
+  if (key) return `remote:${key}`;
+  const common = await runGit(repo, ['rev-parse', '--git-common-dir']);
+  return common.code === 0 && common.stdout.trim() ? `dir:${resolve(repo, common.stdout.trim())}` : null;
+}
+
+/**
+ * Whether any of your names or emails authored a commit in the year, on any branch. A cheap first pass:
+ * `--author` matches a substring, so it can let in a repo the full count later finds nothing in.
+ */
+export async function hasYourCommits(repo: string, year: number, who: string[]): Promise<boolean> {
+  if (who.length === 0) return false;
+  const r = await runGit(repo, [
+    'log', '--all', '-1', '--format=%H', '--fixed-strings', '--regexp-ignore-case',
+    // A day either side: --since and --until read the committer date in this machine's time zone.
+    `--since=${year - 1}-12-31`, `--until=${year + 1}-01-02`, ...who.map((w) => `--author=${w}`),
+  ]);
+  return r.code === 0 && r.stdout.trim() !== '';
+}
+
+export type Discovered = { repos: string[]; scanned: number; withYours: number };
+
+/**
+ * The repositories to read: the ones named with --repo, then those found under each --repos folder that
+ * hold a commit of yours this year, one checkout per repository.
+ */
+export async function discoverRepos(explicit: string[], roots: string[], year: number, who: string[]): Promise<Discovered> {
+  const found = [...new Set((await Promise.all(roots.map((r) => findRepos(r)))).flat())].filter((p) => !explicit.includes(p));
+  const keep = await mapLimit(found, 4, (p) => hasYourCommits(p, year, who));
+  const candidates = found.filter((_, i) => keep[i]);
+  const keys = await mapLimit([...explicit, ...candidates], 4, repoKey);
+  const seen = new Set<string>();
+  const repos: string[] = [];
+  [...explicit, ...candidates].forEach((p, i) => {
+    const key = keys[i] ?? `path:${p}`;
+    if (seen.has(key) && !explicit.includes(p)) return;
+    seen.add(key);
+    repos.push(p);
+  });
+  return { repos, scanned: found.length, withYours: repos.filter((p) => !explicit.includes(p)).length };
+}

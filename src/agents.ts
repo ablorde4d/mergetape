@@ -63,6 +63,18 @@ export const AGENT_RULES: AgentRule[] = [
 /** Agent names that come from AGENT_RULES, as opposed to user `--agent` rules. */
 export const KNOWN_AGENTS: ReadonlySet<string> = new Set(AGENT_RULES.map((r) => r.agent));
 
+/**
+ * GitHub logins of agents that review pull requests, as `reviewed-by:` search takes them. Not yet
+ * checked against real reviews: a login that turns out wrong costs one failed search, not the card.
+ */
+export const AGENT_REVIEWERS: readonly { login: string; agent: string }[] = [
+  { login: 'copilot-pull-request-reviewer', agent: 'Copilot' },
+  { login: 'chatgpt-codex-connector', agent: 'Codex' },
+  { login: 'claude', agent: 'Claude' },
+  { login: 'gemini-code-assist', agent: 'Gemini' },
+  { login: 'cursor', agent: 'Cursor' },
+];
+
 const NOREPLY = /@users\.noreply\.github\.com$/i;
 const noRealEmail = (email: string) => email === '' || NOREPLY.test(email);
 

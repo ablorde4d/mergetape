@@ -1,7 +1,8 @@
 #!/usr/bin/env node
+import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -19,17 +20,20 @@ import { antigravityConnector } from './connectors/antigravity.js';
 import { geminiConnector } from './connectors/gemini.js';
 import { parseGenres, type Genre } from './genres.js';
 import { dedupeSessions } from './connectors/dedupe.js';
+import { toExportRecord } from './export.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
-import { githubAccess, linesContributors, readBSides, readLinesOfCode, totalLines } from './extras.js';
+import { githubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
 import type { Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
 import { filterStats, isShareLevel, SHARE_LEVELS, type ShareLevel } from './share.js';
 import { PRICE_DATE, priceUsage, readUsageCache, readUsageFromLogs } from './spend.js';
+import { discoverRepos } from './repos.js';
 import { computeStats, type YearStats } from './stats.js';
+import { isMine, readTickets, TicketsFileError, type Ticket } from './tickets.js';
 
 type Writer = { write(s: string): unknown };
 export type Io = { stdout: Writer; stderr: Writer };
@@ -58,9 +62,12 @@ class UsageError extends Error {}
 const HELP = `mergetape: your year in code, feat. your agents
 
 Usage: npx github:ablorde4d/mergetape [options]
+       npx github:ablorde4d/mergetape export [options]   (sessions from another machine; see export --help)
 
   --year <n>              Calendar year (default: this year)
   --repo <path>           Repository to read; repeat for several (default: current folder)
+  --repos <dir>           Also read every repository under this folder (4 levels down) with a commit of
+                          yours this year, one checkout per repository; repeatable
   --name <display name>   Name on your cards (default: git config user.name)
   --email <addr>          Another email that is you; repeatable (default: git config user.email)
   --github-login <login>  Your GitHub login; repeatable (default: the login of your GitHub token)
@@ -77,18 +84,49 @@ Usage: npx github:ablorde4d/mergetape [options]
   --no-agentsview         Don't run agentsview; read Claude Code and Codex logs directly
   --codex-logs <dir>      Also read Codex logs copied from another machine (e.g. the Codex app on
                           your laptop: ~/.codex/sessions); repeatable
-  --sessions-file <path> Also count agent sessions listed in a JSON-lines file (cloud sessions,
-                          other accounts): one {"agent","id","startedAt","endedAt"} per line; repeatable
+  --sessions-file <path>  Also count agent sessions listed in a JSON-lines file: a \`mergetape export\`
+                          file from another machine, or your own list (cloud sessions, other accounts)
+                          with one {"agent","id","startedAt","endedAt"} per line; repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
+  --tickets <file>        Add ticket cards from a Linear or Jira CSV export, or a JSON-lines tickets file;
+                          repeatable. Read locally; no tracker tokens
+  --tracker-name <name>   Your name as the tracker shows it as assignee, if not --name or an --email;
+                          repeatable
   --genre <name>          Name your musician match from a genre you know: hiphop, rnb, jazz, classical,
                           rock or electronic (default: a mix)
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   -h, --help              Show this help
 `;
 
+const EXPORT_HELP = `mergetape export: this machine's agent sessions, in a file you can carry to the
+machine you run mergetape on
+
+Usage: npx github:ablorde4d/mergetape export [options]
+
+  --year <n>              Calendar year (default: this year)
+  --out <file>            File to write (default: ./mergetape-sessions-<year>.jsonl)
+  --no-agentsview         Don't use agentsview; read Claude Code and Codex logs directly
+  --codex-logs <dir>      Also read Codex logs copied from another machine; repeatable
+  -h, --help              Show this help
+
+Then, on the other machine: mergetape --sessions-file <file>
+
+One JSON line per session. It holds no prompt text, branch names, folder paths, hostnames or commit
+messages: only times, agent and model names, prompt counts, the last part of each project folder, the
+plan/build/fix/review/test classes of each first prompt, ticket keys found in branch names, and hashes
+of the commit messages each session ran. Read it before you send it anywhere.
+`;
+
+function parseYear(raw: string | undefined): number {
+  if (raw === undefined) return new Date().getFullYear();
+  if (!/^\d{4}$/.test(raw)) throw new UsageError(`--year expects a four-digit year, got "${raw}"`);
+  return Number(raw);
+}
+
 type Options = {
   year: number;
   repos: string[];
+  reposDirs: string[];
   name: string | null;
   emails: string[];
   githubLogins: string[];
@@ -104,6 +142,8 @@ type Options = {
   extraAgents: AgentRule[];
   codexLogs: string[];
   sessionsFiles: string[];
+  tickets: string[];
+  trackerNames: string[];
   genre: Genre;
   showSpend: boolean;
   help: boolean;
@@ -119,6 +159,7 @@ function parseOptions(argv: string[], cwd: string): Options {
       options: {
         year: { type: 'string' },
         repo: { type: 'string', multiple: true },
+        repos: { type: 'string', multiple: true },
         name: { type: 'string' },
         email: { type: 'string', multiple: true },
         'github-login': { type: 'string', multiple: true },
@@ -134,6 +175,8 @@ function parseOptions(argv: string[], cwd: string): Options {
         agent: { type: 'string', multiple: true },
         'codex-logs': { type: 'string', multiple: true },
         'sessions-file': { type: 'string', multiple: true },
+        tickets: { type: 'string', multiple: true },
+        'tracker-name': { type: 'string', multiple: true },
         genre: { type: 'string' },
         'show-spend': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -144,11 +187,7 @@ function parseOptions(argv: string[], cwd: string): Options {
   }
   const v = parsed.values;
 
-  let year = new Date().getFullYear();
-  if (v.year !== undefined) {
-    if (!/^\d{4}$/.test(v.year)) throw new UsageError(`--year expects a four-digit year, got "${v.year}"`);
-    year = Number(v.year);
-  }
+  const year = parseYear(v.year);
 
   const share = v.share ?? 'minimal';
   if (!isShareLevel(share)) throw new UsageError(`Invalid --share "${share}": use one of ${SHARE_LEVELS.join(', ')}`);
@@ -183,7 +222,9 @@ function parseOptions(argv: string[], cwd: string): Options {
 
   return {
     year,
-    repos: (v.repo?.length ? v.repo : [cwd]).map((r) => resolve(cwd, r)),
+    // --repos alone reads only what it finds; the current folder is the default only with neither flag.
+    repos: (v.repo?.length ? v.repo : v.repos?.length ? [] : [cwd]).map((r) => resolve(cwd, r)),
+    reposDirs: (v.repos ?? []).map((d) => resolve(cwd, d)),
     name: v.name?.trim() || null,
     emails: v.email ?? [],
     githubLogins: v['github-login'] ?? [],
@@ -199,6 +240,8 @@ function parseOptions(argv: string[], cwd: string): Options {
     extraAgents,
     codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)),
     sessionsFiles: (v['sessions-file'] ?? []).map((f) => resolve(cwd, f)),
+    tickets: (v.tickets ?? []).map((f) => resolve(cwd, f)),
+    trackerNames: (v['tracker-name'] ?? []).map((n) => n.trim()).filter(Boolean),
     genre: genres[0] ?? 'mixed',
     showSpend: v['show-spend'] ?? false,
     help: v.help ?? false,
@@ -211,7 +254,7 @@ async function gitConfig(repo: string, key: string): Promise<string | null> {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
-const plural = (n: number, w: string) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
+const plural = (n: number, w: string, many = `${w}s`) => `${fmt(n)} ${n === 1 ? w : many}`;
 
 /** What one source produced. Caveats and log lines are buffered so sources can run at the same time. */
 type Gathered<T> = { events: T[]; caveats: Caveat[]; log: string[] };
@@ -238,7 +281,7 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext): Promise
  * Agent sessions. agentsview's archive already holds Claude Code and Codex sessions, so when it has
  * any for the year the direct readers are skipped.
  */
-async function readSessions(opts: Options, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
+async function readSessions(opts: Pick<Options, 'agents' | 'agentsview' | 'codexLogs' | 'sessionsFiles'>, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
   if (!opts.agents) return gathered(['agent logs: off']);
   const parts: Gathered<AgentSessionEvent>[] = [];
   if (opts.agentsview) parts.push(await optional<AgentSessionEvent>(agentsviewConnector(deps.agentsview, deps.agentsviewDb), ctx));
@@ -295,6 +338,13 @@ async function readSpend(opts: Options, ctx: ConnectorContext, deps: Deps): Prom
   return out;
 }
 
+/** Repository names (as commits carry them) whose every checkout read is public on GitHub. */
+function publicNames(commits: CommitEvent[], repoOf: Map<string, string>, publicPaths: Set<string>): Set<string> {
+  const verdict = new Map<string, boolean>();
+  for (const c of commits) verdict.set(c.repo, (verdict.get(c.repo) ?? true) && publicPaths.has(repoOf.get(c.sha)!));
+  return new Set([...verdict].filter(([, open]) => open).map(([name]) => name));
+}
+
 /** Card ids of earlier versions too, so their PNGs are cleaned up on the next run. */
 const OLD_CARD_IDS = ['feat', 'models', 'agent-hours', 'busiest-month', 'late-night', 'languages'];
 const CARD_FILE = new RegExp(`^(${[...CARD_IDS, ...OLD_CARD_IDS].join('|')})-(square|story)\\.png$`);
@@ -319,12 +369,86 @@ async function writeOutputs(out: string, cards: Card[], html: string): Promise<v
   for (const [name, png] of files) await writeFile(join(dir, name), png);
 }
 
+/**
+ * `mergetape export`: reads this machine's sessions the way a run does and writes them through
+ * toExportRecord, the only way out. No git repo or identity is needed: the other machine may have none.
+ */
+async function runExport(argv: string[], env: Record<string, string | undefined>, io: Io, deps: Deps): Promise<number> {
+  const cwd = deps.cwd ?? process.cwd();
+  let year: number;
+  let out: string;
+  let v;
+  try {
+    v = parseArgs({
+      args: argv,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        year: { type: 'string' },
+        out: { type: 'string' },
+        'no-agentsview': { type: 'boolean' },
+        'codex-logs': { type: 'string', multiple: true },
+        help: { type: 'boolean', short: 'h' },
+      },
+    }).values;
+    year = parseYear(v.year);
+    out = resolve(cwd, v.out ?? `mergetape-sessions-${year}.jsonl`);
+  } catch (err) {
+    io.stderr.write(`${(err as Error).message}\nRun mergetape export --help to see the options.\n`);
+    return 2;
+  }
+  if (v.help) {
+    io.stdout.write(EXPORT_HELP);
+    return 0;
+  }
+  const caveats: Caveat[] = [];
+  const ctx: ConnectorContext = {
+    year, repos: [], identity: { names: [], emails: [], githubLogins: [] }, home: env.HOME ?? homedir(), env,
+    caveat: (text, detail) => caveats.push(detail === undefined ? { text } : { text, detail }),
+  };
+  try {
+    io.stderr.write(`Reading ${year} agent sessions on this machine…\n`);
+    const got = await readSessions(
+      { agents: true, agentsview: !v['no-agentsview'], codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)), sessionsFiles: [] },
+      ctx,
+      deps,
+    );
+    caveats.push(...got.caveats);
+    const sessions = got.events;
+    // One scan of the archive for every session's commit commands: slow on a big archive, so say so.
+    if (sessions.length) io.stderr.write(`Looking for the git commits ${plural(sessions.length, 'session')} ran (this can take a minute)…\n`);
+    const subjects = sessions.length
+      ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, sessions.map((s) => s.sessionId))) ?? new Map<string, Set<string>>())
+      : new Map<string, Set<string>>();
+    const machine = randomBytes(4).toString('hex');
+    const lines = sessions.map((s) => `${JSON.stringify(toExportRecord(s, subjects.get(s.sessionId) ?? [], machine))}\n`);
+    await mkdir(dirname(out), { recursive: true });
+    await writeFile(out, lines.join(''));
+    const byAgent = new Map<string, number>();
+    for (const s of sessions) byAgent.set(s.agent, (byAgent.get(s.agent) ?? 0) + 1);
+    const summary = [
+      `Wrote ${plural(sessions.length, 'session')} from ${year} to ${out}`,
+      ...(byAgent.size ? [`Agents: ${[...byAgent].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([a, n]) => `${a} ${fmt(n)}`).join(' · ')}`] : []),
+      `Sources: ${got.log.join(' · ')}`,
+    ];
+    const notes = caveatLines(caveats, 'minimal');
+    if (notes.length) summary.push('Caveats:', ...notes.map((m) => `  - ${m}`));
+    summary.push('Copy it to the machine you run mergetape on and add --sessions-file <file>.');
+    io.stdout.write(summary.join('\n') + '\n');
+    return 0;
+  } catch (err) {
+    io.stderr.write(`mergetape export failed: ${(err as Error).message}\n`);
+    return 1;
+  }
+}
+
 export async function main(
   argv: string[],
   env: Record<string, string | undefined>,
   io: Io,
   deps: Deps = {},
 ): Promise<number> {
+  if (argv[0] === 'export') return runExport(argv.slice(1), env, io, deps);
   const cwd = deps.cwd ?? process.cwd();
   let opts: Options;
   try {
@@ -345,6 +469,25 @@ export async function main(
   const caveat = (text: string, detail?: string) => caveats.push(detail === undefined ? { text } : { text, detail });
 
   try {
+    // 0. --repos: find the repositories with a commit of yours this year. Who you are comes from git
+    // config, read here from the first --repo or the current folder (global config outside a repo).
+    let discovered: Awaited<ReturnType<typeof discoverRepos>> | null = null;
+    if (opts.reposDirs.length) {
+      const at = opts.repos[0] ?? cwd;
+      const who = [...new Set([opts.name, await gitConfig(at, 'user.name'), ...opts.emails, await gitConfig(at, 'user.email')])].filter(
+        (x): x is string => !!x,
+      );
+      discovered = await discoverRepos(opts.repos, opts.reposDirs, opts.year, who);
+      if (discovered.repos.length === 0) {
+        io.stderr.write(
+          `No repository under the --repos ${opts.reposDirs.length === 1 ? 'folder' : 'folders'} has a commit of yours in ${opts.year} ` +
+            `(${plural(discovered.scanned, 'repository', 'repositories')} found). Add your other emails with --email.\n`,
+        );
+        return 2;
+      }
+      opts = { ...opts, repos: discovered.repos };
+    }
+
     // 1. git: the backbone. A folder that isn't a repo is a user error, reported in one line.
     // A commit seen in two repos (the same repo passed twice, a fork, a worktree) counts once.
     const commits: CommitEvent[] = [];
@@ -372,6 +515,23 @@ export async function main(
     const displayName = opts.name ?? gitName ?? 'You';
     const ctx: ConnectorContext = { year: opts.year, repos: opts.repos, identity, home: env.HOME ?? homedir(), env, caveat };
     const log = [`git: ${fmt(commits.length)} commits in ${opts.repos.length} repo${opts.repos.length === 1 ? '' : 's'}`];
+    if (discovered) {
+      // The folders are paths: named only at full, like every path in the summary.
+      const where = opts.share === 'full' ? opts.reposDirs.join(', ') : plural(opts.reposDirs.length, 'folder');
+      log.push(`repos: ${fmt(discovered.withYours)} with your commits in ${where} (${fmt(discovered.scanned)} scanned)`);
+    }
+
+    // Tickets files are read first: a file mergetape can't use is a usage error, reported before any slow work.
+    let tickets: { all: Ticket[]; mine: Ticket[] } | null = null;
+    if (opts.tickets.length) {
+      const read = await readTickets(opts.tickets);
+      const who = [...identity.names, ...identity.emails, ...opts.trackerNames];
+      tickets = { all: read.tickets, mine: read.tickets.filter((t) => isMine(t, who)) };
+      caveats.push(...read.caveats);
+      const unassigned = tickets.mine.filter((t) => t.assignee === undefined).length;
+      if (unassigned) caveats.push({ text: `Tickets: ${plural(unassigned, 'ticket')} with no assignee field counted as yours` });
+      log.push(`tickets: ${fmt(tickets.mine.length)} of ${fmt(read.tickets.length)} yours`);
+    }
 
     // 2. GitHub, only when some commit was written by an agent and has no owner yet.
     const lookups = new Map<string, string[]>();
@@ -416,10 +576,21 @@ export async function main(
         : null;
       return { ...out, n };
     };
-    const [github, agentLogs, loc, bSides, spend] = await Promise.all([
-      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps),
+    // Review counts: a handful of searches, made only when the reviews card is shown.
+    const readRev = async () => {
+      const out = gathered<never>();
+      const reviews = opts.github && shown.has('reviews')
+        ? await readReviews(opts.year, access, ghDeps, (t, d) => out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }))
+        : null;
+      return { ...out, reviews };
+    };
+    // Which repos are public: asked only for the projects card over two or more repos. Public ones may be named at minimal.
+    const readPublic = async () =>
+      opts.github && shown.has('projects') && opts.repos.length >= 2 ? readPublicRepos(opts.repos, access, ghDeps) : new Set<string>();
+    const [github, agentLogs, loc, bSides, spend, reviews, publicPaths] = await Promise.all([
+      readPrs(), readSessions(opts, ctx, deps), readLines(), readB(), readSpend(opts, ctx, deps), readRev(), readPublic(),
     ]);
-    for (const g of [github, agentLogs, loc, bSides, spend]) {
+    for (const g of [github, agentLogs, loc, bSides, spend, reviews]) {
       caveats.push(...g.caveats);
       log.push(...g.log);
     }
@@ -452,6 +623,9 @@ export async function main(
       lines: totalLines(loc.src, counted),
       bSides: bSides.n,
       spend: spend.spend,
+      tickets,
+      reviews: reviews.reviews,
+      publicRepos: publicNames(commits, repoOf, publicPaths),
     });
     const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
     const cards = buildCards(shareable, {
@@ -485,6 +659,10 @@ export async function main(
       if (contributors.folders.length) lines.push(`Lines written by folder: ${list(contributors.folders)}`);
       if (contributors.extensions.length) lines.push(`Lines written by extension: ${list(contributors.extensions)}`);
     }
+    if (stats.tickets) {
+      const t = stats.tickets;
+      lines.push(`${plural(t.completed, 'ticket')} shipped, ${fmt(t.withAgents)} with your agents${t.medianDays === null ? '' : `, ${t.medianDays} days median to done`}`);
+    } else if (tickets) lines.push(`No tickets of yours completed in ${opts.year} in the tickets files; add --tracker-name if the tracker spells your name differently.`);
     if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no pull request owner found)`);
     lines.push(`Sources: ${log.join(' · ')}`);
     lines.push(`Sharing level: ${opts.share}`);
@@ -495,6 +673,10 @@ export async function main(
     io.stdout.write(lines.join('\n') + '\n');
     return 0;
   } catch (err) {
+    if (err instanceof TicketsFileError) {
+      io.stderr.write(`${err.message}\n`);
+      return 2;
+    }
     if (err instanceof NotAGitRepoError) {
       io.stderr.write(`${err.message}\n`);
       return 1;

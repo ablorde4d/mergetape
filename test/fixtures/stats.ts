@@ -3,7 +3,7 @@ import type { YearStats } from '../../src/stats.js';
 /** A full YearStats whose sensitive fields hold canary strings that must never reach a minimal output. */
 export const CANARIES = [
   'ACME-CORP-SECRET', 'customer-x', 'private-repo', '/home/u/clientco', 'deadbeefcafe',
-  'CANARY-MODEL', 'CANARY-AGENT', 'CANARY-TOOL',
+  'CANARY-MODEL', 'CANARY-AGENT', 'CANARY-TOOL', 'CANARY-TICKET-TITLE', 'CANARY-TICKET-PROJECT',
 ];
 
 export function sensitiveStats(): YearStats {
@@ -30,6 +30,7 @@ export function sensitiveStats(): YearStats {
       { path: 'ACME-CORP-SECRET', commits: 100 },
     ],
     repos: [{ name: 'private-repo', commits: 15400 }],
+    repoCount: 1,
     agentSessions: { count: 1200, hours: 2400.5, byAgent: { Claude: 1000, Codex: 200, 'CANARY-TOOL': 3 }, outputTokens: 123456789 },
     minutesPerCommit: 34,
     daysElapsed: 338,
@@ -56,7 +57,21 @@ export function sensitiveStats(): YearStats {
   magnumOpus: {
     key: 'ACME-CORP-SECRET-42', commits: 310, sessions: 88, first: '2026-04-01', last: '2026-07-15', weeks: 16,
     weekly: [4, 12, 30, 26, 18, 40, 52, 33, 20, 25, 61, 44, 30, 12, 8, 3],
+    title: 'CANARY-TICKET-TITLE settings rework', project: 'CANARY-TICKET-PROJECT',
   },
+  tickets: {
+    completed: 120, withAgents: 84, medianDays: 3.5, timed: 110, fromCreated: 10, bugs: 40, features: 60,
+    projects: [{ name: 'CANARY-TICKET-PROJECT', tickets: 70 }, { name: 'Web', tickets: 50 }],
+  },
+  projects: {
+    source: 'repos', total: 7,
+    rows: [
+      { name: 'private-repo', public: false, commits: 9000, agentShare: 80, firstMonth: 1, lastMonth: 12, leadAgent: 'Claude' },
+      { name: 'open-tool', public: true, commits: 4000, agentShare: 60, firstMonth: 3, lastMonth: 7, leadAgent: 'CANARY-AGENT' },
+      { name: 'ACME-CORP-SECRET-site', public: false, commits: 2400, agentShare: 0, firstMonth: 5, lastMonth: 5, leadAgent: null },
+    ],
+  },
+  reviews: { given: 1532, agentReviewedPrs: [{ agent: 'Copilot', prs: 210 }, { agent: 'Codex', prs: 1 }, { agent: 'CANARY-AGENT', prs: 3 }] },
   musician: { id: 'duo', runnerUp: 'conductor' },
   musicianScores: [{ id: 'duo', score: 1.25 }, { id: 'conductor', score: 1.1 }, { id: 'night', score: 1.02 }],
   monthly: [800, 900, 2100, 1500, 1400, 1300, 1200, 1250, 1350, 1300, 1200, 1100],

@@ -396,4 +396,34 @@ describe('main', () => {
     expect(await main(['--help'], {}, c.io)).toBe(0);
     expect(c.out).toMatch(/--share minimal\|standard\|full/);
   });
+
+  it('reviews: searched only when the reviews card is shown, at most six searches; --no-github skips the card', async () => {
+    const repo = await fixture();
+    const queries: string[] = [];
+    const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+      const { query, variables } = JSON.parse(String(init!.body)) as { query: string; variables: { q?: string } };
+      if (query.includes('viewer')) return new Response(JSON.stringify({ data: { viewer: { login: 'ada-example' } } }), { status: 200 });
+      if (variables.q?.includes('reviewed-by:')) queries.push(variables.q);
+      return new Response(JSON.stringify({ data: { search: { issueCount: variables.q?.includes('reviewed-by:ada-example') ? 1500 : 3 } } }), { status: 200 });
+    };
+    const run = async (extra: string[]) => {
+      const out = outDir();
+      const c = capture();
+      const code = await main(
+        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-agents', '--out', out, ...extra],
+        { GITHUB_TOKEN: 't' }, c.io, { ...deps, fetch: fetchImpl as unknown as typeof fetch, runGh: async () => null, sleep: async () => {} },
+      );
+      expect(code).toBe(0);
+      return readFileSync(join(out, 'index.html'), 'utf8');
+    };
+    expect(await run([])).not.toContain('card-reviews');
+    expect(queries).toEqual([]);
+    const all = await run(['--cards', 'all']);
+    expect(all).toContain('card-reviews');
+    expect(all).toContain('1,500');
+    expect(queries).toHaveLength(6);
+    queries.length = 0;
+    expect(await run(['--cards', 'all', '--no-github'])).not.toContain('card-reviews');
+    expect(queries).toEqual([]);
+  });
 });

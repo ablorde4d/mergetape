@@ -11,8 +11,8 @@ const byId = (s: YearStats, level: Level = 'full', opts: Partial<CardOptions> = 
   Object.fromEntries(cards(s, level, { cards: 'all', ...opts }).map((c) => [c.id, c]));
 
 describe('the deck', () => {
-  it('has 21 cards and a back cover, ten of them by default', () => {
-    expect(CARD_IDS).toHaveLength(22);
+  it('has 26 cards and a back cover, ten of them by default', () => {
+    expect(CARD_IDS).toHaveLength(27);
     expect(DEFAULT_CARDS).toHaveLength(10);
     expect(DEFAULT_CARDS.every((id) => CARD_IDS.includes(id))).toBe(true);
   });
@@ -39,7 +39,7 @@ describe('the deck', () => {
 
   it('every card has a label, side tag, command line and a 7-hex fingerprint of what it shows', () => {
     for (const c of cards(sensitiveStats(), 'full', { cards: 'all', showSpend: true })) {
-      expect(c.label).toMatch(/^[A-Z0-9 '&-]+$/);
+      expect(c.label).toMatch(/^[A-Z0-9 '&.-]+$/);
       expect(c.tag).toMatch(/^(SIDE A|SIDE B|BONUS) · 2026$/);
       expect(c.command.startsWith('$ ')).toBe(true);
       expect(c.command).not.toMatch(/[\w.]+@[\w-]+\.\w|\/home\//);
@@ -133,9 +133,12 @@ describe('card copy', () => {
 
   it('magnum opus: your title, else the ticket key from standard; with no title, the commit count', () => {
     expect(byId(sensitiveStats(), 'standard')['magnum-opus']).toMatchObject({
-      label: 'YOUR MAGNUM OPUS', big: 'ACME-CORP-SECRET-42', caption: '310 commits · 16 weeks · 88 agent sessions', footer: 'Apr 1 → Jul 15',
-      track: 'Magnum opus: ACME-CORP-SECRET-42',
+      label: 'YOUR MAGNUM OPUS', big: 'ACME-CORP-SECRET-42', caption: '310 commits · 16 weeks · 88 agent sessions',
+      footer: 'Apr 1 → Jul 15 · CANARY-TICKET-PROJECT', track: 'Magnum opus: ACME-CORP-SECRET-42',
     });
+    // The ticket title from a --tickets file is free text: full only.
+    expect(byId(sensitiveStats(), 'standard')['magnum-opus']!.lines).toBeUndefined();
+    expect(byId(sensitiveStats(), 'full')['magnum-opus']!.lines).toEqual([{ accent: 'ACME-CORP-SECRET-42', text: 'CANARY-TICKET-TITLE settings rework' }]);
     const untitled = byId(sensitiveStats(), 'minimal')['magnum-opus']!;
     expect(untitled).toMatchObject({
       label: 'YOUR MAGNUM OPUS', big: '310 commits', caption: 'one project · 16 weeks · 88 agent sessions', footer: 'Apr 1 → Jul 15',
@@ -148,6 +151,48 @@ describe('card copy', () => {
     const st = sensitiveStats();
     st.magnumOpus = { ...st.magnumOpus!, sessions: null };
     expect(byId(st, 'minimal')['magnum-opus']!.caption).toBe('one project · 16 weeks');
+  });
+
+  it('tickets: shipped and the share with agents; project names from standard', () => {
+    expect(byId(sensitiveStats(), 'minimal').tickets).toMatchObject({
+      label: 'TICKETS SHIPPED', big: '120', caption: 'tickets shipped · 70% with your agents', side: 'A', track: '120 tickets shipped',
+    });
+    expect(byId(sensitiveStats(), 'minimal').tickets!.lines).toBeUndefined();
+    expect(byId(sensitiveStats(), 'standard').tickets!.lines).toEqual([
+      { text: 'CANARY-TICKET-PROJECT', value: '70 tickets' }, { text: 'Web', value: '50 tickets' },
+    ]);
+  });
+
+  it('cycle: the median days, and where it was counted from', () => {
+    expect(c.cycle).toMatchObject({ label: 'FROM TICKET TO MERGE', big: '3.5 days', caption: 'median from started (or created) to done', footer: 'over 110 tickets' });
+    const st = sensitiveStats();
+    st.tickets = { ...st.tickets!, medianDays: 1, fromCreated: 0 };
+    expect(byId(st).cycle).toMatchObject({ big: '1 day', caption: 'median from started to done' });
+    st.tickets = { ...st.tickets!, fromCreated: 110 };
+    expect(byId(st).cycle!.caption).toBe('median from created to done');
+    st.tickets = { ...st.tickets!, medianDays: null };
+    expect(byId(st).cycle).toBeUndefined();
+  });
+
+  it('bug-feature: bugs to features from labels, skipped when neither shows up', () => {
+    expect(c['bug-feature']).toMatchObject({ big: '40 : 60', caption: 'bugs fixed : features shipped · 40% bugs' });
+    expect(c['bug-feature']!.visual).toEqual({ kind: 'split', parts: [{ label: 'bugs', value: 40 }, { label: 'features', value: 60, faded: true }] });
+    const st = sensitiveStats();
+    st.tickets = { ...st.tickets!, bugs: 0, features: 0 };
+    expect(byId(st)['bug-feature']).toBeUndefined();
+  });
+
+  it('reviews: the pull requests you reviewed, and each agent that reviewed yours', () => {
+    expect(byId(sensitiveStats(), 'minimal').reviews).toMatchObject({
+      label: 'REVIEWS', big: '1,532', caption: 'pull requests you reviewed · Copilot reviewed 210 of yours', side: 'A', track: '1,532 reviews given',
+      lines: [{ text: 'Copilot', value: '210 pull requests of yours' }, { text: 'Codex', value: '1 pull request of yours' }],
+    });
+    const st = sensitiveStats();
+    st.reviews = { given: 1, agentReviewedPrs: [] };
+    expect(byId(st).reviews).toMatchObject({ big: '1', caption: 'pull request you reviewed' });
+    expect(byId(st).reviews!.lines).toBeUndefined();
+    st.reviews = { given: 0, agentReviewedPrs: [] };
+    expect(byId(st).reviews).toBeUndefined();
   });
 
   it('musician: the artist, and the two runners-up with their scores, or archetypes with --no-artists', () => {
@@ -201,7 +246,7 @@ describe('card copy', () => {
       agentsCredited: [], topModels: [], activeDays: 0, longestStreak: null, busiestMonth: null, latestNight: null, topLanguages: [],
       topAreas: [], repos: [], agentSessions: null, minutesPerCommit: null, daysElapsed: 1, biggestDay: null, goldenHour: null, nightOwl: null,
       weeklyGrid: [], genre: [], remixes: 0, openingClosing: null, modelDebuts: [], orchestra: null, studioTime: null, prompts: null,
-      lines: null, bSides: null, spend: null, bandRoles: [], magnumOpus: null,
+      lines: null, bSides: null, spend: null, bandRoles: [], magnumOpus: null, tickets: null, reviews: null, projects: null,
     };
     expect(cards(s, 'full', { cards: 'all', showSpend: true })).toEqual([]);
   });

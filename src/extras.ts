@@ -1,6 +1,6 @@
 import { runGit } from './connectors/git.js';
 import { parseGithubRemote, resolveToken, viewerLogin, type GithubDeps } from './connectors/github.js';
-import { countBSides, mergedPrFiles, type RepoRef } from './connectors/githubExtras.js';
+import { countBSides, countReviews, mergedPrFiles, publicRepoRefs, type RepoRef, type Reviews } from './connectors/githubExtras.js';
 import type { Identity } from './identity.js';
 import { isPartialClone, localLineRows, rowsFromFiles, sumRows, topContributors, type Contributors, type Lines, type NumstatRow } from './lines.js';
 
@@ -61,6 +61,39 @@ export async function readBSides(
     return await countBSides({ repos, login: a.login, year, token: a.token }, deps);
   } catch (err) {
     caveat('Closed pull requests could not be counted; the B-sides card is skipped', (err as Error).message);
+    return null;
+  }
+}
+
+/**
+ * The repository paths GitHub says are public, looked up once per run. Repos not on GitHub, no token,
+ * or any error: private.
+ */
+export async function readPublicRepos(repoPaths: string[], access: () => Promise<GithubAccess | null>, deps: GithubDeps): Promise<Set<string>> {
+  const refs = await Promise.all(repoPaths.map(repoRef));
+  const onGithub = repoPaths.flatMap((p, i) => (refs[i] ? [{ path: p, ref: refs[i]! }] : []));
+  if (onGithub.length === 0) return new Set();
+  const a = await access();
+  if (!a) return new Set();
+  const open = await publicRepoRefs(onGithub.map((x) => x.ref), a.token, deps);
+  return new Set(onGithub.filter((_, i) => open[i]).map((x) => x.path));
+}
+
+/** Reviews you gave and your agents gave you; null when GitHub isn't available or your search fails. */
+export async function readReviews(
+  year: number,
+  access: () => Promise<GithubAccess | null>,
+  deps: GithubDeps,
+  caveat: Caveat,
+): Promise<Reviews | null> {
+  const a = await access();
+  if (!a?.login) return null;
+  try {
+    const r = await countReviews({ login: a.login, year, token: a.token }, deps);
+    if (r.failed.length) caveat('Some agent reviewers could not be searched and are left off the reviews card', r.failed.join(', '));
+    return { given: r.given, agentReviewedPrs: r.agentReviewedPrs };
+  } catch (err) {
+    caveat('Reviews could not be counted; the reviews card is skipped', (err as Error).message);
     return null;
   }
 }

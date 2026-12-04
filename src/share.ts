@@ -1,6 +1,7 @@
 import { isKnownModelLabel, KNOWN_AGENTS, KNOWN_SESSION_AGENTS } from './agents.js';
 
 export { isKnownModelLabel };
+import type { ProjectRow } from './projects.js';
 import type { YearStats } from './stats.js';
 
 export const SHARE_LEVELS = ['minimal', 'standard', 'full'] as const;
@@ -15,6 +16,7 @@ type MinimalStats = {
   agentsCredited: string[];
   topModels: YearStats['topModels'];
   activeDays: number;
+  repoCount: number;
   longestStreak: YearStats['longestStreak'];
   busiestMonth: YearStats['busiestMonth'];
   latestNight: { localTime: string; date: string; repo?: string; sha?: string } | null;
@@ -37,7 +39,10 @@ type MinimalStats = {
   bSides: number | null;
   spend?: YearStats['spend'];
   bandRoles: YearStats['bandRoles'];
-  magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key'> & { key?: string } | null;
+  magnumOpus: Omit<NonNullable<YearStats['magnumOpus']>, 'key' | 'title' | 'project'> & { key?: string; title?: string; project?: string } | null;
+  reviews: YearStats['reviews'];
+  projects: YearStats['projects'];
+  tickets: Omit<NonNullable<YearStats['tickets']>, 'projects'> & { projects?: NonNullable<YearStats['tickets']>['projects'] } | null;
   musician: YearStats['musician'];
   musicianScores: YearStats['musicianScores'];
   monthly: number[];
@@ -57,6 +62,27 @@ declare const filtered: unique symbol;
 export type Shareable = FilteredStats & { readonly [filtered]: ShareLevel };
 
 const copy = <T>(v: T): T => structuredClone(v);
+
+/**
+ * Projects at `minimal`: a repository GitHub says is public keeps its name; any other repository is
+ * "a private repo" (numbered when there are several), and folders and ticket projects are "project N".
+ * Lead agents outside the built-in list are free text and are dropped.
+ */
+function minimalProjects(p: YearStats['projects']): YearStats['projects'] {
+  if (!p) return null;
+  const hidden = p.rows.filter((r) => !(p.source === 'repos' && r.public)).length;
+  let n = 0;
+  const rows = p.rows.map((r): ProjectRow => {
+    const shown = p.source === 'repos' && r.public;
+    if (!shown) n++;
+    const name = shown ? r.name : p.source === 'repos' ? (hidden === 1 ? 'a private repo' : `private repo ${n}`) : `project ${n}`;
+    return {
+      name, public: shown, commits: r.commits, agentShare: r.agentShare, firstMonth: r.firstMonth, lastMonth: r.lastMonth,
+      leadAgent: r.leadAgent && KNOWN_AGENTS.has(r.leadAgent) ? r.leadAgent : null,
+    };
+  });
+  return { source: p.source, total: p.total, rows };
+}
 
 /** Session counts by agent, with agents outside the built-in list (free text) folded into "Other". */
 function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
@@ -110,6 +136,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     agentsCredited: s.agentsCredited.filter((a) => KNOWN_AGENTS.has(a)),
     topModels: minimalTopModels(s.topModels),
     activeDays: s.activeDays,
+    repoCount: s.repoCount,
     longestStreak: copy(s.longestStreak),
     busiestMonth: copy(s.busiestMonth),
     latestNight: s.latestNight ? { localTime: s.latestNight.localTime, date: s.latestNight.date } : null,
@@ -147,6 +174,18 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
           weeks: s.magnumOpus.weeks, weekly: copy(s.magnumOpus.weekly),
         }
       : null,
+    // Ticket counts, shares and medians only; project names wait for `standard`, titles for `full`.
+    tickets: s.tickets
+      ? {
+          completed: s.tickets.completed, withAgents: s.tickets.withAgents, medianDays: s.tickets.medianDays, timed: s.tickets.timed,
+          fromCreated: s.tickets.fromCreated, bugs: s.tickets.bugs, features: s.tickets.features,
+        }
+      : null,
+    projects: minimalProjects(s.projects),
+    // Counts, and agent names from the built-in reviewer list only.
+    reviews: s.reviews
+      ? { given: s.reviews.given, agentReviewedPrs: s.reviews.agentReviewedPrs.filter((r) => KNOWN_AGENTS.has(r.agent)).map((r) => ({ agent: r.agent, prs: r.prs })) }
+      : null,
     musician: copy(s.musician),
     musicianScores: copy(s.musicianScores),
     monthly: copy(s.monthly),
@@ -165,7 +204,13 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     out.topAreas = copy(s.topAreas);
     if (out.latestNight && s.latestNight) out.latestNight.repo = s.latestNight.repo;
     out.bandRoles = copy(s.bandRoles);
-    out.magnumOpus = copy(s.magnumOpus);
+    // Picked, not copied: the ticket title is free text and waits for `full`.
+    if (out.magnumOpus && s.magnumOpus) {
+      out.magnumOpus.key = s.magnumOpus.key;
+      if (s.magnumOpus.project) out.magnumOpus.project = s.magnumOpus.project;
+    }
+    if (out.tickets && s.tickets) out.tickets.projects = copy(s.tickets.projects);
+    out.projects = copy(s.projects);
   }
   return out as Shareable;
 }

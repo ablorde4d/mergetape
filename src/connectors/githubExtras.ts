@@ -1,3 +1,4 @@
+import { AGENT_REVIEWERS } from '../agents.js';
 import { CONCURRENCY, gql, mapLimit, type GithubDeps } from './github.js';
 
 export type RepoRef = { owner: string; name: string };
@@ -90,4 +91,53 @@ export async function mergedPrFiles(
     truncatedPrs: results.reduce((a, x) => a + x.truncated, 0),
     cappedMonths: results.filter((x) => x.capped).length,
   };
+}
+
+export type Reviews = { given: number; agentReviewedPrs: { agent: string; prs: number }[] };
+
+/**
+ * Reviews across GitHub, by search count only (exact even past the 1,000-result cap): pull requests
+ * created in the year that you reviewed and didn't open, and for each known agent reviewer, your pull
+ * requests it reviewed. One search for yours plus one per agent. A failed agent search is skipped and
+ * named in `failed`; a failed search for yours throws.
+ */
+export async function countReviews(
+  input: { login: string; year: number; token: string },
+  deps: Deps = {},
+): Promise<Reviews & { failed: string[] }> {
+  const call = caller(deps, input.token);
+  const window = `created:${input.year}-01-01..${input.year}-12-31`;
+  const count = async (q: string) => Number(((await call(COUNT_QUERY, { q })).data!.search as { issueCount?: number }).issueCount ?? 0);
+  const given = await count(`is:pr reviewed-by:${input.login} -author:${input.login} ${window}`);
+  const failed: string[] = [];
+  const byAgent = new Map<string, number>();
+  await mapLimit([...AGENT_REVIEWERS], CONCURRENCY, async (r) => {
+    try {
+      const n = await count(`is:pr author:${input.login} reviewed-by:${r.login} ${window}`);
+      if (n > 0) byAgent.set(r.agent, (byAgent.get(r.agent) ?? 0) + n);
+    } catch {
+      failed.push(r.login);
+    }
+  });
+  const agentReviewedPrs = [...byAgent].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([agent, prs]) => ({ agent, prs }));
+  return { given, agentReviewedPrs, failed: failed.sort() };
+}
+
+const VISIBILITY_QUERY = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { isPrivate } }';
+
+/**
+ * Which of these repositories GitHub says are public, one small query each. Anything GitHub doesn't
+ * answer for (no access, not found, an error) counts as private.
+ */
+export async function publicRepoRefs(repos: RepoRef[], token: string, deps: Deps = {}): Promise<boolean[]> {
+  const fetchImpl = deps.fetch ?? fetch;
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  return mapLimit(repos, CONCURRENCY, async (r) => {
+    try {
+      const body = await gql(fetchImpl, sleep, token, VISIBILITY_QUERY, { owner: r.owner, name: r.name });
+      return (body.data!.repository as { isPrivate?: unknown }).isPrivate === false;
+    } catch {
+      return false;
+    }
+  });
 }

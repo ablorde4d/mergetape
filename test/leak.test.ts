@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, renameSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../src/cards.js';
 import { main } from '../src/cli.js';
+import { subjectHash, subjectKey } from '../src/sessionCredit.js';
 import { makeRepo, type FixtureCommit } from './helpers/fixtureRepo.js';
 
 /**
@@ -14,12 +15,12 @@ import { makeRepo, type FixtureCommit } from './helpers/fixtureRepo.js';
 /** Never shared below full. */
 const ALWAYS_PRIVATE = [
   'canary-subject', 'canary-branch', 'canary-first-prompt', 'canary-pr-title', 'canary-model-x', 'canary-project',
-  'canary-parent', 'canary-repo-dir', 'canary-trunk', 'canary-prfile',
+  'canary-parent', 'canary-repo-dir', 'canary-trunk', 'canary-prfile', 'canary-ticket-title',
 ];
 /** Shared from standard: repo and folder names, and model labels from co-author lines. */
 const MINIMAL_ONLY = ['canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-area'];
 /** Ticket ids and custom agent names are allowed from standard. */
-const STANDARD_OK = ['canarytix-77', 'canarytoolz'];
+const STANDARD_OK = ['canarytix-77', 'canarytoolz', 'canary-ticket-project'];
 
 function capture() {
   let out = '';
@@ -32,13 +33,26 @@ const git = (cwd: string, args: string[]) => execFileSync('git', args, { cwd, st
  * `partial`: the main repo is a blob-less clone, so lines of code come from your merged pull
  * requests' files on GitHub (with a canary title and file path) instead of local numstat.
  */
-async function setup({ partial = false } = {}) {
+async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {}) {
   const base = mkdtempSync(join(tmpdir(), 'mergetape-leak-'));
+  // A tickets file whose opus ticket carries a title (full only) and a project (from standard).
+  const ticketsFile = join(base, tickets === 'csv' ? 'tickets.csv' : 'tickets.jsonl');
+  writeFileSync(
+    ticketsFile,
+    tickets === 'csv'
+      ? 'Issue key,Summary,Issue Type,Assignee,Created,Resolved,Project name\n' +
+          'CANARYTIX-77,"CANARY-TICKET-TITLE, settings",Bug,ada@example.com,01/Mar/26 9:00 AM,10/Mar/26 5:00 PM,canary-ticket-project\n' +
+          'CANARYTIX-78,CANARY-TICKET-TITLE two,Story,ada@example.com,2026-03-01,2026-03-12,canary-ticket-project\n'
+      : [
+          { key: 'CANARYTIX-77', title: 'CANARY-TICKET-TITLE, settings', type: 'Bug', assignee: 'ada@example.com', createdAt: '2026-03-01', completedAt: '2026-03-10T17:00:00Z', project: 'canary-ticket-project' },
+          { key: 'CANARYTIX-78', title: 'CANARY-TICKET-TITLE two', type: 'Story', assignee: 'ada@example.com', createdAt: '2026-03-01', completedAt: '2026-03-12', project: 'canary-ticket-project' },
+        ].map((t) => JSON.stringify(t)).join('\n'),
+  );
   const parent = join(base, 'CANARY-PARENT');
   mkdirSync(parent);
   const ada = { author: 'Ada Example', email: 'ada@example.com' };
   const commits: FixtureCommit[] = [
-    { ...ada, date: '2026-01-02T01:00:00+00:00', message: 'feat: CANARY-SUBJECT opening CANARYTIX-77', files: { 'a.ts': '1\n2\n' } },
+    { ...ada, date: '2026-01-02T01:00:00+00:00', message: OPENING, files: { 'a.ts': '1\n2\n' } },
     ...Array.from({ length: 6 }, (_, i): FixtureCommit => ({
       ...ada, date: `2026-03-0${i + 1}T10:00:00+00:00`, message: `fix: CANARYTIX-77 CANARY-SUBJECT ${i}`, files: { [`canary-area/b${i}.ts`]: 'x\n' },
     })),
@@ -102,7 +116,7 @@ async function setup({ partial = false } = {}) {
     const out = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-out-')), 'o');
     const c = capture();
     const code = await main(
-      ['--repo', repo, '--repo', second, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--out', out, ...extra],
+      ['--repo', repo, '--repo', second, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--out', out, '--tickets', ticketsFile, ...extra],
       { HOME: join(base, 'home'), GITHUB_TOKEN: 't' },
       c.io,
       deps,
@@ -111,8 +125,18 @@ async function setup({ partial = false } = {}) {
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     return { text: (c.out + html + JSON.stringify(cards)).toLowerCase(), html, stdout: c.out };
   };
-  return { run, prFilesRead: () => prFilesRead };
+  // `mergetape export` on the same machine; the archive says session s1 ran the opening commit.
+  const exportFile = async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-export-')), 'sessions.jsonl');
+    const commitMessages = async (_home: string, ids: string[]) =>
+      new Map(ids.filter((id) => id === 's1').map((id) => [id, new Set([subjectKey(OPENING)])]));
+    expect(await main(['export', '--year', '2026', '--out', file], { HOME: join(base, 'home') }, capture().io, { ...deps, commitMessages })).toBe(0);
+    return readFileSync(file, 'utf8');
+  };
+  return { run, prFilesRead: () => prFilesRead, exportFile, base };
 }
+
+const OPENING = 'feat: CANARY-SUBJECT opening CANARYTIX-77';
 
 describe('v0.2 leak test, end to end', () => {
   it.each([false, true])('minimal (partial clone: %s): no free-text canary of any kind', async (partial) => {
@@ -122,6 +146,11 @@ describe('v0.2 leak test, end to end', () => {
       expect([...ALWAYS_PRIVATE, ...MINIMAL_ONLY, ...STANDARD_OK].filter((x) => r.text.includes(x))).toEqual([]);
     }
     expect(prFilesRead() > 0).toBe(partial);
+    // Positive control: the albums card did render, from the tickets file's projects, so its names were scanned.
+    const r = await run('minimal');
+    expect(r.html).toContain('YOUR ALBUMS');
+    expect(r.html).toContain('from ticket projects');
+    expect(r.html).toContain('project 1');
   });
 
   it.each([false, true])('standard (partial clone: %s): ticket ids, names and labels may show, nothing else', async (partial) => {
@@ -129,13 +158,15 @@ describe('v0.2 leak test, end to end', () => {
     const r = await run('standard', ['--show-spend']);
     expect(ALWAYS_PRIVATE.filter((x) => r.text.includes(x))).toEqual([]);
     expect(r.text).toContain('canarytix-77');
+    expect(r.text).toContain('canary-ticket-project');
+    expect(r.html).toContain('TICKETS SHIPPED');
     expect(r.text).not.toContain('login-2');
   });
 
   it.each([false, true])('full (partial clone: %s): the canaries do reach the output, so the scan can see them', async (partial) => {
     const { run } = await setup({ partial });
     const r = await run('full');
-    for (const x of ['canary-subject', 'canary-trunk', 'canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model']) expect(r.text).toContain(x);
+    for (const x of ['canary-subject', 'canary-trunk', 'canary-remote-repo', 'canary-local-dir', 'canary-coauthor-model', 'canary-ticket-title']) expect(r.text).toContain(x);
     expect(r.text).toContain(partial ? 'canary-prfile/' : 'canary-area/');
   });
 
@@ -155,5 +186,89 @@ describe('v0.2 leak test, end to end', () => {
     const r = await run('minimal', ['--opus-title', 'The Settings Saga', '--no-artists']);
     expect(r.html).toContain('The Settings Saga');
     expect(r.html).not.toMatch(/Daft Punk|Quincy Jones|Prince|Taylor Swift|The Weeknd|Dolly Parton/);
+  });
+});
+
+describe('tickets from a JSON-lines file', () => {
+  it('follow the same sharing rules as a CSV export', async () => {
+    const { run } = await setup({ tickets: 'jsonl' });
+    const min = await run('minimal');
+    expect([...ALWAYS_PRIVATE, ...MINIMAL_ONLY, ...STANDARD_OK].filter((x) => min.text.includes(x))).toEqual([]);
+    expect(min.html).toContain('TICKETS SHIPPED');
+    const std = await run('standard');
+    expect(ALWAYS_PRIVATE.filter((x) => std.text.includes(x))).toEqual([]);
+    expect(std.text).toContain('canary-ticket-project');
+    expect((await run('full')).text).toContain('canary-ticket-title');
+  });
+});
+
+describe('export file leak scan', () => {
+  it('holds no prompt text, branch name, folder path, hostname or commit subject, but does hold ticket keys and subject hashes', async () => {
+    const { exportFile, base } = await setup();
+    const text = await exportFile();
+    const lower = text.toLowerCase();
+    expect(['canary-subject', 'canary-branch', 'canary-first-prompt', 'canary-project', 'canary-parent', 'please fix the bug'].filter((x) => lower.includes(x))).toEqual([]);
+    expect(text).not.toContain(base);
+    expect(lower).not.toContain(hostname().toLowerCase());
+    // Positive control: the scan reads a file that did get the session data.
+    expect(text).toContain('CANARYTIX-77');
+    expect(text).toContain(subjectHash(subjectKey(OPENING)));
+    expect(text.trim().split('\n')).toHaveLength(54);
+  });
+});
+
+describe('projects card names at minimal', () => {
+  const ada = { author: 'Ada Example', email: 'ada@example.com' };
+  async function repos() {
+    const base = mkdtempSync(join(tmpdir(), 'mergetape-leak-projects-'));
+    const make = async (dir: string, remote: string | null, folder: string) => {
+      const path = join(base, dir);
+      renameSync(await makeRepo([{ ...ada, date: '2026-03-01T10:00:00+00:00', message: 'feat: x', files: { [`${folder}/a.ts`]: '1' } }]), path);
+      if (remote) git(path, ['remote', 'add', 'origin', remote]);
+      return path;
+    };
+    return {
+      pub: await make('canary-public-repo', 'git@github.com:example-org/canary-public-repo.git', 'canary-folder-one'),
+      priv: await make('canary-private-repo', 'git@github.com:example-org/canary-private-repo.git', 'canary-folder-two'),
+      local: await make('canary-local-only', null, 'canary-folder-three'),
+    };
+  }
+  const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+    const { query, variables } = JSON.parse(String(init!.body)) as { query: string; variables: Record<string, string> };
+    if (query.includes('isPrivate')) return new Response(JSON.stringify({ data: { repository: { isPrivate: variables.name !== 'canary-public-repo' } } }), { status: 200 });
+    if (query.includes('viewer')) return new Response(JSON.stringify({ data: { viewer: { login: 'ada-example' } } }), { status: 200 });
+    if (query.includes('search')) return new Response(JSON.stringify({ data: { search: { issueCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }), { status: 200 });
+    return new Response(JSON.stringify({ data: { repository: {} } }), { status: 200 });
+  };
+  const run = async (repoPaths: string[], share: string, extra: string[] = []) => {
+    const out = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-out-')), 'o');
+    const c = capture();
+    let cards: Card[] = [];
+    const code = await main(
+      [...repoPaths.flatMap((r) => ['--repo', r]), '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--no-agents', '--out', out, ...extra],
+      { GITHUB_TOKEN: 't' }, c.io, { fetch: fetchImpl as unknown as typeof fetch, runGh: async () => null, sleep: async () => {}, onCards: (k: Card[]) => (cards = k) },
+    );
+    expect(code).toBe(0);
+    return { text: (c.out + readFileSync(join(out, 'index.html'), 'utf8') + JSON.stringify(cards)).toLowerCase(), cards };
+  };
+
+  it('names a public repo, never a private or local one, a folder or (with --no-github) anything', async () => {
+    const r = await repos();
+    const min = await run([r.pub, r.priv, r.local], 'minimal');
+    expect(min.cards.map((k) => k.id)).toContain('projects');
+    expect(min.text).toContain('canary-public-repo');
+    expect(['canary-private-repo', 'canary-local-only', 'canary-folder'].filter((x) => min.text.includes(x))).toEqual([]);
+    const off = await run([r.pub, r.priv, r.local], 'minimal', ['--no-github']);
+    expect(off.cards.map((k) => k.id)).toContain('projects');
+    expect(['canary-public-repo', 'canary-private-repo', 'canary-local-only', 'canary-folder'].filter((x) => off.text.includes(x))).toEqual([]);
+    const std = await run([r.pub, r.priv, r.local], 'standard');
+    for (const x of ['canary-public-repo', 'canary-private-repo', 'canary-local-only']) expect(std.text).toContain(x);
+  });
+
+  it('a single repo: its folders are "project N" at minimal and named from standard', async () => {
+    const r = await repos();
+    expect((await run([r.pub], 'minimal')).text).not.toContain('canary-folder');
+    const std = await run([r.pub], 'standard');
+    expect(std.cards.find((k) => k.id === 'projects')!.big).toBe('canary-folder-one');
   });
 });
