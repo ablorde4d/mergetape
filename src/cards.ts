@@ -451,15 +451,15 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
 
   if (s.magnumOpus) {
     const m = s.magnumOpus;
-    // The title is yours (--opus-title) or, from standard, the ticket key. Without one the commit
-    // count is the headline.
-    const title = opts.opusTitle?.trim() || m.key || null;
+    // At full the ticket's real name leads (the share filter only passes it at full); below that, your
+    // own --opus-title, else from standard the ticket key; with none, the commit count is the headline.
+    const title = m.title || opts.opusTitle?.trim() || m.key || null;
     const rest = [plural(m.weeks, 'week'), m.sessions === null ? null : plural(m.sessions, 'agent session'), m.open ? 'still in progress' : null];
     const big = title ?? plural(m.commits, 'commit');
     out.push({
       id: 'magnum-opus', label: 'YOUR MAGNUM OPUS', command: '$ git log --grep=<ticket> | agentsview sessions --branch=<ticket>',
       big, caption: [title ? plural(m.commits, 'commit') : 'one project', ...rest].filter(Boolean).join(' · '),
-      ...(m.title ? { lines: [{ accent: m.key ?? 'ticket', text: m.title }] } : {}),
+      ...(m.title && m.key ? { lines: [{ accent: 'ticket', text: m.key }] } : {}),
       footer: `${shortDate(m.first)} → ${shortDate(m.last)}${m.project ? ` · ${m.project}` : ''}`, track: `Magnum opus: ${big}`,
       ...(m.weekly.length > 1 ? { visual: peakBars(m.weekly) } : {}),
     });

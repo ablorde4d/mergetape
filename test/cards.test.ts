@@ -147,7 +147,12 @@ describe('card copy', () => {
     });
     // The ticket title from a --tickets file is free text: full only.
     expect(byId(sensitiveStats(), 'standard')['magnum-opus']!.lines).toBeUndefined();
-    expect(byId(sensitiveStats(), 'full')['magnum-opus']!.lines).toEqual([{ accent: 'ACME-CORP-SECRET-42', text: 'CANARY-TICKET-TITLE settings rework' }]);
+    expect(byId(sensitiveStats(), 'full')['magnum-opus']).toMatchObject({
+      big: 'CANARY-TICKET-TITLE settings rework', lines: [{ accent: 'ticket', text: 'ACME-CORP-SECRET-42' }],
+    });
+    // At full the real ticket name beats your own title; below full your title leads.
+    expect(byId(sensitiveStats(), 'full', { opusTitle: 'The Settings Saga' })['magnum-opus']!.big).toBe('CANARY-TICKET-TITLE settings rework');
+    expect(byId(sensitiveStats(), 'standard', { opusTitle: 'The Settings Saga' })['magnum-opus']!.big).toBe('The Settings Saga');
     const untitled = byId(sensitiveStats(), 'minimal')['magnum-opus']!;
     expect(untitled).toMatchObject({
       label: 'YOUR MAGNUM OPUS', big: '310 commits', caption: 'one project · 16 weeks · 88 agent sessions', footer: 'Apr 1 → Jul 15',

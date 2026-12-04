@@ -130,7 +130,8 @@ Read the minimal run's `Sources:` and `Caveats:` lines, then look at its `cards/
 **Name the magnum opus.** At `minimal` it has no name. If you can see what its ticket is about (the
 user's tracker, or the commit subjects in their repo), propose a short plain-words title with no ticket
 keys, customer names or internal IDs, e.g. "The billing rewrite", and ask before using it. Rerun every copy
-with `--opus-title "<title>"`; it shows at every level, so it must be something they're happy to post.
+with `--opus-title "<title>"`; it is the headline at `minimal` and `standard`, so it must be something
+they're happy to post. A `full` copy shows the ticket's real name instead when the tickets file has titles.
 
 Report the headline numbers and any fix in a few lines. Don't rerun without telling them why.
 
