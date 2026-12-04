@@ -125,6 +125,15 @@ describe('dedupeSessions', () => {
     expect(out).toHaveLength(2);
     expect(out.find((s) => s.sessionId === 'x')!.source).toBe('agentsview');
   });
+  it('matches agentsview ids with an "<agent>:" prefix to the bare ids the connectors read', async () => {
+    const codex = await sessions(codexConnector.collect(ctx(HOME, [])));
+    const av = await sessions(agentsviewConnector(async () => AGENTSVIEW).collect(ctx(HOME, [])));
+    expect(av.some((s) => s.sessionId === `codex:${codex[0]!.sessionId}`)).toBe(true);
+    const out = dedupeSessions([...codex, ...av]);
+    expect(out.filter((s) => s.agent === 'Codex')).toHaveLength(1);
+    expect(out.find((s) => s.agent === 'Codex')!.source).toBe('agentsview');
+  });
+
   it('keeps the first copy when agentsview did not see it', () => {
     const out = dedupeSessions([base, { ...base, source: 'codex', outputTokens: 9 }]);
     expect(out).toEqual([base]);

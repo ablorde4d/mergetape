@@ -1,6 +1,6 @@
 {"type":"meta","version":1,"exported_at":"2026-12-03T00:00:00Z"}
 {"id":"11111111-aaaa-4bbb-8ccc-000000000001","agent":"claude","started_at":"2026-03-02T10:00:00Z","ended_at":"2026-03-02T11:00:00Z","total_output_tokens":600,"project":"example-app","model_usage":{"claude-opus-5-5":{"output_tokens":300},"claude-sonnet-5-5":{"output_tokens":300}}}
-{"id":"33333333-0001","agent":"codex","started_at":"2026-04-01T10:00:00Z","ended_at":"2026-04-01T10:30:00Z","total_output_tokens":80,"project":"example-app","model_usage":{"gpt-5-codex":{"output_tokens":80}}}
+{"id":"codex:22222222-aaaa-4bbb-8ccc-000000000001","agent":"codex","started_at":"2026-04-01T10:00:00Z","ended_at":"2026-04-01T10:30:00Z","total_output_tokens":80,"project":"example-app","model_usage":{"gpt-5-codex":{"output_tokens":80}}}
 {"id":"33333333-0002","agent":"antigravity-cli","started_at":"2026-05-01T10:00:00Z","ended_at":"2026-05-01T12:00:00Z","total_output_tokens":1000,"project":"example-app","model_usage":{"gemini-3-flash":{"output_tokens":200},"gemini-3-pro":{"output_tokens":800}}}
 {"id":"33333333-0003","agent":"newtool","started_at":"2026-06-01T10:00:00Z","ended_at":null,"total_output_tokens":null,"project":null,"model_usage":null}
 {"id":"33333333-0004","agent":"claude","started_at":"2025-12-31T10:00:00Z","ended_at":"2025-12-31T11:00:00Z","total_output_tokens":5,"project":"example-app"}
