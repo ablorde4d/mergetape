@@ -112,29 +112,60 @@ describe('magnumOpus', () => {
   });
 });
 
-const base: MusicianInput = { agentShare: 0, peakAgents: 0, soloShare: 0, commits: 100, reworkShare: 0, nightShare: 0, activeShare: 0 };
+const base: MusicianInput = {
+  agentShare: 0, peakAgents: 0, soloShare: 0, commits: 100, reworkShare: 0, nightShare: 0, activeShare: 0,
+  surpriseRatio: 0, medianSessionMinutes: null, medianPrompts: null, recognisedModels: 0, bandAgents: 0,
+  testShare: 0, docsShare: 0, commitsPerActiveDay: 0, weekendShare: 0,
+};
 
 describe('musicians', () => {
-  it('has the rules in order, ending with the fallback', () => {
-    expect(MUSICIANS.map((m) => m.id)).toEqual(['duo', 'conductor', 'prolific', 'rework', 'night', 'steady', 'fallback']);
+  it('orders the rules rarest first, ending with the fallback', () => {
+    expect(MUSICIANS.map((m) => m.id)).toEqual([
+      'surprise', 'ambient', 'chameleon', 'perfectionist', 'punk', 'looper', 'songwriter', 'weekend',
+      'duo', 'conductor', 'prolific', 'rework', 'night', 'steady', 'fallback',
+    ]);
+    expect(MUSICIANS.find((m) => m.id === 'surprise')).toMatchObject({ artist: 'Beyoncé', archetype: 'The Surprise Drop', why: 'No warning. One day, the whole album.' });
+    expect(MUSICIANS.find((m) => m.id === 'weekend')).toMatchObject({ artist: 'Bruce Springsteen', archetype: 'The Weekend Warrior' });
   });
 
   it.each([
-    ['duo', { agentShare: 0.6 }, true],
-    ['duo', { agentShare: 0.59 }, false],
-    ['conductor', { peakAgents: 10 }, true],
-    ['conductor', { peakAgents: 9 }, false],
-    ['prolific', { soloShare: 0.7, commits: 2000 }, true],
-    ['prolific', { soloShare: 0.9, commits: 1999 }, false],
-    ['rework', { reworkShare: 0.5 }, true],
-    ['rework', { reworkShare: 0.49 }, false],
-    ['night', { nightShare: 0.25 }, true],
-    ['night', { nightShare: 0.2 }, false],
-    ['steady', { activeShare: 0.8 }, true],
-    ['steady', { activeShare: 0.79 }, false],
-  ] as const)('%s fires: %j → %s', (id, over, fires) => {
+    ['duo', { agentShare: 0.6 }, { agentShare: 0.59 }],
+    ['conductor', { peakAgents: 10 }, { peakAgents: 9 }],
+    ['prolific', { soloShare: 0.7, commits: 2000 }, { soloShare: 0.69, commits: 2000 }],
+    ['rework', { reworkShare: 0.5 }, { reworkShare: 0.49 }],
+    ['night', { nightShare: 0.25 }, { nightShare: 0.24 }],
+    ['steady', { activeShare: 0.8 }, { activeShare: 0.79 }],
+    ['surprise', { surpriseRatio: 10 }, { surpriseRatio: 9.9 }],
+    ['ambient', { medianSessionMinutes: 180, medianPrompts: 6 }, { medianSessionMinutes: 179, medianPrompts: 6 }],
+    ['ambient', { medianSessionMinutes: 180, medianPrompts: 6 }, { medianSessionMinutes: 180, medianPrompts: 6.5 }],
+    ['chameleon', { recognisedModels: 8 }, { recognisedModels: 7 }],
+    ['chameleon', { bandAgents: 3 }, { bandAgents: 2 }],
+    ['perfectionist', { testShare: 0.25 }, { testShare: 0.24 }],
+    ['punk', { commitsPerActiveDay: 40 }, { commitsPerActiveDay: 39.9 }],
+    ['looper', { medianPrompts: 15 }, { medianPrompts: 14.5 }],
+    ['songwriter', { docsShare: 0.15 }, { docsShare: 0.14 }],
+    ['weekend', { weekendShare: 0.35 }, { weekendShare: 0.34 }],
+  ] as const)('%s fires at %j and not at %j', (id, at, below) => {
     const rule = MUSICIANS.find((m) => m.id === id)!;
-    expect(rule.test({ ...base, ...over }) > 0).toBe(fires);
+    expect(rule.test({ ...base, ...at })).toBeGreaterThanOrEqual(1);
+    expect(rule.test({ ...base, ...below })).toBe(0);
+  });
+
+  it('prolific needs 2,000 commits; ambient needs both a long median session and few prompts', () => {
+    expect(MUSICIANS.find((m) => m.id === 'prolific')!.test({ ...base, soloShare: 0.9, commits: 1999 })).toBe(0);
+    expect(MUSICIANS.find((m) => m.id === 'ambient')!.test({ ...base, medianSessionMinutes: 600, medianPrompts: null })).toBe(0);
+  });
+
+  it('caps every score at 2, so a 30-agent conductor ties a 2× duo and the rarer rule (duo) wins', () => {
+    const conductor = MUSICIANS.find((m) => m.id === 'conductor')!;
+    expect(conductor.test({ ...base, peakAgents: 30 })).toBe(2);
+    expect(matchMusician({ ...base, peakAgents: 30, agentShare: 1.2 })).toEqual({ id: 'duo', runnerUp: 'conductor' });
+    // Below the cap the duo (1 / 0.6 = 1.67) loses to the capped conductor (2).
+    expect(matchMusician({ ...base, peakAgents: 30, agentShare: 1 })).toEqual({ id: 'conductor', runnerUp: 'duo' });
+  });
+
+  it('a capped tie goes to the earlier (rarer) rule in the table', () => {
+    expect(matchMusician({ ...base, weekendShare: 0.9, surpriseRatio: 50 })).toEqual({ id: 'surprise', runnerUp: 'weekend' });
   });
 
   it('scores every rule that fired, best first, for the card', () => {
@@ -149,19 +180,35 @@ describe('musicians', () => {
     expect(matchMusician({ ...base, agentShare: 0.9, nightShare: 0.3 })).toEqual({ id: 'duo', runnerUp: 'night' });
   });
 
-  it('ties go to the earlier rule; nothing fired means the session musician, alone', () => {
-    expect(matchMusician({ ...base, agentShare: 0.6, peakAgents: 10 })).toEqual({ id: 'duo', runnerUp: 'conductor' });
+  it('nothing fired means the session musician, alone', () => {
     expect(matchMusician(base)).toEqual({ id: 'fallback', runnerUp: null });
   });
 });
 
 describe('computeStats wiring', () => {
+  it('feeds the new rules from counts only: tests, docs, weekends, the surprise drop, sessions', () => {
+    const day = (d: string, subject: string) => ac(`2026-03-${d}T10:00:00Z`, subject);
+    // Wed 4 March: 30 test commits; one docs commit on each of 9 other weekdays.
+    const commits = [
+      ...Array.from({ length: 30 }, () => day('04', 'test: x')),
+      ...['02', '03', '05', '06', '09', '10', '11', '12', '13'].map((d) => day(d, 'docs: y')),
+    ];
+    const sessions = Array.from({ length: 30 }, (_, i) => s(['Claude', 'Codex', 'Gemini'][i % 3]!, 200, { prompts: 4, firstMessage: 'x' }));
+    const st = computeStats({ year: 2026, commits, sessions, caveats: [], now: new Date('2026-12-31T00:00:00Z') });
+    const ids = st.musicianScores.map((x) => x.id);
+    // perfectionist: 30/39 tests; songwriter: 9/39 docs; ambient: 200-minute sessions, 4 prompts;
+    // chameleon: three agents with 10 sessions each; surprise: 30 on one day vs 3.9 a day (7.7×, not yet 10).
+    expect(ids).toEqual(expect.arrayContaining(['perfectionist', 'songwriter', 'ambient', 'chameleon']));
+    expect(ids).not.toContain('surprise');
+    expect(ids).not.toContain('weekend');
+  });
+
   it('adds band roles, magnum opus and the musician', () => {
     const commits = Array.from({ length: 4 }, (_, i) => ac(`2026-01-0${i + 1}T10:00:00Z`, i < 3 ? 'fix: EX-9' : 'feat: x'));
     const st = computeStats({ year: 2026, commits, sessions: [], caveats: [], now: new Date('2026-01-05T00:00:00Z') });
     expect(st.magnumOpus).toMatchObject({ key: 'EX-9', commits: 3 });
     expect(st.bandRoles).toEqual([]);
-    // rework: 75% fixes / 50% = 1.5; steady: 4 active days of 4 elapsed / 80% = 1.25.
-    expect(st.musician).toEqual({ id: 'rework', runnerUp: 'steady' });
+    // rework: 75% fixes / 50% = 1.5; weekend: 2 of 4 commits on Sat 3 and Sun 4 Jan / 35% = 1.43.
+    expect(st.musician).toEqual({ id: 'rework', runnerUp: 'weekend' });
   });
 });

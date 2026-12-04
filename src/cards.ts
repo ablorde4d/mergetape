@@ -378,12 +378,13 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   };
   const winner = MUSICIANS.find((m) => m.id === s.musician.id);
   if (winner && c.total > 0) {
+    const runnerUp = who(s.musician.runnerUp);
     const best = s.musicianScores[0]?.score ?? 0;
     const runnersUp = s.musicianScores.filter((x) => x.id !== winner.id).slice(0, 2);
     out.push({
       id: 'musician', label: "THE MUSICIAN YOU'RE MOST LIKE", command: '$ mergetape --match musician',
       big: who(winner.id)!, caption: winner.why,
-      lines: [{ accent: 'archetype', text: winner.archetype }],
+      lines: [{ accent: 'archetype', text: winner.archetype }, ...(runnerUp ? [{ accent: 'with a touch of', text: runnerUp }] : [])],
       ...(runnersUp.length && best > 0
         ? { visual: { kind: 'meters' as const, rows: runnersUp.map((x) => ({ label: who(x.id)!, value: x.score / best, note: `${x.score.toFixed(2)}×` })) } }
         : {}),

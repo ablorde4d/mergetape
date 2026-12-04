@@ -6,8 +6,9 @@ import {
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
-import { bandRoles, magnumOpus, type BandRole, type MagnumOpus } from './deckStats.js';
-import { matchMusician, musicianScores } from './musicians.js';
+import { bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
+import { isKnownModelLabel } from './agents.js';
+import { matchMusician, musicianScores, type MusicianInput } from './musicians.js';
 import { daysElapsed, isTopLevel, peakConcurrency, promptStats, span, summedHours } from './sessionStats.js';
 
 export type YearStats = {
@@ -220,7 +221,15 @@ export function computeStats(input: {
   const genre = genreOf(mine);
   const prefixPct = (p: string) => genre.find((g) => g.prefix === p)?.pct ?? 0;
   const owl = nightOwl(mine);
-  const musicianInput = {
+  const peakDay = biggestDay(mine);
+  const perActiveDay = days.size ? total / days.size : 0;
+  const prefixed = 100 - prefixPct('other');
+  const minutes = topSessions.map(span).filter((x): x is [number, number] => x !== null).map(([a, b]) => (b - a) / 60_000);
+  const prompts = topSessions.map((s) => s.prompts).filter((p): p is number => typeof p === 'number');
+  const perAgent = new Map<string, number>();
+  for (const s of topSessions) bump(perAgent, s.agent);
+  const weekend = mine.filter((c) => [0, 6].includes(new Date(`${localDate(c.authoredAt)}T00:00:00Z`).getUTCDay())).length;
+  const musicianInput: MusicianInput = {
     agentShare: share(commits.withAgents + commits.agentAuthored),
     peakAgents: topPeak?.peak ?? 0,
     soloShare: share(commits.solo),
@@ -228,9 +237,17 @@ export function computeStats(input: {
     reworkShare: (prefixPct('fix') + prefixPct('refactor') + prefixPct('revert')) / 100,
     nightShare: share(owl?.commits ?? 0),
     activeShare: days.size / daysElapsed(input.year, now),
+    surpriseRatio: peakDay && perActiveDay ? peakDay.commits / perActiveDay : 0,
+    medianSessionMinutes: median(minutes),
+    medianPrompts: median(prompts),
+    recognisedModels: [...knownModels].filter(isKnownModelLabel).length,
+    bandAgents: [...perAgent.values()].filter((n) => n >= 10).length,
+    testShare: prefixed > 0 ? prefixPct('test') / prefixed : 0,
+    docsShare: prefixed > 0 ? prefixPct('docs') / prefixed : 0,
+    commitsPerActiveDay: perActiveDay,
+    weekendShare: share(weekend),
   };
   const musician = matchMusician(musicianInput);
-  const peakDay = biggestDay(mine);
 
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 

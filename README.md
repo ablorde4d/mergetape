@@ -93,18 +93,27 @@ Sessions are capped at 12 hours each, so a session resumed days later doesn't co
 ### The musician you're most like
 
 An ordered rule table in [`src/musicians.ts`](src/musicians.ts). Each rule scores how far past its
-threshold you are (value ÷ threshold); the highest wins, ties go to the earlier rule, and a second rule
-that fired shows as "with a touch of …".
+threshold you are (value ÷ threshold, capped at 2, so no unbounded number can dominate); the highest
+wins, a tie at the same score goes to the rarer rule (earlier in the table), and the next rule that
+fired shows as "with a touch of …". Every input is a count, share or duration.
 
-| Artist | Archetype | When |
-|---|---|---|
-| Daft Punk | The Human-Robot Duo | 60%+ of your commits made with or by your agents |
-| Quincy Jones | The Conductor | 10+ agents at once |
-| Prince | The One-Person Band | 2,000+ commits, 70%+ of them solo |
-| Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits or more |
-| The Weeknd | The Night Shift | a quarter of your commits between midnight and 5 AM |
-| Dolly Parton | The Steady Hand | commits on 80%+ of the days so far |
-| — | The Session Musician | everyone else |
+| Order | Artist | Archetype | When |
+|---|---|---|---|
+| 1 | Beyoncé | The Surprise Drop | biggest day ≥ 10 × your average commits per active day |
+| 2 | Brian Eno | The Ambient Producer | median top-level session ≥ 180 min and median prompts per session ≤ 6 |
+| 3 | David Bowie | The Chameleon | ≥ 8 distinct recognised models in co-author lines, or ≥ 3 agents with ≥ 10 sessions each |
+| 4 | Steely Dan | The Perfectionist | `test` is ≥ 25% of your prefixed commits |
+| 5 | Ramones | The Three-Chord Punk | ≥ 40 commits per active day on average |
+| 6 | Ed Sheeran | The Loop Pedal | median prompts per top-level session ≥ 15 |
+| 7 | Bob Dylan | The Songwriter | `docs` is ≥ 15% of your prefixed commits |
+| 8 | Bruce Springsteen | The Weekend Warrior | ≥ 35% of your commits on a Saturday or Sunday |
+| 9 | Daft Punk | The Human-Robot Duo | ≥ 60% of your commits made with or by your agents |
+| 10 | Quincy Jones | The Conductor | ≥ 10 agents at once |
+| 11 | Prince | The One-Person Band | ≥ 2,000 commits, ≥ 70% of them solo |
+| 12 | Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits or more |
+| 13 | The Weeknd | The Night Shift | a quarter of your commits between midnight and 5 AM |
+| 14 | Dolly Parton | The Steady Hand | commits on ≥ 80% of the days so far |
+| — | — | The Session Musician | everyone else |
 
 Artists are named only: no images or logos, and nothing here implies that any artist knows of or endorses
 mergetape. Use `--no-artists` for archetypes only. New rules and better lines are welcome.

@@ -33,7 +33,7 @@ export type BandRole = {
 
 const MIN_SESSIONS = 10;
 
-function median(xs: number[]): number | null {
+export function median(xs: number[]): number | null {
   if (xs.length === 0) return null;
   const a = [...xs].sort((x, y) => x - y);
   const mid = a.length >> 1;

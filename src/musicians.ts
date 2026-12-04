@@ -11,6 +11,21 @@ export type MusicianInput = {
   reworkShare: number;
   nightShare: number;
   activeShare: number;
+  /** Biggest day's commits over the average per active day. */
+  surpriseRatio: number;
+  /** Medians over top-level sessions; null with no sessions (or no prompt counts). */
+  medianSessionMinutes: number | null;
+  medianPrompts: number | null;
+  /** Distinct recognised vendor models in co-author lines. */
+  recognisedModels: number;
+  /** Agents with at least 10 top-level sessions. */
+  bandAgents: number;
+  /** Shares of commits with a conventional prefix (feat:, fix:, …). */
+  testShare: number;
+  docsShare: number;
+  commitsPerActiveDay: number;
+  /** Share of counted commits on a Saturday or Sunday (the author's own date). */
+  weekendShare: number;
 };
 
 export type Musician = {
@@ -18,13 +33,55 @@ export type Musician = {
   artist: string | null;
   archetype: string;
   why: string;
-  /** How far past its threshold (value ÷ threshold, so ≥ 1 when it fires); 0 = no match. */
+  /** How far past its threshold (value ÷ threshold, capped at 2, so 1–2 when it fires); 0 = no match. */
   test(s: MusicianInput): number;
 };
 
-const past = (value: number, threshold: number) => (value >= threshold ? value / threshold : 0);
+/** No rule may dominate just because its number is unbounded: scores stop at 2× the threshold. */
+export const MAX_SCORE = 2;
+const past = (value: number | null, threshold: number) => (value !== null && value >= threshold ? Math.min(MAX_SCORE, value / threshold) : 0);
+/** For "at most" rules: how far under the ceiling (ceiling ÷ value, capped). */
+const under = (value: number | null, ceiling: number) =>
+  value === null || value > ceiling ? 0 : value <= 0 ? MAX_SCORE : Math.min(MAX_SCORE, ceiling / value);
 
+/** Rarest first: a tie at the same (capped) score goes to the earlier rule. */
 export const MUSICIANS: Musician[] = [
+  {
+    id: 'surprise', artist: 'Beyoncé', archetype: 'The Surprise Drop', why: 'No warning. One day, the whole album.',
+    test: (s) => past(s.surpriseRatio, 10),
+  },
+  {
+    id: 'ambient', artist: 'Brian Eno', archetype: 'The Ambient Producer', why: 'Set the system running and let it play.',
+    test: (s) => {
+      const long = past(s.medianSessionMinutes, 180);
+      const quiet = under(s.medianPrompts, 6);
+      return long && quiet ? Math.min(long, quiet) : 0;
+    },
+  },
+  {
+    id: 'chameleon', artist: 'David Bowie', archetype: 'The Chameleon', why: 'A new sound every era.',
+    test: (s) => Math.max(past(s.recognisedModels, 8), past(s.bandAgents, 3)),
+  },
+  {
+    id: 'perfectionist', artist: 'Steely Dan', archetype: 'The Perfectionist', why: "Take after take until it's perfect.",
+    test: (s) => past(s.testShare, 0.25),
+  },
+  {
+    id: 'punk', artist: 'Ramones', archetype: 'The Three-Chord Punk', why: 'Fast, loud, and never longer than it needs to be.',
+    test: (s) => past(s.commitsPerActiveDay, 40),
+  },
+  {
+    id: 'looper', artist: 'Ed Sheeran', archetype: 'The Loop Pedal', why: 'Builds the whole song live, one loop at a time.',
+    test: (s) => past(s.medianPrompts, 15),
+  },
+  {
+    id: 'songwriter', artist: 'Bob Dylan', archetype: 'The Songwriter', why: 'The words matter as much as the music.',
+    test: (s) => past(s.docsShare, 0.15),
+  },
+  {
+    id: 'weekend', artist: 'Bruce Springsteen', archetype: 'The Weekend Warrior', why: 'Born to run, Saturdays included.',
+    test: (s) => past(s.weekendShare, 0.35),
+  },
   { id: 'duo', artist: 'Daft Punk', archetype: 'The Human-Robot Duo', why: 'Humans and robots, making the record together.', test: (s) => past(s.agentShare, 0.6) },
   { id: 'conductor', artist: 'Quincy Jones', archetype: 'The Conductor', why: "You don't play every part. You run the orchestra.", test: (s) => past(s.peakAgents, 10) },
   {

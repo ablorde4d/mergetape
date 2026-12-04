@@ -101,6 +101,19 @@ export function modelOf(name: string): string | null {
   return null;
 }
 
+/**
+ * Model labels that name a public vendor model: Claude Opus/Sonnet/Haiku/Fable/Mythos with a version,
+ * gpt-…, gemini-…, o3/o4… and codex…. Anything else in a co-author name is free text (a proxy or
+ * fine-tune name) and shows as "another model" below `standard`.
+ */
+const KNOWN_MODEL_LABELS = [
+  /^claude[ -](opus|sonnet|haiku|fable|mythos)[ -]\d+([.-]\d+)*$/i,
+  /^gpt-\d[a-z0-9.]*(-[a-z0-9.]+)*$/i,
+  /^gemini-\d[a-z0-9.]*(-[a-z0-9.]+)*$/i,
+  /^o[34](-[a-z0-9.]+)*$/i,
+  /^codex(-[a-z0-9.]+)*$/i,
+];
+export const isKnownModelLabel = (label: string): boolean => KNOWN_MODEL_LABELS.some((r) => r.test(label.trim()));
 /** Parses `--agent Name=regex`; the pattern is matched case-insensitively against name or email. */
 export function parseAgentFlag(s: string): AgentRule {
   const i = s.indexOf('=');

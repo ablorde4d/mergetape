@@ -1,4 +1,6 @@
-import { KNOWN_AGENTS, KNOWN_SESSION_AGENTS } from './agents.js';
+import { isKnownModelLabel, KNOWN_AGENTS, KNOWN_SESSION_AGENTS } from './agents.js';
+
+export { isKnownModelLabel };
 import type { YearStats } from './stats.js';
 
 export const SHARE_LEVELS = ['minimal', 'standard', 'full'] as const;
@@ -65,19 +67,6 @@ function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
   return out;
 }
 
-/**
- * Model labels that name a public vendor model: Claude Opus/Sonnet/Haiku/Fable/Mythos with a version,
- * gpt-…, gemini-…, o3/o4… and codex…. Anything else in a co-author name is free text (a proxy or
- * fine-tune name) and shows as "another model" below `standard`.
- */
-const KNOWN_MODEL_LABELS = [
-  /^claude[ -](opus|sonnet|haiku|fable|mythos)[ -]\d+([.-]\d+)*$/i,
-  /^gpt-\d[a-z0-9.]*(-[a-z0-9.]+)*$/i,
-  /^gemini-\d[a-z0-9.]*(-[a-z0-9.]+)*$/i,
-  /^o[34](-[a-z0-9.]+)*$/i,
-  /^codex(-[a-z0-9.]+)*$/i,
-];
-export const isKnownModelLabel = (label: string): boolean => KNOWN_MODEL_LABELS.some((r) => r.test(label.trim()));
 export const ANOTHER_MODEL = 'another model';
 
 /** Unknown labels become "another model", merged into one row; most commits first, then by name. */

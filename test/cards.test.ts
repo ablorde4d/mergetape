@@ -149,7 +149,7 @@ describe('card copy', () => {
 
   it('musician: the artist, and the two runners-up with their scores, or archetypes with --no-artists', () => {
     expect(c.musician).toMatchObject({ big: 'Daft Punk', caption: 'Humans and robots, making the record together.' });
-    expect(c.musician!.lines).toEqual([{ accent: 'archetype', text: 'The Human-Robot Duo' }]);
+    expect(c.musician!.lines).toEqual([{ accent: 'archetype', text: 'The Human-Robot Duo' }, { accent: 'with a touch of', text: 'Quincy Jones' }]);
     expect(c.musician!.visual).toEqual({
       kind: 'meters', rows: [{ label: 'Quincy Jones', value: 1.1 / 1.25, note: '1.10×' }, { label: 'The Weeknd', value: 1.02 / 1.25, note: '1.02×' }],
     });
