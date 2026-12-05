@@ -191,8 +191,8 @@ export function computeStats(input: {
   const topPeak = peakConcurrency(topSessions);
   // Every reader marks subagents (agentsview, Claude Code sidechains, the Codex app's subagents, Gemini CLI,
   // Antigravity, export files). Only a sessions file written by hand says nothing about them, so the figures
-  // with subagents are left out when it is the only source and flags none.
-  const subagentsKnown = input.sessions.some((s) => s.source !== 'file' || s.topLevel === false);
+  // with subagents are left out when it is the only source and flags none. Sessions found from commit links say nothing either.
+  const subagentsKnown = input.sessions.some((s) => (s.source !== 'file' && s.source !== 'commit-link') || s.topLevel === false);
   const allPeak = subagentsKnown ? peakConcurrency(input.sessions) : null;
   const commits = {
     total: mine.length,

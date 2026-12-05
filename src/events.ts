@@ -23,6 +23,11 @@ export type CommitEvent = {
    * computing them (numstat) is ~40x slower than listing paths, and no card uses them yet.
    */
   files: { path: string; added?: number; deleted?: number }[];
+  /**
+   * Ids of the Claude cloud sessions linked anywhere in the message (`claude.ai/code/session_<id>`), each
+   * once, as `session_<id>`. Never shown: used to credit the commit and to count those sessions.
+   */
+  claudeSessions?: string[];
 };
 
 export type PullRequestEvent = {
@@ -36,7 +41,7 @@ export type PullRequestEvent = {
   commitShas: string[];
 };
 
-export type AgentSessionSource = 'claude-code' | 'codex' | 'agentsview' | 'file' | 'antigravity' | 'gemini';
+export type AgentSessionSource = 'claude-code' | 'codex' | 'agentsview' | 'file' | 'antigravity' | 'gemini' | 'commit-link';
 
 export type AgentSessionEvent = {
   kind: 'agent_session';

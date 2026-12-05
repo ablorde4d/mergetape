@@ -104,7 +104,7 @@ export function sessionsToSearch(commits: AttributedCommit[], sessions: AgentSes
 }
 
 export type SessionCredit = {
-  commits: AttributedCommit[]; bySha: number; byBranch: number; bySubject: number; alsoCredited: number; unclear: number;
+  commits: AttributedCommit[]; bySha: number; byLink: number; byBranch: number; bySubject: number; alsoCredited: number; unclear: number;
 };
 
 /**
@@ -113,6 +113,7 @@ export type SessionCredit = {
  *
  * - Unsigned, and exactly one agent's session printed this commit's ID (git's "[branch 1a2b3c4]" line):
  *   that agent. The strongest evidence, so it comes first; two agents claiming one ID count as none.
+ * - Unsigned, and its message links a Claude cloud session (`claude.ai/code/session_…`): Claude.
  * - Unsigned, merged from an agent's cloud branch (e.g. "codex/…"): that agent.
  * - Unsigned, and exactly one agent ran `git commit` with this subject: that agent.
  * - Signed, but only another agent printed its ID or ran that exact commit: that agent is credited too
@@ -178,6 +179,7 @@ export function creditFromSessions(
   };
 
   let bySha = 0;
+  let byLink = 0;
   let byBranch = 0;
   let bySubject = 0;
   let alsoCredited = 0;
@@ -205,6 +207,10 @@ export function creditFromSessions(
       }
       return c;
     }
+    if (c.claudeSessions?.length) {
+      byLink++;
+      return { ...c, mode: 'with-agent', agents: ['Claude'] };
+    }
     const branch = branchAgent.get(c.sha);
     if (branch) {
       byBranch++;
@@ -218,5 +224,5 @@ export function creditFromSessions(
     unclear++;
     return { ...c, mode: 'with-agent', agents: [] };
   });
-  return { commits: out, bySha, byBranch, bySubject, alsoCredited, unclear };
+  return { commits: out, bySha, byLink, byBranch, bySubject, alsoCredited, unclear };
 }

@@ -16,6 +16,7 @@ import {
   type ModelUsesReader, type SessionModelUsesReader,
 } from './connectors/agentsviewDb.js';
 import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
+import { sessionsFromCommitLinks } from './commitLinks.js';
 import { diagnoseNoAgent } from './noAgent.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from './connectors/codex.js';
@@ -747,20 +748,31 @@ export async function main(
     const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
     const attributed = credit.commits;
     const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
-    const named = credit.bySha + credit.byBranch + credit.bySubject;
+    const named = credit.bySha + credit.byLink + credit.byBranch + credit.bySubject;
     if (named + credit.unclear + credit.alsoCredited > 0) {
       caveats.push({
         text: `${plural(named + credit.unclear, 'commit')} with no agent signature credited from agent sessions and branches`,
-        detail: `${fmt(credit.bySha)} matched by commit ID, ${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
+        detail: `${fmt(credit.bySha)} matched by commit ID, ${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byLink)} linked a Claude cloud session, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
       });
     }
     const diagnosis = diagnoseNoAgent({ commits: attributed, sessions, agentsRead: opts.agents });
     caveats.push(...diagnosis.caveats);
+    // Claude cloud sessions known only from the links in your commits. They join the session numbers, but
+    // not crediting or the diagnosis above: a span between two commits says nothing about the commits in it.
+    const linked = opts.agents ? sessionsFromCommitLinks(signed) : [];
+    const merged = linked.length ? dedupeSessions([...sessions, ...linked]) : sessions;
+    const onlyLinked = merged.filter((s) => s.source === 'commit-link').length;
+    if (opts.agents) log.push(`commit-links: ${fmt(onlyLinked)}`);
+    if (onlyLinked > 0) {
+      caveats.push({
+        text: `${plural(onlyLinked, 'Claude cloud session')} found only from links in your commits; their hours run from first to last commit, so they undercount`,
+      });
+    }
 
     const stats = computeStats({
       year: opts.year,
       commits: attributed,
-      sessions,
+      sessions: merged,
       caveats,
       now: (deps.now ?? (() => new Date()))(),
       lines: totalLines(loc.src, counted),

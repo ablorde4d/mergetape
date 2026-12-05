@@ -11,6 +11,27 @@ const ada = { author: 'Ada Example', email: 'ada@example.com' };
 const noCaveat = () => {};
 
 describe('readCommits', () => {
+  it('lists the Claude cloud sessions a commit message links, from a trailer or mid-body, each once, but not routine links', async () => {
+    const repo = await makeRepo([
+      {
+        ...ada, date: '2026-05-01T12:00:00+00:00', files: { 'a.ts': '1' },
+        message: [
+          'fix: Handle the empty list',
+          '',
+          'Started in https://claude.ai/code/session_AbC123 and continued.',
+          'See https://claude.ai/code/routines/rtn_Zz9 for the schedule.',
+          '',
+          'Claude-Session: https://claude.ai/code/session_AbC123',
+          'Claude-Session: https://claude.ai/code/session_Def456',
+        ].join('\n'),
+      },
+      { ...ada, date: '2026-05-02T12:00:00+00:00', files: { 'b.ts': '1' }, message: 'chore: Schedule\n\nRoutine: https://claude.ai/code/routines/rtn_Zz9' },
+    ]);
+    const events = await readCommits(repo, 2026, noCaveat);
+    expect(events.find((e) => e.subject.startsWith('fix'))?.claudeSessions).toEqual(['session_AbC123', 'session_Def456']);
+    expect(events.find((e) => e.subject.startsWith('chore'))?.claudeSessions).toBeUndefined();
+  });
+
   describe('in America/Chicago', () => {
     useTimeZone('America/Chicago');
 
