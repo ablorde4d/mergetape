@@ -129,7 +129,7 @@ Usage: npx github:ablorde4d/mergetape export [options]
 Then, on the other machine: mergetape --sessions-file <file>
 
 One JSON line per session. It holds no prompt text, branch names, folder paths, hostnames or commit
-messages: only times, agent and model names, prompt counts, the last part of each project folder, the
+messages: only times, agent and model names (with each model's first day and use count), prompt counts, the last part of each project folder, the
 plan/build/fix/review/test classes of each first prompt, ticket keys found in branch names, hashes of
 the commit messages each session ran, and the short commit IDs your agents' git commands printed. Read it before you send it anywhere.
 `;
