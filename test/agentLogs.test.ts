@@ -29,7 +29,7 @@ function ctx(home: string, caveats: string[], year = 2026): ConnectorContext {
 const sessions = async (p: Promise<unknown[]>) => (await p) as AgentSessionEvent[];
 
 describe('claudeCodeConnector', () => {
-  it('builds one session from assistant lines, sums tokens and counts skipped lines', async () => {
+  it('builds one session from its first prompt to its last reply, sums tokens and counts skipped lines', async () => {
     const caveats: string[] = [];
     const out = await sessions(claudeCodeConnector.collect(ctx(HOME, caveats)));
     expect(out).toEqual([
@@ -38,7 +38,7 @@ describe('claudeCodeConnector', () => {
         source: 'claude-code',
         agent: 'Claude',
         sessionId: '11111111-aaaa-4bbb-8ccc-000000000001',
-        startedAt: '2026-03-02T10:00:00.000Z',
+        startedAt: '2026-03-02T09:59:00.000Z',
         endedAt: '2026-03-02T11:00:00.000Z',
         outputTokens: 600,
         model: 'claude-opus-5-5',
@@ -87,6 +87,21 @@ describe('Claude Code sessions in detail', () => {
   const prompt = (ts: string, content: string, extra: object = {}) => ({ type: 'user', timestamp: ts, sessionId: 's', message: { role: 'user', content }, ...extra });
   const reply = (ts: string, extra: object = {}, msg: object = {}) => ({
     type: 'assistant', timestamp: ts, sessionId: 's', message: { model: 'claude-opus-5-5', usage: { output_tokens: 10 }, ...msg }, ...extra,
+  });
+
+  it('starts at your first prompt, and counts a reply logged over several rows once', async () => {
+    const h = home({
+      's.jsonl': [
+        prompt('2026-03-02T10:00:00.000Z', 'Add a settings page'),
+        reply('2026-03-02T10:01:00.000Z', {}, { id: 'msg-1', usage: { output_tokens: 5 } }),
+        reply('2026-03-02T10:01:30.000Z', {}, { id: 'msg-1', usage: { output_tokens: 12 } }),
+        reply('2026-03-02T10:02:00.000Z', {}, { id: 'msg-2', usage: { output_tokens: 3 } }),
+        reply('2026-03-02T10:03:00.000Z', {}, { usage: { output_tokens: 1 } }),
+      ],
+    });
+    const [s] = await sessions(claudeCodeConnector.collect(ctx(h, [])));
+    expect(s).toMatchObject({ startedAt: '2026-03-02T10:00:00.000Z', endedAt: '2026-03-02T10:03:00.000Z', outputTokens: 16 });
+    expect(s!.modelUses).toEqual([{ model: 'claude-opus-5-5', first: '2026-03-02T10:01:00.000Z', uses: 3 }]);
   });
 
   it("reads a subagent's sidechain as its own session, not as part of yours", async () => {
