@@ -103,6 +103,18 @@ describe('repository discovery', () => {
     expect(d).toMatchObject({ scanned: 2, withYours: 1 });
   });
 
+  it('finds a repo whose only commit of yours was written in the year and landed months into the next', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const repo = join(root, 'late');
+    renameSync(await makeRepo([]), repo);
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', 'written in December, landed in March'], {
+      GIT_AUTHOR_NAME: ada.author, GIT_AUTHOR_EMAIL: ada.email, GIT_AUTHOR_DATE: '2025-12-15T10:00:00+00:00',
+      GIT_COMMITTER_NAME: ada.author, GIT_COMMITTER_EMAIL: ada.email, GIT_COMMITTER_DATE: '2026-03-10T10:00:00+00:00',
+    });
+    expect((await discoverRepos([], [root], 2025, ['ada@example.com'])).repos).toEqual([repo]);
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([]);
+  });
+
   it('keeps every --repo path first, and drops a found checkout of the same repository', async () => {
     const root = await tree();
     const explicit = [join(root, 'work/x/app-clone'), join(root, 'bob')];

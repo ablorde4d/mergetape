@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { mapLimit } from './connectors/github.js';
-import { defaultBranch, runGit } from './connectors/git.js';
+import { defaultBranch, gitHasLine, runGit } from './connectors/git.js';
 
 /** Folders never searched for repositories: dependencies and build output. Hidden folders are skipped too. */
 const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build']);
@@ -56,16 +56,20 @@ export async function repoKey(repo: string): Promise<string | null> {
 /**
  * Whether any of your names or emails authored a commit in the year, on any branch. A cheap first pass:
  * `--author` matches a substring, so it can let in a repo the full count later finds nothing in.
+ *
+ * The author date of each commit of yours is read, newest first, and git is stopped at the first one in
+ * the year. No `--since`: that reads the committer date and stops git's walk at the first older commit,
+ * so one commit with a skewed clock would hide the repository, and a commit can land long after it was
+ * written.
  */
 export async function hasYourCommits(repo: string, year: number, who: string[]): Promise<boolean> {
   if (who.length === 0) return false;
-  // Author dates only, with no --since: that reads the committer date and stops git's walk at the first
-  // older commit, so one commit with a skewed clock would hide the repository.
-  const r = await runGit(repo, [
-    'log', '--all', '--format=%aI', '--fixed-strings', '--regexp-ignore-case', ...who.map((w) => `--author=${w}`),
-  ]);
   const prefix = String(year);
-  return r.code === 0 && r.stdout.split('\n').some((authoredAt) => authoredAt.startsWith(prefix));
+  return gitHasLine(
+    repo,
+    ['log', '--all', '--format=%aI', '--fixed-strings', '--regexp-ignore-case', ...who.map((w) => `--author=${w}`)],
+    (authoredAt) => authoredAt.startsWith(prefix),
+  );
 }
 
 export type Discovered = { repos: string[]; scanned: number; withYours: number };

@@ -31,6 +31,27 @@ export function runGit(cwd: string, args: string[], input?: string): Promise<Git
   });
 }
 
+/** Runs git and stops it at the first line of output that `match` accepts. True when there was one. */
+export function gitHasLine(cwd: string, args: string[], match: (line: string) => boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    let rest = '';
+    let found = false;
+    child.stdout!.setEncoding('utf8');
+    child.stdout!.on('data', (chunk: string) => {
+      if (found) return;
+      const lines = (rest + chunk).split('\n');
+      rest = lines.pop() ?? '';
+      if (lines.some(match)) {
+        found = true;
+        child.kill();
+      }
+    });
+    child.on('error', () => resolve(false));
+    child.on('close', () => resolve(found || (rest !== '' && match(rest))));
+  });
+}
+
 const RS = '\x1e';
 const US = '\x1f';
 const FORMAT = `${RS}%H${US}%s${US}%aN${US}%aE${US}%aI${US}%P${US}%b${US}`;
