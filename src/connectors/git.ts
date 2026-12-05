@@ -134,6 +134,14 @@ function coAuthorsIn(body: string): { name: string; email: string }[] {
   return out;
 }
 
+/** A Claude cloud session's link; routine links (`claude.ai/code/routines/…`) don't match. */
+const SESSION_LINK = /claude\.ai\/code\/session_([A-Za-z0-9]+)/g;
+
+/** The Claude cloud sessions linked anywhere in a commit message, each once, as `session_<id>`. */
+export function claudeSessionsIn(message: string): string[] {
+  return [...new Set([...message.matchAll(SESSION_LINK)].map((m) => `session_${m[1]}`))];
+}
+
 function parseRecord(repo: string, repoKey: string, rec: string): CommitEvent | null {
   const parts = rec.split(US);
   if (parts.length < 8) return null;
@@ -141,6 +149,7 @@ function parseRecord(repo: string, repoKey: string, rec: string): CommitEvent | 
     string, string, string, string, string, string, string, string,
   ];
   const coAuthors = coAuthorsIn(body);
+  const claudeSessions = claudeSessionsIn(`${subject}\n${body}`);
   const files: CommitEvent['files'] = rest
     .split('\n')
     .filter((line) => line.trim() !== '')
@@ -157,6 +166,7 @@ function parseRecord(repo: string, repoKey: string, rec: string): CommitEvent | 
     isMerge: parents.trim().split(/\s+/).filter(Boolean).length > 1,
     coAuthors,
     files,
+    ...(claudeSessions.length ? { claudeSessions } : {}),
   };
 }
 
