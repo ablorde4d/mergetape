@@ -125,12 +125,15 @@ export function isKnownAgent(name: string, email: string, extra: AgentRule[] = [
  * "GPT-6.1 Sol (Codex)" → "GPT-6.1 Sol" (the agent's name in brackets); a bare agent name
  * ("Claude", "GPT (Codex)", "Jane (Gemini CLI)") → null.
  */
+/** Agent or tool names written in brackets after a co-author name: they name the agent, not a model. */
+const BRACKETED_AGENT = /^(aider|codex( cli)?|gemini( cli)?|antigravity|claude( code)?|cursor( agent)?|copilot|opencode|amp|devin|jules)$/i;
+
 export function modelOf(name: string): string | null {
   let n = name.trim().replace(/\s*\([^)]*\bcontext\)\s*$/i, '');
   const paren = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(n);
   if (paren) {
     const inner = paren[2]!.trim();
-    if (/^(aider|codex|gemini( cli)?|antigravity)$/i.test(inner)) {
+    if (BRACKETED_AGENT.test(inner)) {
       // The brackets name the agent; whatever stands before them may be the model.
       const outer = paren[1]!.trim();
       return isKnownModelLabel(outer) || (/\s/.test(outer) && /\d/.test(outer)) ? outer : null;
