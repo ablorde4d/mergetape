@@ -20,21 +20,29 @@ const outputText = (v: unknown): string =>
 const isRollout = (n: string) => n.startsWith('rollout-') && (n.endsWith('.jsonl') || n.endsWith('.jsonl.zst'));
 
 /**
+ * The rollout files that can hold a session from the year, plain or zstd-compressed (`readJsonl`
+ * decompresses them): ~/.codex/sessions/YYYY/MM/DD/, or every rollout under `dirs`.
+ */
+export async function listCodexRollouts(home: string, year: number, dirs: string[] | null = null): Promise<string[]> {
+  const listed: string[] = [];
+  if (dirs) {
+    for (const d of dirs) listed.push(...(await listFiles(d, isRollout)));
+  } else {
+    const root = join(home, '.codex', 'sessions');
+    // Folders are named by local date; read the neighbouring years too so sessions near midnight on 31 Dec aren't lost.
+    for (const y of [year - 1, year, year + 1]) listed.push(...(await listFiles(join(root, String(y)), isRollout)));
+  }
+  return (await changedSince(listed, year)).files;
+}
+
+/**
  * Codex rollouts: ~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl, or, with `dirs`, every rollout under
  * those folders (logs copied from another machine, e.g. the Codex app on a laptop).
  */
 export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: string[] | null = null): Connector => ({
   id: dirs ? 'codex-logs' : 'codex',
   async collect(ctx) {
-    const listed: string[] = [];
-    if (dirs) {
-      for (const d of dirs) listed.push(...(await listFiles(d, isRollout)));
-    } else {
-      const root = join(ctx.home, '.codex', 'sessions');
-      // Folders are named by local date; read the neighbouring years too so sessions near midnight on 31 Dec aren't lost.
-      for (const y of [ctx.year - 1, ctx.year, ctx.year + 1]) listed.push(...(await listFiles(join(root, String(y)), isRollout)));
-    }
-    const { files } = await changedSince(listed, ctx.year);
+    const files = await listCodexRollouts(ctx.home, ctx.year, dirs);
     const year = String(ctx.year);
     const out: AgentSessionEvent[] = [];
     let skipped = 0;

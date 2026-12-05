@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import * as zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import pricing from '../src/pricing.json' with { type: 'json' };
 import {
@@ -227,5 +228,58 @@ describe('readUsageFromLogs', () => {
     for (const f of ['a.jsonl', 'b.jsonl']) utimesSync(join(cc, f), new Date('2026-06-01'), new Date('2026-06-01'));
     const r = await readUsageFromLogs(home, 2026);
     expect(r.rows).toEqual([row('claude-opus-5-5', { input: 30, output: 96 })]);
+  });
+});
+
+describe('Codex spend from rollouts', () => {
+  const meta = (id: string, ts: string) => ({ timestamp: ts, type: 'session_meta', payload: { id, timestamp: ts, cwd: '/work/app' } });
+  const ctx = (ts: string, model: string) => ({ timestamp: ts, type: 'turn_context', payload: { model } });
+  const count = (ts: string, input: number, cached: number, output: number, last?: { input: number; cached: number; output: number }) => ({
+    timestamp: ts, type: 'event_msg',
+    payload: {
+      type: 'token_count',
+      info: {
+        total_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output },
+        ...(last ? { last_token_usage: { input_tokens: last.input, cached_input_tokens: last.cached, output_tokens: last.output } } : {}),
+      },
+    },
+  });
+  const lines = (rows: object[]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+  function home(files: Record<string, string | Buffer>): string {
+    const h = mkdtempSync(join(tmpdir(), 'mergetape-codex-spend-'));
+    for (const [name, body] of Object.entries(files)) {
+      const dir = join(h, '.codex', 'sessions', '2026', '03', '02');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, name), body);
+      utimesSync(join(dir, name), new Date('2026-06-01'), new Date('2026-06-01'));
+    }
+    return h;
+  }
+  const codexRows = async (h: string) => (await readUsageFromLogs(h, 2026)).rows;
+
+  it('reads zstd-compressed rollouts, as the session reader does', async () => {
+    const zstd = (zlib as { zstdCompressSync?: (b: Buffer) => Buffer }).zstdCompressSync;
+    if (!zstd) return; // Node older than 22.15 can't write the fixture (nor read it).
+    const body = lines([meta('s-zst', '2026-03-02T08:00:00Z'), ctx('2026-03-02T08:00:01Z', 'gpt-6.1-sol'), count('2026-03-02T08:10:00Z', 900, 300, 75)]);
+    expect(await codexRows(home({ 'rollout-2026-03-02T08-00-00-z.jsonl.zst': zstd(Buffer.from(body)) }))).toEqual([
+      row('gpt-6.1-sol', { input: 600, output: 75, cacheRead: 300 }),
+    ]);
+  });
+
+  it('counts a session spread over two files once: repeated counters are not added twice', async () => {
+    const first = [meta('s-split', '2026-03-02T08:00:00Z'), ctx('2026-03-02T08:00:01Z', 'gpt-6.1-sol'), count('2026-03-02T08:10:00Z', 500, 100, 40), count('2026-03-02T08:20:00Z', 900, 300, 75)];
+    // The resumed file repeats the earlier history, then carries on.
+    const resumed = [...first, ctx('2026-03-02T09:00:01Z', 'gpt-6.1-sol'), count('2026-03-02T09:10:00Z', 1500, 600, 120)];
+    expect(await codexRows(home({ 'rollout-2026-03-02T08-00-00-a.jsonl': lines(first), 'rollout-2026-03-02T09-00-00-b.jsonl': lines(resumed) }))).toEqual([
+      row('gpt-6.1-sol', { input: 900, output: 120, cacheRead: 600 }),
+    ]);
+  });
+
+  it('adds a continuation whose counters restart from zero to the earlier part', async () => {
+    const first = [meta('s-restart', '2026-03-02T08:00:00Z'), ctx('2026-03-02T08:00:01Z', 'gpt-6.1-sol'), count('2026-03-02T08:20:00Z', 900, 300, 75)];
+    const later = [meta('s-restart', '2026-03-02T08:00:00Z'), ctx('2026-03-02T09:00:01Z', 'gpt-6.1-sol'), count('2026-03-02T09:10:00Z', 200, 50, 10)];
+    expect(await codexRows(home({ 'rollout-2026-03-02T08-00-00-a.jsonl': lines(first), 'rollout-2026-03-02T09-00-00-b.jsonl': lines(later) }))).toEqual([
+      row('gpt-6.1-sol', { input: 750, output: 85, cacheRead: 350 }),
+    ]);
   });
 });

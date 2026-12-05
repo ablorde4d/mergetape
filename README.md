@@ -478,6 +478,8 @@ from when). Prices are in [`src/pricing.json`](src/pricing.json), per million to
   OpenAI <https://developers.openai.com/api/docs/pricing> and Google <https://aistudio.google.com/docs/pricing>.
 - Models with a long-prompt rate are priced per request at the long rate once the prompt passes the
   model's own threshold.
+- Codex sessions are read from the same rollout files as the session cards, `.zst` included. A session
+  spread over several files (resumed or copied) counts once: repeated token counters are not added twice.
 - OpenAI and Google list no cache-write price, so cache writes for their models are priced at the input
   rate. Models not in the list count as unpriced: the card says "excludes N unpriced models". Prices are
   never guessed.
