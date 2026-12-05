@@ -615,12 +615,32 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    written in December and merged in March counts in December. Golden
    hour and after hours count only commits you wrote yourself (alone or with an agent co-author), not an
    agent's own commits.
+7. A squash-merged pull request is one commit on the default branch, but GitHub keeps the pull request's
+   own commits, even after its branch is deleted. A commit of yours on the default branch's first-parent
+   line with one parent and a subject ending in `(#N)` (GitHub's squash title, `Add login (#12)`) is
+   looked up as pull request #N: 20 pull requests per query, 4 queries at once, each pull request's
+   commits read 100 at a time. It is a squash merge when GitHub says the pull request's merge commit is
+   that very commit, and none of the pull request's commits has its author time and subject (that is a
+   rebase merge or a one-commit pull request, which counts as it is). The squash commit then stops
+   counting as a commit and the commits inside take its place, each at its own author time and in the year
+   of its own date: totals, days, hours, streaks, opening and closing, repos and projects. Yours count, and
+   your agents' own commits count as yours through the pull request you opened; a teammate's are left out,
+   and "merge main into the branch" commits are merges, left out like any other. Each is credited with the
+   rules above: its own co-author lines, session links, commit IDs and subjects, and the pull request's
+   branch (`claude/…`, `codex/…`). A commit already on the default branch is not counted twice. Files,
+   languages, areas, the genre card and lines of code still come from the squash commit alone: the commits
+   inside changed the same lines. The subject must end in `(#N)`, so a squash commit retitled by hand is
+   missed; teammates' squash commits are not expanded; and only squash commits written in the year are
+   read, so one merged in January holding December's commits adds nothing to December. With
+   `--no-github`, no token, or a lookup GitHub refuses, those squash commits count as one each, with a
+   caveat; the Sources line says how many pull requests were expanded into how many commits.
 
 ### Caveats
 
-- **Squash or rebase merges.** If your team squash-merges, each pull request becomes one commit, so your
-  count will be much lower than the commits you actually made. Agent-authored commits that were squashed
-  away can't be matched to their pull request either and show as unattributed.
+- **Squash or rebase merges.** Your own squash-merged pull requests are expanded into their commits from
+  GitHub (see 7 above). Teammates' squash commits, squash commits retitled without `(#N)`, and every
+  squash commit when GitHub isn't read still count as one commit each. Agent-authored commits that were
+  squashed away into a teammate's commit can't be matched to their pull request either.
 - **Shallow clones** (CI checkouts, `--depth`) have partial history; mergetape warns when it sees one.
   Run `git fetch --unshallow` first.
 - **Claude Code deletes its logs after 30 days by default**, so most people's Claude Code sessions won't

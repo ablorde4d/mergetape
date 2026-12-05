@@ -4,7 +4,7 @@ import {
   biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localHour, localTime, minutesPerCommit, monthly, nightOwl,
   openingClosing, trailerSightings, weekAround, weeklyGrid, type Moment, type Prefix,
 } from './commitStats.js';
-import type { AgentSessionEvent } from './events.js';
+import { countedCommits, fileCommits, type AgentSessionEvent } from './events.js';
 import { languageOf } from './languages.js';
 import { bandGuests, bandRoles, magnumOpus, median, type BandRole, type MagnumOpus } from './deckStats.js';
 import { isKnownModelLabel } from './agents.js';
@@ -203,7 +203,9 @@ export function computeStats(input: {
   /** Per-model message counts from agentsview's archive, read only when the discography card is shown. */
   modelUses?: ModelSighting[] | null;
 }): YearStats {
-  const mine = input.commits.filter((c) => c.owner === 'you');
+  // Commit counts and times: squash commits replaced by the commits inside them. Files: the squash commits.
+  const mine = countedCommits(input.commits).filter((c) => c.owner === 'you');
+  const withFiles = fileCommits(input.commits).filter((c) => c.owner === 'you');
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
   const topSessions = input.sessions.filter(isTopLevel);
   const topPeak = peakConcurrency(topSessions);
@@ -217,7 +219,7 @@ export function computeStats(input: {
     solo: mine.filter((c) => c.mode === 'solo').length,
     withAgents: mine.filter((c) => c.mode === 'with-agent').length,
     agentAuthored: mine.filter((c) => c.mode === 'agent-authored').length,
-    unattributedAgent: input.commits.filter((c) => c.owner === 'unattributed').length,
+    unattributedAgent: countedCommits(input.commits).filter((c) => c.owner === 'unattributed').length,
     unnamedAgent: mine.filter((c) => c.mode !== 'solo' && c.agents.length === 0).length,
   };
 
@@ -251,7 +253,9 @@ export function computeStats(input: {
       const t = localTime(c.authoredAt);
       if (!latestNight || t > latestNight.localTime) latestNight = { localTime: t, date, repo: c.repo, sha: c.sha };
     }
+  }
 
+  for (const c of withFiles) {
     const langs = new Set<string>();
     for (const f of c.files) {
       const l = languageOf(f.path);
@@ -275,7 +279,7 @@ export function computeStats(input: {
 
   const total = mine.length;
   const share = (n: number) => (total === 0 ? 0 : n / total);
-  const genre = genreOf(mine);
+  const genre = genreOf(withFiles);
   const prefixPct = (p: string) => genre.find((g) => g.prefix === p)?.pct ?? 0;
   const owl = nightOwl(mine);
   const peakDay = biggestDay(mine);
@@ -357,6 +361,7 @@ export function computeStats(input: {
     tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
     reviews: input.reviews ?? null,
     projects: projectStats(mine, {
+      withFiles,
       publicRepos: input.publicRepos,
       ticketProjects: new Map((input.tickets?.all ?? []).filter((t) => t.project).map((t) => [t.key, t.project!])),
     }),

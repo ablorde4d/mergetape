@@ -28,7 +28,23 @@ export type CommitEvent = {
    * once, as `session_<id>`. Never shown: used to credit the commit and to count those sessions.
    */
   claudeSessions?: string[];
+  /**
+   * Set on a squash commit whose pull request's own commits were read from GitHub: the pull request number.
+   * It no longer counts as a commit (see countedCommits); its files and lines still count.
+   */
+  squashedInto?: number;
+  /** Set on a commit read from inside a squash-merged pull request: the squash commit's ID. It has no files. */
+  viaSquashOf?: string;
 };
+
+/**
+ * The commits that count as commits, and for every number in time: squash commits whose pull request
+ * was read are replaced by the commits inside it. Every commit count and commit time goes through this.
+ */
+export const countedCommits = <T extends CommitEvent>(commits: T[]): T[] => commits.filter((c) => c.squashedInto === undefined);
+
+/** The commits that carry files, for languages, areas, genre and lines: a squash commit, never what it replaced. */
+export const fileCommits = <T extends CommitEvent>(commits: T[]): T[] => commits.filter((c) => c.viaSquashOf === undefined);
 
 export type PullRequestEvent = {
   kind: 'pr';

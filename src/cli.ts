@@ -27,10 +27,11 @@ import { parseGenres, type Genre } from './genres.js';
 import { dedupeSessions, notInArchive } from './connectors/dedupe.js';
 import { toExportRecord } from './export.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
-import { githubConnector, mapLimit } from './connectors/github.js';
+import { githubConnector, mapLimit, type GithubDeps } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
-import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
-import { githubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
+import { countedCommits, fileCommits, type AgentSessionEvent, type CommitEvent, type PullRequestEvent } from './events.js';
+import { expandSquashes, fetchSquashes, type Expansion, type SquashCandidate } from './connectors/squash.js';
+import { githubAccess, type GithubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
 import { isGithubNoreply, isMe, noreplyLogin, type Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
@@ -67,6 +68,8 @@ export type Deps = {
   now?: () => Date;
   /** Sees each sharing level's built cards before they render; the leak test scans them. */
   onCards?: (cards: Card[], level: ShareLevel) => void;
+  /** Sees the year's numbers before any sharing filter; for tests. */
+  onStats?: (stats: YearStats) => void;
   /** Finds ffmpeg (default: MERGETAPE_FFMPEG, then PATH from the env passed to main), runs it, and draws frames; injectable for tests. */
   video?: VideoDeps & { find?: (env: Record<string, string | undefined>) => Promise<string | null> };
 };
@@ -377,6 +380,49 @@ async function readSpend(opts: Options, ctx: ConnectorContext, deps: Deps): Prom
   return out;
 }
 
+/**
+ * Your squash-merged pull requests, read from GitHub and expanded (see connectors/squash.ts). Without
+ * GitHub, or for the pull requests it could not be asked about, each squash commit counts as one, with a caveat.
+ */
+async function readSquashes(
+  commits: CommitEvent[],
+  squashes: Map<string, number>,
+  repoOf: Map<string, string>,
+  identity: Identity,
+  opts: Pick<Options, 'github' | 'year' | 'extraAgents'>,
+  access: () => Promise<GithubAccess | null>,
+  deps: GithubDeps,
+  ownNames: () => string[],
+): Promise<{ expansion: Expansion; caveats: Caveat[]; log: string[] }> {
+  const out = { expansion: { commits, prs: [], branches: new Map(), expanded: 0, added: 0 } as Expansion, caveats: [] as Caveat[], log: [] as string[] };
+  if (squashes.size === 0) return out;
+  const a = opts.github ? await access() : null;
+  const candidates: SquashCandidate[] = [];
+  for (const c of commits) {
+    const number = squashes.get(c.sha);
+    if (number !== undefined && isMe(identity, c.authorName, c.authorEmail)) {
+      candidates.push({ repoPath: repoOf.get(c.sha)!, sha: c.sha, number, subject: c.subject, authoredAt: c.authoredAt });
+    }
+  }
+  const unread = (n: number, detail?: string | null) =>
+    out.caveats.push({ text: `${plural(n, 'pull request')} ${n === 1 ? 'was' : 'were'} squash-merged; each counts as one commit (GitHub not read)`, ...(detail ? { detail } : {}) });
+  if (candidates.length === 0) return out;
+  if (!a) {
+    unread(candidates.length);
+    return out;
+  }
+  try {
+    const got = await fetchSquashes(candidates, a.token, deps);
+    out.expansion = expandSquashes(commits, got.prs, { year: opts.year, identity, extraAgents: opts.extraAgents, ownNames: ownNames() });
+    for (const c of out.expansion.commits) if (c.viaSquashOf && !repoOf.has(c.sha)) repoOf.set(c.sha, repoOf.get(c.viaSquashOf)!);
+    if (got.unread) unread(got.unread, got.detail);
+    out.log.push(`github: ${plural(out.expansion.expanded, 'squash-merged pull request')} → ${plural(out.expansion.added, 'commit')}`);
+  } catch (err) {
+    unread(candidates.length, (err as Error).message);
+  }
+  return out;
+}
+
 /** Repository names (as commits carry them) whose every checkout read is public on GitHub. */
 function publicNames(commits: CommitEvent[], repoOf: Map<string, string>, publicPaths: Set<string>): Set<string> {
   const verdict = new Map<string, boolean>();
@@ -599,10 +645,11 @@ export async function main(
 
     // 1. git: the backbone. A folder that isn't a repo is a user error, reported in one line.
     // A commit seen in two repos (the same repo passed twice, a fork, a worktree) counts once.
-    const commits: CommitEvent[] = [];
+    let commits: CommitEvent[] = [];
     const repoOf = new Map<string, string>();
+    const squashes = new Map<string, number>();
     for (const repo of opts.repos) {
-      for (const c of await readCommits(repo, opts.year, caveat)) {
+      for (const c of await readCommits(repo, opts.year, caveat, squashes)) {
         if (repoOf.has(c.sha)) continue;
         repoOf.set(c.sha, repo);
         commits.push(c);
@@ -656,10 +703,26 @@ export async function main(
       agentOf(c.authorName, c.authorEmail, opts.extraAgents) === null && !isBot(c.authorName, c.authorEmail, opts.extraAgents);
     if (opts.github && identity.githubLogins.length === 0 && commits.some(unmatched)) await access();
 
+    // What a branch of your own may start with: your logins, your first names, the name part of your emails.
+    const ownNames = () => [
+      ...identity.githubLogins,
+      ...identity.names.map((n) => n.trim().split(/\s+/)[0] ?? ''),
+      ...identity.emails.flatMap((e) => {
+        const local = noreplyLogin(e) ?? e.replace(/@.*$/, '');
+        return [local, local.split(/[._+-]/)[0] ?? ''];
+      }),
+    ].filter(Boolean);
+
+    // 1b. Your squash-merged pull requests: each squash commit is replaced by the commits inside it.
+    const squash = await readSquashes(commits, squashes, repoOf, identity, opts, access, ghDeps, ownNames);
+    commits = squash.expansion.commits;
+    caveats.push(...squash.caveats);
+    log.push(...squash.log);
+
     // 2. GitHub, only when some commit was written by an agent and has no owner yet.
     const lookups = new Map<string, string[]>();
-    for (const c of attribute(commits, [], identity, opts.extraAgents)) {
-      if (c.owner !== 'unattributed') continue;
+    for (const c of attribute(commits, squash.expansion.prs, identity, opts.extraAgents)) {
+      if (c.owner !== 'unattributed' || c.viaSquashOf) continue;
       const repo = repoOf.get(c.sha)!;
       lookups.set(repo, [...(lookups.get(repo) ?? []), c.sha]);
     }
@@ -674,7 +737,7 @@ export async function main(
     // joined in a fixed order. Line counts are timed on their own: on a big repo they are the slow part.
     const noGithub = async () => null;
     const candidates = new Map<string, string[]>();
-    for (const c of attribute(commits, [], identity, opts.extraAgents)) {
+    for (const c of attribute(fileCommits(commits), [], identity, opts.extraAgents)) {
       if (c.owner === 'other') continue;
       const repo = repoOf.get(c.sha)!;
       candidates.set(repo, [...(candidates.get(repo) ?? []), c.sha]);
@@ -726,7 +789,7 @@ export async function main(
       caveats.push(...g.caveats);
       log.push(...g.log);
     }
-    const prs = github.events;
+    const prs = [...github.events, ...squash.expansion.prs];
     const sessions = agentLogs.events;
 
     // 4. Numbers, then the privacy filter, then everything that renders.
@@ -734,20 +797,14 @@ export async function main(
     const searched = sessionsToSearch(signed, sessions);
     const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
     const shas = searched.length ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, searched)) ?? new Map()) : new Map();
-    const branches = new Map<string, string>();
-    // What a branch of your own may start with: your logins, your first names, the name part of your emails.
-    const ownNames = [
-      ...identity.githubLogins,
-      ...identity.names.map((n) => n.trim().split(/\s+/)[0] ?? ''),
-      ...identity.emails.flatMap((e) => {
-        const local = noreplyLogin(e) ?? e.replace(/@.*$/, '');
-        return [local, local.split(/[._+-]/)[0] ?? ''];
-      }),
-    ].filter(Boolean);
-    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, ownNames)) branches.set(sha, agent);
-    const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
-    const attributed = credit.commits;
-    const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
+    const branches = new Map(squash.expansion.branches);
+    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, ownNames())) branches.set(sha, agent);
+    // The counters behind the caveat below count commits once: the expanded squash commits are credited apart.
+    const credit = creditFromSessions(countedCommits(signed), sessions, subjects, branches, shas);
+    const squashed = signed.filter((c) => c.squashedInto !== undefined);
+    const attributed = squashed.length ? [...credit.commits, ...creditFromSessions(squashed, sessions, subjects, branches, shas).commits] : credit.commits;
+    // Lines stay with the squash commit: the commits inside it have no files here.
+    const counted = fileCommits(attributed).filter((c) => c.owner === 'you').map((c) => c.sha);
     const named = credit.bySha + credit.byLink + credit.byBranch + credit.bySubject;
     if (named + credit.unclear + credit.alsoCredited > 0) {
       caveats.push({
@@ -755,11 +812,11 @@ export async function main(
         detail: `${fmt(credit.bySha)} matched by commit ID, ${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byLink)} linked a Claude cloud session, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
       });
     }
-    const diagnosis = diagnoseNoAgent({ commits: attributed, sessions, agentsRead: opts.agents });
+    const diagnosis = diagnoseNoAgent({ commits: countedCommits(attributed), sessions, agentsRead: opts.agents });
     caveats.push(...diagnosis.caveats);
     // Claude cloud sessions known only from the links in your commits. They join the session numbers, but
     // not crediting or the diagnosis above: a span between two commits says nothing about the commits in it.
-    const linked = opts.agents ? sessionsFromCommitLinks(signed) : [];
+    const linked = opts.agents ? sessionsFromCommitLinks(countedCommits(signed)) : [];
     const merged = linked.length ? dedupeSessions([...sessions, ...linked]) : sessions;
     const onlyLinked = merged.filter((s) => s.source === 'commit-link').length;
     if (opts.agents) log.push(`commit-links: ${fmt(onlyLinked)}`);
@@ -783,6 +840,7 @@ export async function main(
       publicRepos: publicNames(commits, repoOf, publicPaths),
       modelUses: models.uses,
     });
+    deps.onStats?.(stats);
     // Each level gets its own filtered copy, cards, page, PNGs and video, from the stats computed once.
     // One level writes into --out itself; several write into --out/<level>.
     const root = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);

@@ -69,7 +69,12 @@ export const DOMINANT = 0.9;
  */
 export function projectStats(
   mine: AttributedCommit[],
-  opts: { publicRepos?: ReadonlySet<string>; ticketProjects?: ReadonlyMap<string, string> } = {},
+  opts: {
+    publicRepos?: ReadonlySet<string>;
+    ticketProjects?: ReadonlyMap<string, string>;
+    /** Your commits that carry files, for folders: squash commits stand in for the commits inside them. */
+    withFiles?: AttributedCommit[];
+  } = {},
 ): ProjectStats | null {
   const pick = (source: ProjectStats['source'], groups: Map<string, AttributedCommit[]>, isPublic = (_: string) => false): ProjectStats => {
     const rows = rowsOf(groups, isPublic);
@@ -90,6 +95,6 @@ export function projectStats(
     if (byTicket.size >= (repos.size >= 2 ? 2 : 1)) return pick('tickets', byTicket);
   }
   if (repos.size >= 2) return byRepo();
-  const folders = group(mine, topFolders);
+  const folders = group(opts.withFiles ?? mine, topFolders);
   return folders.size ? pick('folders', folders) : null;
 }

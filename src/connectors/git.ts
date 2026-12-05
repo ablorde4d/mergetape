@@ -118,7 +118,7 @@ const CO_AUTHOR_LINE = /^[ \t]*co-authored-by[ \t]*(:?)[ \t]*(.*?)[ \t]*$/i;
  * squash-merge body that strings several commit messages together, and a line glued to the text above.
  * A line with no colon counts only when it ends in an <email>, so prose about co-authors does not.
  */
-function coAuthorsIn(body: string): { name: string; email: string }[] {
+export function coAuthorsIn(body: string): { name: string; email: string }[] {
   const seen = new Set<string>();
   const out: { name: string; email: string }[] = [];
   // Either kind of line ending, and a lone carriage return left at the very end.
@@ -183,6 +183,7 @@ export async function readCommits(
   repoPath: string,
   year: number,
   caveat: (text: string, detail?: string) => void,
+  squashes?: Map<string, number>,
 ): Promise<CommitEvent[]> {
   const inside = await runGit(repoPath, ['rev-parse', '--is-inside-work-tree']);
   if (inside.code !== 0 || inside.stdout.trim() !== 'true') throw new NotAGitRepoError(repoPath);
@@ -205,9 +206,11 @@ export async function readCommits(
   const prefix = String(year);
   const inYear: string[] = [];
   const roots: string[] = [];
+  const parentsOf = new Map<string, string[]>();
   for (const line of dates.stdout.split('\n')) {
     const [sha, authoredAt, parents] = line.split(US);
     if (!sha) continue;
+    parentsOf.set(sha, parents?.trim() ? parents.trim().split(/\s+/) : []);
     if (authoredAt && localYear(authoredAt) === prefix) inYear.push(sha);
     if (!parents?.trim()) roots.push(sha);
   }
@@ -238,7 +241,27 @@ export async function readCommits(
     const ev = parseRecord(repoName, repoKey, rec);
     if (ev && localYear(ev.authoredAt) === prefix) events.push(ev);
   }
+  if (squashes) {
+    const line = firstParentLine(dates.stdout.split('\n', 1)[0]!.split(US)[0]!, parentsOf);
+    for (const ev of events) {
+      const n = squashNumber(ev.subject);
+      if (n !== null && line.has(ev.sha) && parentsOf.get(ev.sha)?.length === 1) squashes.set(ev.sha, n);
+    }
+  }
   return events;
+}
+
+/** The commits on a branch's first-parent line, from its tip. */
+export function firstParentLine(tip: string, parentsOf: Map<string, string[]>): Set<string> {
+  const out = new Set<string>();
+  for (let c: string | undefined = tip; c && !out.has(c); c = parentsOf.get(c)?.[0]) out.add(c);
+  return out;
+}
+
+/** The pull request number GitHub appends to a squash-merge subject ("Add login (#12)"), or null. */
+export function squashNumber(subject: string): number | null {
+  const m = /\(#(\d+)\)\s*$/.exec(subject);
+  return m ? Number(m[1]) : null;
 }
 
 const PR_MERGE = /^Merge pull request #(\d+)\b(?: from [^/\s]+\/(\S+))?/;
@@ -323,13 +346,17 @@ const AGENT_BRANCHES: [RegExp, string][] = [
  */
 export async function agentBranchCommits(repoPath: string, ownNames: string[] = []): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const own = new Set(ownNames.map((n) => n.toLowerCase()));
   for (const m of await pullRequestMerges(repoPath)) {
-    if (!m.branch || own.has(m.branch.split(/[/-]/)[0]!.toLowerCase())) continue;
-    const agent = AGENT_BRANCHES.find(([re]) => re.test(m.branch!))?.[1];
+    const agent = m.branch ? branchAgent(m.branch, ownNames) : null;
     if (agent) for (const c of m.commits) out.set(c, agent);
   }
   return out;
+}
+
+/** The agent whose cloud product created a branch (`codex/…`), or null; see agentBranchCommits for `ownNames`. */
+export function branchAgent(branch: string, ownNames: string[] = []): string | null {
+  if (ownNames.some((n) => n.toLowerCase() === branch.split(/[/-]/)[0]!.toLowerCase())) return null;
+  return AGENT_BRANCHES.find(([re]) => re.test(branch))?.[1] ?? null;
 }
 
 export const gitConnector: Connector = {
