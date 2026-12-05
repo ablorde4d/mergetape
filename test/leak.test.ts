@@ -287,6 +287,35 @@ describe('v0.2 leak test, end to end', () => {
   });
 });
 
+describe('Codex messages read from the agentsview archive', () => {
+  it('never put any message text on a card, the page or the summary, at any sharing level', async () => {
+    // Loaded here, not at the top: node:sqlite needs Node 22.5+, and the rest of this file runs on Node 20.
+    const { archive } = await import('./helpers/agentsviewArchive.js');
+    const { runLevels, base } = await setup();
+    const canaries = ['canary-typed-prompt', 'canary-injected', 'canary-handoff', 'canary-voice', 'canary-heartbeat'];
+    archive(
+      Array.from({ length: 12 }, (_, i) => ({
+        id: `codex-${i}`,
+        started_at: `2026-03-0${1 + (i % 9)}T10:00:00Z`,
+        users: [
+          '# AGENTS.md instructions for /w\n\nCANARY-INJECTED',
+          '<heartbeat>CANARY-HEARTBEAT</heartbeat>',
+          i % 3 ? 'CANARY-TYPED-PROMPT please fix the bug' : '<codex_delegation>CANARY-HANDOFF</codex_delegation>',
+          '<realtime_delegation>CANARY-VOICE add a test</realtime_delegation>',
+        ],
+      })),
+      { home: join(base, 'home') },
+    );
+    const r = await runLevels('minimal,standard,full');
+    // Positive control: the archive was read and its Codex messages recounted.
+    expect(r.stdout).toContain('agentsview: 12, Codex prompts recounted from messages');
+    for (const level of ['minimal', 'standard', 'full']) {
+      const text = (r.stdout + r.html(level) + JSON.stringify(r.byLevel[level])).toLowerCase();
+      expect([level, canaries.filter((c) => text.includes(c))]).toEqual([level, []]);
+    }
+  });
+});
+
 describe('tickets from a JSON-lines file', () => {
   it('follow the same sharing rules as a CSV export', async () => {
     const { run } = await setup({ tickets: 'jsonl' });

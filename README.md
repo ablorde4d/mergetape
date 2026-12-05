@@ -537,7 +537,7 @@ prints the details. A run with several levels prints one summary, at the stricte
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | Commit links (with agent logs on) | the `claude.ai/code/session_<id>` links in your own commits' messages (a cloud session adds `Claude-Session: https://claude.ai/code/session_<id>`); routine links are skipped | Claude cloud sessions no log holds: one per id, from its first linked commit to its last, with prompts and model unknown. An id a sessions file or another source already has (`session_<id>` and `cse_<id>` are the same id) keeps that record. Ids are used only to count; no id or link reaches a card or the summary, at any level |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
-| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches. The Claude Code and Codex logs are still read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted once, and one it doesn't hold is counted too |
+| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches (Codex prompts recounted from its stored user messages, leaving out app-written ones). The Claude Code and Codex logs are still read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted once, and one it doesn't hold is counted too |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
 
@@ -638,7 +638,9 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   counted; a voice-mode handoff (`<realtime_delegation>`) is your spoken request and counts as one prompt.
   A Codex session started by another session (a `<codex_delegation>` handoff), or one holding only
   app-written messages (an automation's heartbeats), is not one of your own sessions; it counts only toward
-  the "counting subagents" figures.
+  the "counting subagents" figures. This holds for Codex sessions read from agentsview's archive too: their
+  prompts and first prompt are recounted from its stored messages (the Sources line says so), not taken from
+  agentsview's own counts. An archive without readable messages keeps agentsview's counts, with a caveat.
 
 ## Agents and models
 

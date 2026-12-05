@@ -306,7 +306,7 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext): Promise
   };
   try {
     out.events = (await connector.collect(local)) as T[];
-    out.log.push(`${connector.id}: ${fmt(out.events.length)}`);
+    out.log.push(`${connector.id}: ${fmt(out.events.length)}${connector.note ? `, ${connector.note}` : ''}`);
   } catch (err) {
     local.caveat(`${connector.id} could not be read and was skipped`, (err as Error).message);
     out.log.push(`${connector.id}: skipped`);
