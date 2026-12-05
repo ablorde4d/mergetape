@@ -427,6 +427,24 @@ describe('prNumbersFromMerges', () => {
     expect((await bySubject(repo))['branch work']).toEqual([50, null]);
   });
 
+  it("credits an agent's cloud branch, but not a branch that starts with your own name or login", async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    for (const [n, branch] of [[1, 'jules/fix-login'], [2, 'Jules-cleanup'], [3, 'codex/fix-tests']] as const) {
+      gitIn(repo, ['checkout', '-q', '-b', branch]);
+      commit(repo, `work on ${branch}`, `2026-02-0${n}T10:00:00+00:00`);
+      gitIn(repo, ['checkout', '-q', 'main']);
+      merge(repo, branch, `Merge pull request #${n} from acme/${branch}`, `2026-02-0${n}T11:00:00+00:00`);
+    }
+    const credited = async (own: string[]) => {
+      const agents = await agentBranchCommits(repo, own);
+      const rows = gitIn(repo, ['log', '--no-merges', '--format=%H %s', 'main']).trim().split('\n');
+      return Object.fromEntries(rows.filter((l) => agents.has(l.slice(0, 40))).map((l) => [l.slice(41), agents.get(l.slice(0, 40))]));
+    };
+    expect(await credited([])).toEqual({ 'work on jules/fix-login': 'Jules', 'work on Jules-cleanup': 'Jules', 'work on codex/fix-tests': 'Codex' });
+    expect(await credited(['JULES', 'ada'])).toEqual({ 'work on codex/fix-tests': 'Codex' });
+  });
+
   it('returns an empty map for a repo with no commits', async () => {
     expect((await prNumbersFromMerges(await makeRepo([]))).size).toBe(0);
   });

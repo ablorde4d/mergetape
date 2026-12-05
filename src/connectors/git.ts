@@ -283,11 +283,17 @@ const AGENT_BRANCHES: [RegExp, string][] = [
   [/^jules[/-]/i, 'Jules'],
 ];
 
-/** Commit → agent, for commits merged from a branch an agent's cloud product created. */
-export async function agentBranchCommits(repoPath: string): Promise<Map<string, string>> {
+/**
+ * Commit → agent, for commits merged from a branch an agent's cloud product created. `ownNames` are your
+ * own logins and first names: a branch that starts with one of them ("jules/fix-login", pushed by a
+ * person called Jules) follows the common `<you>/<topic>` habit and is no evidence of an agent.
+ */
+export async function agentBranchCommits(repoPath: string, ownNames: string[] = []): Promise<Map<string, string>> {
   const out = new Map<string, string>();
+  const own = new Set(ownNames.map((n) => n.toLowerCase()));
   for (const m of await pullRequestMerges(repoPath)) {
-    const agent = m.branch ? AGENT_BRANCHES.find(([re]) => re.test(m.branch!))?.[1] : undefined;
+    if (!m.branch || own.has(m.branch.split(/[/-]/)[0]!.toLowerCase())) continue;
+    const agent = AGENT_BRANCHES.find(([re]) => re.test(m.branch!))?.[1];
     if (agent) for (const c of m.commits) out.set(c, agent);
   }
   return out;

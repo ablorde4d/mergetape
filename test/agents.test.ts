@@ -24,6 +24,12 @@ describe('agentOf', () => {
     ['devin-ai-integration[bot]', '158243242+devin-ai-integration[bot]@users.noreply.github.com', 'Devin'],
     ['Amp', 'amp@ampcode.com', 'Amp'],
     ['opencode', 'opencode@example.com', 'OpenCode'],
+    ['claude[bot]', '209825114+claude[bot]@users.noreply.github.com', 'Claude'],
+    ['Claude Code', '', 'Claude'],
+    ['Claude Sonnet 4.5', '', 'Claude'],
+    ['Claude 3.7 Sonnet', '1+x@users.noreply.github.com', 'Claude'],
+    ['Codex CLI', '', 'Codex'],
+    ['Gemini 4 Neon', '', 'Gemini'],
   ])('%s <%s> → %s', (name, email, agent) => {
     expect(agentOf(name, email)).toBe(agent);
   });
@@ -44,6 +50,11 @@ describe('agentOf', () => {
     ['Sam Ray', 'sam@aider.chat'],
     ['Gemini Lee', 'gemini.lee@google.com'],
     ['Codex Lee', 'codex.lee@openai.com'],
+    // A person's name with GitHub's private address, or with no email at all, is still a person.
+    ['Claude Martin', '4242+cmartin@users.noreply.github.com'],
+    ['Claude Martin', ''],
+    ['Codex Fan', '1+cfan@users.noreply.github.com'],
+    ['Gemini Person', ''],
   ])('a person named %s <%s> is not an agent', (name, email) => {
     expect(agentOf(name, email)).toBeNull();
   });

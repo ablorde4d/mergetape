@@ -725,7 +725,16 @@ export async function main(
     const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
     const shas = searched.length ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, searched)) ?? new Map()) : new Map();
     const branches = new Map<string, string>();
-    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo)) branches.set(sha, agent);
+    // What a branch of your own may start with: your logins, your first names, the name part of your emails.
+    const ownNames = [
+      ...identity.githubLogins,
+      ...identity.names.map((n) => n.trim().split(/\s+/)[0] ?? ''),
+      ...identity.emails.flatMap((e) => {
+        const local = noreplyLogin(e) ?? e.replace(/@.*$/, '');
+        return [local, local.split(/[._+-]/)[0] ?? ''];
+      }),
+    ].filter(Boolean);
+    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, ownNames)) branches.set(sha, agent);
     const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
     const attributed = credit.commits;
     const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
