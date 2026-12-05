@@ -282,4 +282,24 @@ describe('Codex spend from rollouts', () => {
       row('gpt-6.1-sol', { input: 750, output: 85, cacheRead: 350 }),
     ]);
   });
+
+  it('prices each turn at the model and rate in force for that turn', async () => {
+    const body = lines([
+      meta('s-turns', '2026-03-02T08:00:00Z'),
+      ctx('2026-03-02T08:00:01Z', 'gpt-6.1-terra'),
+      count('2026-03-02T08:05:00Z', 1_000, 0, 100, { input: 1_000, cached: 0, output: 100 }),
+      ctx('2026-03-02T08:10:00Z', 'gpt-6.1-sol'),
+      // A 300K-token prompt: over GPT-6.1 Sol's 272K threshold, so this turn alone is at the long rate.
+      count('2026-03-02T08:15:00Z', 301_000, 0, 300, { input: 300_000, cached: 0, output: 200 }),
+      count('2026-03-02T08:20:00Z', 302_000, 0, 350, { input: 1_000, cached: 0, output: 50 }),
+    ]);
+    const rows = await codexRows(home({ 'rollout-2026-03-02T08-00-00-t.jsonl': body }));
+    expect(rows).toEqual([
+      row('gpt-6.1-sol', { input: 1_000, output: 50 }),
+      row('gpt-6.1-sol', { input: 300_000, output: 200, longPrompt: true }),
+      row('gpt-6.1-terra', { input: 1_000, output: 100 }),
+    ]);
+    // Terra at $1/$5, Sol at $2/$10, Sol over 272K at $4/$15 (per million).
+    expect(priceUsage(rows).usd).toBeCloseTo((1_000 * 1 + 100 * 5 + 1_000 * 2 + 50 * 10 + 300_000 * 4 + 200 * 15) / 1e6, 9);
+  });
 });

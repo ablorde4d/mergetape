@@ -263,22 +263,24 @@ export async function readUsageFromLogs(home: string, year: number): Promise<{ r
   }
   for (const r of messages.values()) add(acc, withLongPrompt(r));
 
-  // Codex: one rollout per session id, however many files it is spread over (see codexUsage).
+  // Codex: one rollout per session id, however many files it is spread over (see codexTurns).
   const rollouts = new Map<string, CodexRollout>();
   for (const file of await listCodexRollouts(home, year)) {
     let id: string | null = null;
-    const rollout: CodexRollout = { start: null, model: '', modelAt: '', counts: [] };
+    let model = '';
+    const rollout: CodexRollout = { start: null, counts: [] };
     await readJsonl(file, (row) => {
       const ts = str(row.timestamp);
       if (ts && rollout.start === null) rollout.start = ts;
       const payload = obj(row.payload);
       if (row.type === 'session_meta') id = str(payload?.id) ?? id;
-      else if (row.type === 'turn_context') {
-        const m = str(payload?.model);
-        if (m && (ts ?? '') >= rollout.modelAt) [rollout.model, rollout.modelAt] = [m, ts ?? ''];
-      } else if (payload?.type === 'token_count') {
-        const total = obj(obj(payload.info)?.total_token_usage);
-        if (total) rollout.counts.push({ ts: ts ?? '', total: tokenTotals(total) });
+      else if (row.type === 'turn_context') model = str(payload?.model) ?? model;
+      else if (payload?.type === 'token_count') {
+        const info = obj(payload.info);
+        const total = obj(info?.total_token_usage);
+        const last = obj(info?.last_token_usage);
+        // The model in force for this turn: the latest turn context before it.
+        if (total) rollout.counts.push({ ts: ts ?? '', model, total: tokenTotals(total), prompt: last ? num(last.input_tokens) : null });
       }
     }).catch(() => null);
     const key = id ?? `file:${file}`;
@@ -286,15 +288,18 @@ export async function readUsageFromLogs(home: string, year: number): Promise<{ r
     if (!seenRollout) rollouts.set(key, rollout);
     else {
       if (rollout.start !== null && (seenRollout.start === null || rollout.start < seenRollout.start)) seenRollout.start = rollout.start;
-      if (rollout.modelAt >= seenRollout.modelAt) [seenRollout.model, seenRollout.modelAt] = [rollout.model, rollout.modelAt];
       seenRollout.counts.push(...rollout.counts);
     }
   }
   for (const r of rollouts.values()) {
     if (!r.start || r.start.slice(0, 4) !== prefix || r.counts.length === 0) continue;
     seen(r.start);
-    const t = codexUsage(r.counts);
-    add(acc, { model: r.model, input: Math.max(0, t.input - t.cached), output: t.output, cacheWrite: 0, cacheWrite1h: 0, cacheRead: t.cached, longPrompt: false });
+    for (const t of codexTurns(r.counts)) {
+      add(acc, {
+        model: t.model, input: Math.max(0, t.input - t.cached), output: t.output, cacheWrite: 0, cacheWrite1h: 0, cacheRead: t.cached,
+        longPrompt: isLongPrompt(t.model, t.prompt),
+      });
+    }
   }
 
   return { rows: sortRows(acc), from };
@@ -302,7 +307,9 @@ export async function readUsageFromLogs(home: string, year: number): Promise<{ r
 
 /** Codex's cumulative token counters at one point of a session. OpenAI reports cached tokens as part of input. */
 type TokenTotals = { input: number; cached: number; output: number };
-type CodexRollout = { start: string | null; model: string; modelAt: string; counts: { ts: string; total: TokenTotals }[] };
+/** One `token_count` reading: the counters, the model in force, and the turn's own prompt size when logged. */
+type CodexCount = { ts: string; model: string; total: TokenTotals; prompt: number | null };
+type CodexRollout = { start: string | null; counts: CodexCount[] };
 
 /** The counters as Codex reports them: `input` includes the cached part. */
 const tokenTotals = (t: Record<string, unknown>): TokenTotals => ({
@@ -310,30 +317,32 @@ const tokenTotals = (t: Record<string, unknown>): TokenTotals => ({
 });
 
 /**
- * A session's tokens from its cumulative counters, gathered from every file that holds it. A resumed or
- * copied rollout repeats earlier counters, so each distinct counter reading counts once; the session's
- * use is the sum of the steps between readings in time order. A counter that falls has restarted (a new
- * process continuing the session), so that reading counts from zero.
+ * A session's tokens turn by turn, from its cumulative counters gathered from every file that holds it.
+ * A resumed or copied rollout repeats earlier counters, so each distinct reading counts once; each turn
+ * is the step from the reading before it, in time order, with the model in force at that reading. A
+ * counter that falls has restarted (a new process continuing the session), so that reading counts from
+ * zero. `prompt` is the turn's prompt size (input, cached included) for the long-prompt rate: the
+ * logged last request's when Codex records it, else the step's own input.
  */
-export function codexUsage(counts: { ts: string; total: TokenTotals }[]): TokenTotals {
-  const distinct = new Map<string, { ts: string; total: TokenTotals }>();
+export function codexTurns(counts: CodexCount[]): (TokenTotals & { model: string; prompt: number })[] {
+  const distinct = new Map<string, CodexCount>();
   for (const c of counts) {
     const k = `${c.total.input}/${c.total.cached}/${c.total.output}`;
     const d = distinct.get(k);
-    if (!d || c.ts < d.ts) distinct.set(k, c);
+    // The earliest copy wins, but one that knows its model beats one read before any turn context.
+    if (!d || (!d.model && c.model) || (c.ts < d.ts && !!c.model === !!d.model)) distinct.set(k, c);
   }
   const ordered = [...distinct.values()].sort(
     (a, b) => a.ts.localeCompare(b.ts) || a.total.input + a.total.output - (b.total.input + b.total.output),
   );
-  const sum: TokenTotals = { input: 0, cached: 0, output: 0 };
+  const turns: (TokenTotals & { model: string; prompt: number })[] = [];
   let prev: TokenTotals = { input: 0, cached: 0, output: 0 };
-  for (const { total } of ordered) {
+  for (const { model, total, prompt } of ordered) {
     const fell = total.input < prev.input || total.cached < prev.cached || total.output < prev.output;
     const base = fell ? { input: 0, cached: 0, output: 0 } : prev;
-    sum.input += total.input - base.input;
-    sum.cached += total.cached - base.cached;
-    sum.output += total.output - base.output;
+    const step = { input: total.input - base.input, cached: total.cached - base.cached, output: total.output - base.output };
+    if (step.input || step.cached || step.output) turns.push({ ...step, model, prompt: prompt ?? step.input });
     prev = total;
   }
-  return sum;
+  return turns;
 }

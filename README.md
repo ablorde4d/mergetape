@@ -480,6 +480,8 @@ from when). Prices are in [`src/pricing.json`](src/pricing.json), per million to
   model's own threshold.
 - Codex sessions are read from the same rollout files as the session cards, `.zst` included. A session
   spread over several files (resumed or copied) counts once: repeated token counters are not added twice.
+  Each turn is priced at the model in force for that turn, at the long-prompt rate only when that turn's
+  prompt passes the threshold.
 - OpenAI and Google list no cache-write price, so cache writes for their models are priced at the input
   rate. Models not in the list count as unpriced: the card says "excludes N unpriced models". Prices are
   never guessed.
