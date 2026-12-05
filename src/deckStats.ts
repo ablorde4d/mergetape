@@ -142,7 +142,8 @@ export type MagnumOpus = {
 /**
  * The ticket with the highest commits + 10 × sessions, from commit subjects and session branches. A
  * branch key counts only when some commit subject names the same ticket, so branch names such as
- * `fix-login-2`, `release-2026` or `lodash-4` never become tickets.
+ * `fix-login-2`, `release-2026` or `lodash-4` never become tickets. One-prompt sessions are left out: a
+ * branch where an automation ran hundreds of one-shot sessions would otherwise outrank sustained work.
  */
 export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEvent[]): MagnumOpus | null {
   const acc = new Map<string, { commits: number; sessions: number; first: string; last: string }>();
@@ -157,7 +158,7 @@ export function magnumOpus(commits: AttributedCommit[], sessions: AgentSessionEv
   };
   for (const c of commits) for (const k of ticketKeys(c.subject)) hit(k, localDate(c.authoredAt), 'commits');
   const named = new Set(acc.keys());
-  const withBranch = sessions.filter((s) => isTopLevel(s) && branchTickets(s) !== null);
+  const withBranch = sessions.filter((s) => isTopLevel(s) && s.prompts !== 1 && branchTickets(s) !== null);
   for (const s of withBranch) {
     for (const k of branchTickets(s)!) if (named.has(k)) hit(k, localDay(Date.parse(s.startedAt)), 'sessions');
   }

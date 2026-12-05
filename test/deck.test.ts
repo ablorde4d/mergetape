@@ -130,6 +130,13 @@ describe('magnumOpus', () => {
     expect(magnumOpus([], [])).toBeNull();
   });
 
+  it('leaves one-prompt sessions out, so a branch full of one-shot runs does not outrank sustained work', () => {
+    const commits = [...Array.from({ length: 30 }, () => ac('2026-04-01T10:00:00Z', 'feat: EX-1 real work')), ac('2026-05-01T10:00:00Z', 'chore: EX-2 bot')];
+    const oneShots = Array.from({ length: 20 }, () => s('Claude', 2, { gitBranch: 'ada/ex-2-bot', prompts: 1 }));
+    const real = [s('Claude', 60, { gitBranch: 'ada/ex-1-work', prompts: 6 }), s('Claude', 60, { gitBranch: 'ada/ex-1-work' })];
+    expect(magnumOpus(commits, [...oneShots, ...real])).toMatchObject({ key: 'EX-1', commits: 30, sessions: 2 });
+  });
+
   it('has no session count when no session says what branch it was on', () => {
     const commits = [ac('2026-03-02T10:00:00Z', 'feat: EX-1 a')];
     expect(magnumOpus(commits, [s('Claude', 30)])).toMatchObject({ key: 'EX-1', commits: 1, sessions: null });
