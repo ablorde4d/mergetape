@@ -438,6 +438,31 @@ describe('Codex app sessions', () => {
     expect(by['rollout-d.jsonl']!.topLevel).toBe(false);
   });
 
+  it('does not count app-written tag blocks as prompts; delegated and heartbeat-only sessions are not your own', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-tags-'));
+    const event = (message: string) => row('event_msg', { type: 'user_message', message });
+    const plugins = '<recommended_plugins>\n  <plugin name="lint" />\n</recommended_plugins>';
+    write(dir, 'rollout-own.jsonl', {}, user(plugins), user('<in-app-browser-context url="https://example.com"></in-app-browser-context>\n'), user('add a dark mode'));
+    write(dir, 'rollout-delegated.jsonl', {}, user('<codex_delegation>\nRefactor the parser\n</codex_delegation>'));
+    write(dir, 'rollout-heartbeat.jsonl', {}, user('<heartbeat>tick</heartbeat>'), user('<heartbeat>tick</heartbeat>'));
+    write(dir, 'rollout-voice.jsonl', {}, user('<realtime_delegation>Rename the button to Save</realtime_delegation>'));
+    write(dir, 'rollout-events.jsonl', {}, event('<heartbeat>tick</heartbeat>'), event('ship the release notes'));
+    write(dir, 'rollout-event-auto.jsonl', {}, event('Automation: Nightly cleanup Automation ID: x'));
+    write(dir, 'rollout-mixed.jsonl', {}, user('<heartbeat>tick</heartbeat> and also fix the footer'));
+    const out = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    const by = Object.fromEntries(out.map((s) => [s.sessionId, s]));
+    expect(by['rollout-own.jsonl']).toMatchObject({ prompts: 1, firstMessage: 'add a dark mode' });
+    expect(by['rollout-own.jsonl']!.topLevel).not.toBe(false);
+    expect(by['rollout-delegated.jsonl']).toMatchObject({ prompts: 0, topLevel: false });
+    expect(by['rollout-heartbeat.jsonl']).toMatchObject({ prompts: 0, topLevel: false });
+    expect(by['rollout-voice.jsonl']).toMatchObject({ prompts: 1, firstMessage: 'Rename the button to Save' });
+    expect(by['rollout-voice.jsonl']!.topLevel).not.toBe(false);
+    expect(by['rollout-events.jsonl']).toMatchObject({ prompts: 1, firstMessage: 'ship the release notes' });
+    expect(by['rollout-events.jsonl']!.topLevel).not.toBe(false);
+    expect(by['rollout-event-auto.jsonl']!.topLevel).toBe(false);
+    expect(by['rollout-mixed.jsonl']).toMatchObject({ prompts: 1 });
+  });
+
   it("keeps a subagent's own id and start when its log repeats the parent's session meta", async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mt-codex-meta-'));
     const parentMeta = row('session_meta', { id: 'parent-1', timestamp: '2026-08-01T09:00:00Z', cwd: '/w' }, '2026-08-01T10:00:01Z');

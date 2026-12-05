@@ -613,6 +613,12 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   capped at 12 hours per session); parallel sessions are not added up. "Total agent hours" does add them
   up. Subagent and automated sessions count only toward the "counting subagents" figures. Log files last
   changed before the year are not read.
+- A prompt is a message you typed. Text the Codex app writes into the conversation itself (instructions,
+  skills, and messages made only of tag blocks such as `<heartbeat>` or `<recommended_plugins>`) is not
+  counted; a voice-mode handoff (`<realtime_delegation>`) is your spoken request and counts as one prompt.
+  A Codex session started by another session (a `<codex_delegation>` handoff), or one holding only
+  app-written messages (an automation's heartbeats), is not one of your own sessions; it counts only toward
+  the "counting subagents" figures.
 
 ## Agents and models
 

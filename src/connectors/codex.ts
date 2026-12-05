@@ -7,6 +7,47 @@ import type { Connector } from './types.js';
 /** Text the Codex app injects as "user" messages: instructions, skills, environment, not something you typed. */
 const INJECTED = /^\s*(# AGENTS\.md instructions|<environment_context>|<user_instructions>|<skill>|<permissions|<turn_aborted>|<subagent)/i;
 
+const OPEN_TAG = /<([A-Za-z_][\w.-]*)\b[^>]*>/y;
+
+/**
+ * The tag names of a message made only of `<tag ...>…</tag>` blocks (whitespace aside), as the Codex
+ * app writes them (`<heartbeat>`, `<codex_delegation>`, `<recommended_plugins>`…); null for anything else.
+ * A plain scan, not one big regex, so long pasted markup can't make it backtrack.
+ */
+function tagBlocks(text: string): { names: string[]; inner: string[] } | null {
+  const names: string[] = [];
+  const inner: string[] = [];
+  let pos = 0;
+  for (;;) {
+    while (pos < text.length && /\s/.test(text[pos]!)) pos++;
+    if (pos >= text.length) break;
+    OPEN_TAG.lastIndex = pos;
+    const open = OPEN_TAG.exec(text);
+    if (!open) return null;
+    const close = text.indexOf(`</${open[1]}>`, OPEN_TAG.lastIndex);
+    if (close < 0) return null;
+    names.push(open[1]!.toLowerCase());
+    inner.push(text.slice(OPEN_TAG.lastIndex, close));
+    pos = close + open[1]!.length + 3;
+  }
+  return names.length ? { names, inner } : null;
+}
+
+type UserMessage = { kind: 'typed'; text: string } | { kind: 'injected' } | { kind: 'delegated' };
+
+/**
+ * What a user-role message is: a prompt you typed (or spoke: a voice-mode `<realtime_delegation>` hands
+ * your words over), a handoff from another session that spawned this one, or text the app injected.
+ */
+function classifyUser(text: string): UserMessage {
+  if (INJECTED.test(text)) return { kind: 'injected' };
+  const blocks = tagBlocks(text);
+  if (!blocks) return { kind: 'typed', text };
+  const voice = blocks.names.indexOf('realtime_delegation');
+  if (voice >= 0) return { kind: 'typed', text: blocks.inner[voice]!.trim() || text };
+  return blocks.names.includes('codex_delegation') ? { kind: 'delegated' } : { kind: 'injected' };
+}
+
 const userText = (payload: Record<string, unknown>): string | null => {
   const content = payload.content;
   if (!Array.isArray(content)) return null;
@@ -61,6 +102,8 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
       let typed = 0;
       let firstTyped: string | null = null;
       let automated = false;
+      let spawned = false;
+      let userRows = 0;
       const subjects = new Set<string>();
       const shas = new Set<string>();
       const r = await read(file, (row) => {
@@ -79,16 +122,19 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
           // The Codex app marks its subagents, and its "guardian" reviewer, with an object source; `codex exec` runs are scripted.
           const source = payload.source;
           if ((source && typeof source === 'object') || source === 'exec' || str(payload.parent_thread_id)) automated = true;
-        } else if (payload?.type === 'user_message') {
-          prompts++;
-          first ??= str(payload.message);
-        } else if (row.type === 'response_item' && payload?.type === 'message' && payload.role === 'user') {
-          const text = userText(payload);
-          if (text && !INJECTED.test(text)) {
-            typed++;
-            firstTyped ??= text;
-            if (typed === 1 && /^\s*Automation:/.test(text)) automated = true;
-          }
+        } else if (payload?.type === 'user_message' || (row.type === 'response_item' && payload?.type === 'message' && payload.role === 'user')) {
+          // The same prompt can be logged twice, as an event and as a message: each is counted on its own and the larger count kept.
+          const event = payload.type === 'user_message';
+          const text = event ? str(payload.message) : userText(payload);
+          if (!text) return;
+          const m = classifyUser(text);
+          userRows++;
+          if (m.kind === 'delegated') spawned = true;
+          if (m.kind !== 'typed') return;
+          const n = event ? ++prompts : ++typed;
+          if (event) first ??= m.text;
+          else firstTyped ??= m.text;
+          if (n === 1 && /^\s*Automation:/.test(m.text)) automated = true;
         } else if (row.type === 'turn_context' && payload) {
           model = str(payload.model) ?? model;
           const m = str(payload.model);
@@ -117,6 +163,8 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
       skipped += r.skipped;
       const startedAt = start as string | null;
       if (!id || !startedAt || startedAt.slice(0, 4) !== year) continue;
+      // Spawned by another session, or only app-written messages (an automation's heartbeats): not a session you started.
+      if (spawned || (userRows > 0 && prompts + typed === 0)) automated = true;
       out.push({
         kind: 'agent_session',
         source: 'codex',
