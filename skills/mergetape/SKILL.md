@@ -13,9 +13,10 @@ Compute nothing yourself: every number comes from the CLI's output.
 
 The CLI uploads nothing. You are different: whatever you read goes to your model provider. So:
 
-- Read only the terminal summary and the PNG cards of a `--share minimal` run.
-- Never open the user's raw session logs, `~/.agentsview` databases, or any output made with
-  `--share standard` or `--share full` (the team or private copy in step 4).
+- Read only the terminal summary and the PNG cards of the minimal copy: a `--share minimal` run, or the
+  `minimal/` folder of a run with several levels (its summary is printed at minimal).
+- Never open the user's raw session logs, `~/.agentsview` databases, or any output made at `standard`
+  or `full`: the `standard/` or `full/` folder (the team or private copy in step 4).
 - Say this once, in one line, before the run: "I'll read the summary and the cards of a minimal copy,
   which pass through my model provider; they hold numbers, agent names and public repo names only, no
   private repo names or prompts." With a team or private copy, add: "Your [team/private] copy goes to
@@ -63,8 +64,8 @@ bots; the CLI credits those itself.
    cloned, "Shall I clone them into a folder you pick?"
 2. "Who's this for: posting publicly, sharing with your team, or just you?" Say in one line what each
    adds: publicly is the safe default (`--share minimal`); team adds repo, folder and project names and
-   ticket keys (`--share standard`); just you also adds commit subjects and the magnum opus ticket title
-   (`--share full`).
+   ticket keys (`--share minimal,standard`); just you also adds commit subjects and the magnum opus ticket
+   title (`--share minimal,full`).
 3. "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It picks the artist
    on your musician card." Never choose a genre for them; skip `--genre` if they don't care.
 
@@ -99,24 +100,25 @@ file." The cards show no ticket titles below `--share full`.
 ```bash
 npx github:ablorde4d/mergetape --repos <folder> [--repo <path>] --email <each extra email> \
   [--github-login <login>] [--genre <genre>] [--sessions-file ~/mergetape-sessions-<machine>.jsonl] \
-  [--codex-logs <dir>] [--tickets <file>] --share minimal --out ~/mergetape-$(date +%Y)/<copy>
+  [--codex-logs <dir>] [--tickets <file>] --share <levels> --out <folder>
 ```
 
-- **Publicly:** one run, `--share minimal --out ~/mergetape-<year>/public`. That is their version.
-- **Team or just you:** run twice with the same flags. First `--share minimal --out ~/mergetape-<year>/check`:
-  the only output you read, for the check in step 5 and the card picks in step 6. Then
-  `--share standard --out ~/mergetape-<year>/team` (team) or `--share full --out ~/mergetape-<year>/private`
-  (just you), which you never open. Hand the user that folder's path as their version.
+- **Publicly:** `--share minimal --out ~/mergetape-<year>/public`. That is their version.
+- **Team or just you:** one run, `--share minimal,standard` (team) or `--share minimal,full` (just you),
+  with `--out ~/mergetape-<year>`. It reads everything once and writes two folders under it: `minimal/`,
+  the only output you read, for the check in step 5 and the card picks in step 6; and `standard/` or
+  `full/`, which you never open. Hand the user that folder's path as their version.
 - Always the `github:` form. mergetape is not on npm; `npx mergetape` would run someone else's package.
 - Output goes outside the repo (`~/mergetape-<year>`), so nothing gets committed by accident.
 - If a repo is shallow, run `git fetch --unshallow` in it first.
 - The summary's `repos:` line says how many repositories under the folder had their commits.
 - Add `--cards all` only if they want every card, and `--show-spend` only if they ask about cost.
-- Never pass `--share standard` or `--share full` to a run whose output you will read.
+- Every run you read from includes `minimal` in `--share`; never run `--share standard` or `--share full`
+  on its own. From a run with several levels, read only the summary and the `minimal/` folder.
 
 ## 5. Check the result
 
-Read the minimal run's `Sources:` and `Caveats:` lines, then look at its `cards/*-square.png` images.
+Read the run's `Sources:` and `Caveats:` lines, then look at the minimal copy's `cards/*-square.png` images.
 
 | What you see | Likely cause | Fix |
 |---|---|---|
@@ -129,9 +131,10 @@ Read the minimal run's `Sources:` and `Caveats:` lines, then look at its `cards/
 
 **Name the magnum opus.** At `minimal` it has no name. If you can see what its ticket is about (the
 user's tracker, or the commit subjects in their repo), propose a short plain-words title with no ticket
-keys, customer names or internal IDs, e.g. "The billing rewrite", and ask before using it. Rerun every copy
-with `--opus-title "<title>"`; it is the headline at `minimal` and `standard`, so it must be something
-they're happy to post. A `full` copy shows the ticket's real name instead when the tickets file has titles.
+keys, customer names or internal IDs, e.g. "The billing rewrite", and ask before using it. Rerun with
+`--opus-title "<title>"` and the same `--share`, so every copy gets it; it is the headline at `minimal`
+and `standard`, so it must be something they're happy to post. A `full` copy shows the ticket's real
+name instead when the tickets file has titles.
 
 Report the headline numbers and any fix in a few lines. Don't rerun without telling them why.
 
@@ -149,7 +152,8 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
 - **For work repos,** suggest they check their employer's policy before posting. Post from the minimal
   copy, which shows no private repo names, ticket IDs, emails or prompts.
 - **Links and uploads use the minimal copy only.** If you make a private link to the page or upload cards
-  anywhere, use the `public` or `check` folder. Share or publish the team or private copy only when the
+  anywhere, use the `public/` or `minimal/` folder. Share or publish the team or private copy (`standard/`
+  or `full/`) only when the
   user explicitly asks, and warn first, in one line, that it contains repo, folder and project names (and,
   in the private copy, commit subjects and ticket titles).
 - **Never post for them.** Hand over the text and the card file paths.
@@ -159,9 +163,9 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
 If you can publish web pages (a Claude artifact tool, for example), offer once: "Want a private link to the
 click-through deck? Only you can open it until you choose to share it."
 
-- Publish the minimal copy's `index.html` as it is (`~/mergetape-<year>/public/` or `.../check/`); it is
+- Publish only the minimal copy's `index.html`, as it is (`~/mergetape-<year>/public/` or `.../minimal/`); it is
   self-contained (fonts and graphics inlined, no outside scripts). Title it "<display name>'s mergetape <year>".
-- Never publish the `team` or `private` copy unless they explicitly ask, after the one-line warning from
+- Never publish the `standard/` or `full/` copy unless they explicitly ask, after the one-line warning from
   step 6 about the names it contains.
 - Publishing uploads the page to that service, so it needs their yes. Never make it public or share it
   yourself; hand over the link.

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { main } from '../src/cli.js';
+import { main, type Deps } from '../src/cli.js';
 import { makeRepo, shallowClone } from './helpers/fixtureRepo.js';
 import { mkdirSync, writeFileSync, renameSync } from 'node:fs';
 
@@ -293,6 +293,10 @@ describe('main', () => {
 
   it.each([
     [['--share', 'bogus'], /minimal, standard, full/],
+    [['--share', 'minimal,bogus'], /Invalid --share "bogus"/],
+    [['--share', 'minimal,'], /Invalid --share "minimal,"/],
+    [['--share', 'minimal,standard,minimal'], /--share lists "minimal" twice/],
+    [['--share', 'full, full'], /--share lists "full" twice/],
     [['--year', '20x6'], /--year/],
     [['--drop', 'nope'], /Unknown card "nope".*hero/],
     [['--agent', 'broken'], /Name=regex/],
@@ -342,6 +346,25 @@ describe('main', () => {
       { agentsview: async () => { throw new Error('boom'); } },
     );
     expect(full.out).toContain('CANARY-REPO-NAME');
+    // Several levels in one run: the one summary follows the strictest of them.
+    for (const [share, strictest] of [['minimal,full', 'minimal'], ['full,standard', 'standard']] as const) {
+      const c = capture();
+      const out = join(base, `out-${share}`);
+      const code = await main(
+        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--email', 'canary-alias@example.com', '--no-github', '--share', share, '--out', out],
+        { HOME: home },
+        c.io,
+        { agentsview: async () => { throw new Error('boom at /CANARY-HOME/x'); } },
+      );
+      expect(code).toBe(0);
+      expect(c.out).toContain(`(this summary follows ${strictest})`);
+      expect(c.out).not.toContain('Lines written by');
+      expect(c.out).toMatch(/shallow/);
+      const text = (c.out + c.err).replaceAll(out, '<out>');
+      expect(canaries.filter((x) => text.includes(x))).toEqual([]);
+      // The same run did write a full deck; the one-level full run above shows these flags do reach the canary.
+      expect(existsSync(join(out, 'full', 'index.html'))).toBe(true);
+    }
   });
 
   it('end to end at minimal: no canary from co-authors, custom agents, agent names, paths or API errors leaks', async () => {
@@ -454,5 +477,126 @@ describe('main', () => {
     queries.length = 0;
     expect(await run(['--cards', 'all', '--no-github'])).not.toContain('card-reviews');
     expect(queries).toEqual([]);
+  });
+});
+
+describe('several sharing levels in one run', () => {
+  const session = { id: 'av-1', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' };
+  /** Every slow source, counted: a run with several levels must read each as often as a one-level run. */
+  function countedDeps() {
+    const calls = { agentsview: 0, modelUses: 0, usageCache: 0, commitMessages: 0, fetch: 0 };
+    const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+      calls.fetch++;
+      const { query } = JSON.parse(String(init!.body)) as { query: string };
+      if (query.includes('viewer')) return new Response(JSON.stringify({ data: { viewer: { login: 'ada-example' } } }), { status: 200 });
+      if (query.includes('search')) return new Response(JSON.stringify({ data: { search: { issueCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }), { status: 200 });
+      return new Response(JSON.stringify({ data: { repository: {} } }), { status: 200 });
+    };
+    const d: Deps = {
+      agentsview: async () => (calls.agentsview++, JSON.stringify(session)),
+      modelUses: async () => (calls.modelUses++, [{ model: 'claude-opus-5-5', first: '2026-02-01T10:00:00Z', uses: 50 }]),
+      usageCache: async () => (calls.usageCache++, [{ model: 'claude-opus-5-5', input: 1_000_000, output: 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 0, longPrompt: false }]),
+      commitMessages: async () => (calls.commitMessages++, new Map()),
+      fetch: fetchImpl as typeof fetch,
+      runGh: async () => null,
+      sleep: async () => {},
+      now: () => new Date('2026-12-04T00:00:00Z'),
+    };
+    return { calls, d };
+  }
+  const flags = ['--year', '2026', '--email', 'ada@example.com', '--cards', 'all', '--drop', 'night-owl', '--show-spend', '--opus-title', 'The Example Saga', '--genre', 'jazz'];
+  async function run(repo: string, share: string) {
+    const out = outDir();
+    const byLevel: Record<string, string> = {};
+    const { calls, d } = countedDeps();
+    const c = capture();
+    const code = await main(['--repo', repo, ...flags, '--share', share, '--out', out], { HOME, GITHUB_TOKEN: 't' }, c.io, {
+      ...d,
+      onCards: (cards, level) => (byLevel[level] = JSON.stringify(cards)),
+    });
+    expect(c.err).not.toMatch(/failed/);
+    expect(code).toBe(0);
+    return { out, byLevel, calls, stdout: c.out };
+  }
+  const ids = (json: string) => (JSON.parse(json) as { id: string }[]).map((k) => k.id);
+
+  it('writes one folder per level, each the same as a one-level run at that level', async () => {
+    const repo = await fixture();
+    const min = await run(repo, 'minimal');
+    const std = await run(repo, 'standard');
+    // Positive control: the two levels do build different cards from this repo.
+    expect(min.byLevel.minimal).not.toBe(std.byLevel.standard);
+    expect(std.byLevel.standard).toContain('customer-x');
+    const png = (out: string, f: string) => readFileSync(join(out, 'cards', f));
+    expect(readdirSync(join(min.out, 'cards')).some((f) => !png(min.out, f).equals(png(std.out, f)))).toBe(true);
+    for (const share of ['minimal,standard', 'standard,minimal']) {
+      const both = await run(repo, share);
+      expect(Object.keys(both.byLevel)).toEqual(['minimal', 'standard']);
+      expect(both.byLevel.minimal).toBe(min.byLevel.minimal);
+      expect(both.byLevel.standard).toBe(std.byLevel.standard);
+      for (const [level, one] of [['minimal', min], ['standard', std]] as const) {
+        expect(readFileSync(join(both.out, level, 'index.html'), 'utf8')).toBe(readFileSync(join(one.out, 'index.html'), 'utf8'));
+        expect(readdirSync(join(both.out, level, 'cards')).sort()).toEqual(readdirSync(join(one.out, 'cards')).sort());
+        for (const f of readdirSync(join(one.out, 'cards'))) expect(png(join(both.out, level), f).equals(png(one.out, f)), f).toBe(true);
+        expect(ids(both.byLevel[level]!)).not.toContain('night-owl');
+        expect(ids(both.byLevel[level]!)).toContain('spend');
+      }
+      expect(readFileSync(join(both.out, 'standard', 'index.html'), 'utf8')).toContain('customer-x');
+      expect(readFileSync(join(both.out, 'minimal', 'index.html'), 'utf8')).not.toContain('customer-x');
+      expect(existsSync(join(both.out, 'index.html'))).toBe(false);
+      expect(existsSync(join(both.out, 'cards'))).toBe(false);
+      expect(both.stdout).toContain(`Wrote one folder per level, each with index.html and PNG cards in cards/: minimal ${join(both.out, 'minimal')} · standard ${join(both.out, 'standard')}`);
+      expect(both.stdout).toContain('Sharing levels: minimal, standard (this summary follows minimal)');
+    }
+  });
+
+  it('reads every source as often as a one-level run does', async () => {
+    const repo = await fixture();
+    const one = await run(repo, 'minimal');
+    const all = await run(repo, 'minimal,standard,full');
+    expect(Object.keys(all.byLevel)).toEqual(['minimal', 'standard', 'full']);
+    expect(all.calls).toEqual(one.calls);
+    expect(one.calls).toMatchObject({ agentsview: 1, modelUses: 1, usageCache: 1 });
+    expect(one.calls.fetch).toBeGreaterThan(0);
+  });
+
+  it('cleans each folder on its own; a one-level run leaves the level folders alone', async () => {
+    const repo = await fixture();
+    const out = outDir();
+    const base = ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', out];
+    // An earlier one-level run left a full deck at the top; the skill keeps its tickets file there too.
+    expect(await main([...base, '--share', 'full', '--cards', 'all'], {}, capture().io, deps)).toBe(0);
+    writeFileSync(join(out, 'tickets.jsonl'), '{}\n');
+    writeFileSync(join(out, 'mergetape-2026.mp4'), 'an old video');
+    writeFileSync(join(out, 'cards', 'my-notes.txt'), 'keep me');
+    expect(await main([...base, '--share', 'minimal,full', '--cards', 'all'], {}, capture().io, deps)).toBe(0);
+    expect(existsSync(join(out, 'index.html'))).toBe(false);
+    expect(existsSync(join(out, 'mergetape-2026.mp4'))).toBe(false);
+    expect(readdirSync(join(out, 'cards'))).toEqual(['my-notes.txt']);
+    expect(existsSync(join(out, 'tickets.jsonl'))).toBe(true);
+    expect(readdirSync(join(out, 'full', 'cards'))).toContain('areas-square.png');
+
+    // A level folder removes only the cards and video it didn't make this time.
+    writeFileSync(join(out, 'minimal', 'mergetape-2026.mp4'), 'an old video');
+    writeFileSync(join(out, 'full', 'cards', 'late-night-square.png'), 'a v0.1 card');
+    writeFileSync(join(out, 'full', 'cards', 'my-notes.txt'), 'keep me');
+    expect(await main([...base, '--share', 'minimal,full', '--drop', 'night-owl'], {}, capture().io, deps)).toBe(0);
+    const fullCards = readdirSync(join(out, 'full', 'cards'));
+    for (const gone of ['areas-', 'night-owl-', 'late-night-']) expect(fullCards.some((f) => f.startsWith(gone))).toBe(false);
+    expect(fullCards).toContain('hero-square.png');
+    expect(fullCards).toContain('my-notes.txt');
+    expect(existsSync(join(out, 'minimal', 'mergetape-2026.mp4'))).toBe(false);
+
+    // Level folders this run doesn't write stay as they are.
+    expect(await main([...base, '--share', 'minimal,standard'], {}, capture().io, deps)).toBe(0);
+    expect(readdirSync(join(out, 'full', 'cards'))).toContain('hero-square.png');
+
+    // A one-level run writes at the top and leaves every level folder alone.
+    expect(await main([...base, '--share', 'minimal'], {}, capture().io, deps)).toBe(0);
+    expect(existsSync(join(out, 'index.html'))).toBe(true);
+    for (const level of ['minimal', 'standard', 'full']) {
+      expect(existsSync(join(out, level, 'index.html'))).toBe(true);
+      expect(readdirSync(join(out, level, 'cards'))).toContain('hero-square.png');
+    }
   });
 });

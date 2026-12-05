@@ -58,8 +58,8 @@ export type Deps = {
   runGh?: () => Promise<string | null>;
   /** The clock for "the year so far"; injectable for reproducible tests. */
   now?: () => Date;
-  /** Sees the built cards before they render; the leak test scans them. */
-  onCards?: (cards: Card[]) => void;
+  /** Sees each sharing level's built cards before they render; the leak test scans them. */
+  onCards?: (cards: Card[], level: ShareLevel) => void;
   /** Finds ffmpeg (default: MERGETAPE_FFMPEG, then PATH from the env passed to main), runs it, and draws frames; injectable for tests. */
   video?: VideoDeps & { find?: (env: Record<string, string | undefined>) => Promise<string | null> };
 };
@@ -79,7 +79,9 @@ Usage: npx github:ablorde4d/mergetape [options]
   --email <addr>          Another email that is you; repeatable (default: git config user.email)
   --github-login <login>  Your GitHub login; repeatable (default: the login of your GitHub token)
   --share minimal|standard|full
-                          How much the outputs may show (default: minimal)
+                          How much the outputs may show (default: minimal). Several, comma-separated
+                          (e.g. minimal,standard), read everything once and write one folder per
+                          level under --out
   --cards default|all|<id,id>
                           Which cards (default: the ten marked *): ${CARD_IDS.map((id) => (DEFAULT_CARDS.includes(id) ? `${id}*` : id)).join(', ')}
   --drop <id,id>          Leave cards out of that set
@@ -132,6 +134,19 @@ function parseYear(raw: string | undefined): number {
   return Number(raw);
 }
 
+/** `--share`: one level, or several separated by commas, returned strictest first. */
+function parseLevels(raw: string): ShareLevel[] {
+  const seen = new Set<ShareLevel>();
+  for (const part of raw.split(',').map((p) => p.trim())) {
+    if (!isShareLevel(part)) {
+      throw new UsageError(`Invalid --share "${part || raw}": use one of ${SHARE_LEVELS.join(', ')}, or several separated by commas`);
+    }
+    if (seen.has(part)) throw new UsageError(`--share lists "${part}" twice`);
+    seen.add(part);
+  }
+  return SHARE_LEVELS.filter((l) => seen.has(l));
+}
+
 type Options = {
   year: number;
   repos: string[];
@@ -139,6 +154,9 @@ type Options = {
   name: string | null;
   emails: string[];
   githubLogins: string[];
+  /** The levels to write, strictest first. */
+  levels: ShareLevel[];
+  /** The strictest of them: the level the terminal summary obeys. */
   share: ShareLevel;
   drop: string[];
   cards: CardSelection;
@@ -200,8 +218,7 @@ function parseOptions(argv: string[], cwd: string): Options {
 
   const year = parseYear(v.year);
 
-  const share = v.share ?? 'minimal';
-  if (!isShareLevel(share)) throw new UsageError(`Invalid --share "${share}": use one of ${SHARE_LEVELS.join(', ')}`);
+  const levels = parseLevels(v.share ?? 'minimal');
 
   const cardList = (flag: string, raw: string[]): CardId[] => {
     const ids = raw.flatMap((d) => d.split(',')).map((d) => d.trim()).filter(Boolean);
@@ -239,7 +256,8 @@ function parseOptions(argv: string[], cwd: string): Options {
     name: v.name?.trim() || null,
     emails: v.email ?? [],
     githubLogins: v['github-login'] ?? [],
-    share,
+    levels,
+    share: levels[0]!,
     drop,
     cards,
     opusTitle: v['opus-title']?.trim() || null,
@@ -374,11 +392,33 @@ async function writeOutputs(out: string, cards: Card[], html: string): Promise<v
   }
   const dir = join(out, 'cards');
   await mkdir(dir, { recursive: true });
-  for (const name of await readdir(dir)) {
-    if (CARD_FILE.test(name) && !files.has(name)) await rm(join(dir, name), { force: true });
-  }
+  await removeOldCards(dir, files);
   await writeFile(join(out, 'index.html'), html);
   for (const [name, png] of files) await writeFile(join(dir, name), png);
+}
+
+async function removeOldCards(dir: string, keep: Map<string, unknown>): Promise<void> {
+  let names: string[];
+  try {
+    names = await readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw err;
+  }
+  for (const name of names) {
+    if (CARD_FILE.test(name) && !keep.has(name)) await rm(join(dir, name), { force: true });
+  }
+}
+
+/**
+ * A run with several levels writes only into `<out>/<level>/`. The page, card PNGs and MP4 an earlier
+ * one-level run left at the top of `<out>` are removed, so the folder never holds a deck beside the
+ * level folders at a level nobody asked for this time. Other files, and other level folders, stay.
+ */
+async function clearTopLevel(out: string, year: number): Promise<void> {
+  await removeOldCards(join(out, 'cards'), new Map());
+  await rm(join(out, 'index.html'), { force: true });
+  await rm(join(out, `mergetape-${year}.mp4`), { force: true });
 }
 
 const INSTALL_FFMPEG = 'MP4 skipped: install ffmpeg (brew install ffmpeg / apt install ffmpeg)';
@@ -396,6 +436,7 @@ async function writeVideo(
   env: Record<string, string | undefined>,
   io: Io,
   deps: Deps,
+  level: ShareLevel | null,
 ): Promise<string> {
   const file = join(out, `mergetape-${meta.year}.mp4`);
   const skip = async (line: string) => {
@@ -406,7 +447,7 @@ async function writeVideo(
   if (cards.length === 0) return skip('MP4 skipped: no cards to show');
   const ffmpeg = await (deps.video?.find ?? findFfmpeg)(env);
   if (!ffmpeg) return skip(env.MERGETAPE_FFMPEG?.trim() ? 'MP4 skipped: MERGETAPE_FFMPEG is not an executable file' : INSTALL_FFMPEG);
-  io.stderr.write(`Making the MP4 from ${cards.length} ${cards.length === 1 ? 'card' : 'cards'} (this can take a minute)…\n`);
+  io.stderr.write(`Making the ${level ? `${level} ` : ''}MP4 from ${cards.length} ${cards.length === 1 ? 'card' : 'cards'} (this can take a minute)…\n`);
   try {
     const made = await renderVideo(cards, meta, file, ffmpeg, deps.video);
     return `Wrote ${file} (${Math.round(made.seconds)} s, 1080×1920) for Stories and Reels`;
@@ -685,17 +726,27 @@ export async function main(
       publicRepos: publicNames(commits, repoOf, publicPaths),
       modelUses: models.uses,
     });
-    const shareable = filterStats(stats, opts.share, { showSpend: opts.showSpend });
-    const cards = buildCards(shareable, {
-      displayName, drop: opts.drop, cards: opts.cards, opusTitle: opts.opusTitle, artists: opts.artists, showSpend: opts.showSpend, genre: opts.genre,
-    });
+    // Each level gets its own filtered copy, cards, page, PNGs and video, from the stats computed once.
+    // One level writes into --out itself; several write into --out/<level>.
+    const root = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
+    const meta = { displayName, year: opts.year };
+    const several = opts.levels.length > 1;
+    if (several) await clearTopLevel(root, opts.year);
+    const decks: { level: ShareLevel; out: string; cards: Card[]; video: string }[] = [];
+    for (const level of opts.levels) {
+      const shareable = filterStats(stats, level, { showSpend: opts.showSpend });
+      const cards = buildCards(shareable, {
+        displayName, drop: opts.drop, cards: opts.cards, opusTitle: opts.opusTitle, artists: opts.artists, showSpend: opts.showSpend, genre: opts.genre,
+      });
+      deps.onCards?.(cards, level);
+      const out = several ? join(root, level) : root;
+      await writeOutputs(out, cards, renderHtml(cards, meta));
+      const video = await writeVideo(out, cards, meta, opts.video, env, io, deps, several ? level : null);
+      decks.push({ level, out, cards, video });
+    }
+    const { cards, out } = decks[0]!;
 
-    deps.onCards?.(cards);
-    const out = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
-    await writeOutputs(out, cards, renderHtml(cards, { displayName, year: opts.year }));
-    const video = await writeVideo(out, cards, { displayName, year: opts.year }, opts.video, env, io, deps);
-
-    // 5. Summary. It obeys the sharing level too: terminal output gets pasted into chats and issues.
+    // 5. Summary. It obeys the strictest sharing level: terminal output gets pasted into chats and issues.
     const full = opts.share === 'full';
     const c = stats.commits;
     const lines = [`mergetape ${opts.year} · ${displayName}`, ''];
@@ -724,12 +775,25 @@ export async function main(
     } else if (tickets) lines.push(`No tickets of yours completed in ${opts.year} in the tickets files; add --tracker-name if the tracker spells your name differently.`);
     if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no pull request owner found)`);
     lines.push(`Sources: ${log.join(' · ')}`);
-    lines.push(`Sharing level: ${opts.share}`);
-    lines.push(`Cards (${cards.length}): ${cards.map((k) => k.id).join(', ') || 'none'}`);
+    const cardList = (ks: Card[]) => ks.map((k) => k.id).join(', ') || 'none';
+    if (several) {
+      lines.push(`Sharing levels: ${opts.levels.join(', ')} (this summary follows ${opts.share})`);
+      const sameCards = decks.every((d) => cardList(d.cards) === cardList(cards));
+      if (sameCards) lines.push(`Cards (${cards.length}): ${cardList(cards)}`);
+      else for (const d of decks) lines.push(`Cards at ${d.level} (${d.cards.length}): ${cardList(d.cards)}`);
+    } else {
+      lines.push(`Sharing level: ${opts.share}`);
+      lines.push(`Cards (${cards.length}): ${cardList(cards)}`);
+    }
     const notes = caveatLines(caveats, opts.share);
     if (notes.length) lines.push('Caveats:', ...notes.map((m) => `  - ${m}`));
-    lines.push(`Wrote ${join(out, 'index.html')} and ${cards.length * 2} PNG cards in ${join(out, 'cards')}`);
-    lines.push(video);
+    if (several) {
+      lines.push(`Wrote one folder per level, each with index.html and PNG cards in cards/: ${decks.map((d) => `${d.level} ${d.out}`).join(' · ')}`);
+      lines.push(...new Set(decks.map((d) => d.video)));
+    } else {
+      lines.push(`Wrote ${join(out, 'index.html')} and ${cards.length * 2} PNG cards in ${join(out, 'cards')}`);
+      lines.push(decks[0]!.video);
+    }
     io.stdout.write(lines.join('\n') + '\n');
     return 0;
   } catch (err) {
