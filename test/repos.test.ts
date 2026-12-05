@@ -85,6 +85,24 @@ describe('repository discovery', () => {
     expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([repo]);
   });
 
+  it('of several clones of one repository, reads the one whose default branch is furthest along', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const origin = await makeRepo([mine('2026-02-01T10:00:00+00:00', 'feat: early')]);
+    // Cloned once and never fetched again; its folder sorts first.
+    const stale = join(root, 'app-old-checkout');
+    renameSync(fullClone(origin), stale);
+    gitIn(origin, ['commit', '-q', '--allow-empty', '-m', 'feat: later'], {
+      GIT_AUTHOR_NAME: ada.author, GIT_AUTHOR_EMAIL: ada.email, GIT_AUTHOR_DATE: '2026-06-01T10:00:00+00:00',
+      GIT_COMMITTER_NAME: ada.author, GIT_COMMITTER_EMAIL: ada.email, GIT_COMMITTER_DATE: '2026-06-01T10:00:00+00:00',
+    });
+    const fresh = join(root, 'zapp');
+    renameSync(fullClone(origin), fresh);
+    for (const clone of [stale, fresh]) gitIn(clone, ['remote', 'set-url', 'origin', 'git@github.com:example-org/app.git']);
+    const d = await discoverRepos([], [root], 2026, ['ada@example.com']);
+    expect(d.repos).toEqual([fresh]);
+    expect(d).toMatchObject({ scanned: 2, withYours: 1 });
+  });
+
   it('keeps every --repo path first, and drops a found checkout of the same repository', async () => {
     const root = await tree();
     const explicit = [join(root, 'work/x/app-clone'), join(root, 'bob')];

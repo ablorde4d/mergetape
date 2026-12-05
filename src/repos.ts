@@ -1,7 +1,7 @@
 import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { mapLimit } from './connectors/github.js';
-import { runGit } from './connectors/git.js';
+import { defaultBranch, runGit } from './connectors/git.js';
 
 /** Folders never searched for repositories: dependencies and build output. Hidden folders are skipped too. */
 const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build']);
@@ -70,22 +70,37 @@ export async function hasYourCommits(repo: string, year: number, who: string[]):
 
 export type Discovered = { repos: string[]; scanned: number; withYours: number };
 
+/** How many commits a checkout's default branch holds: of two clones of one remote, the one fetched last has more. */
+async function branchLength(repo: string): Promise<number> {
+  const branch = await defaultBranch(repo, '', () => {});
+  const r = await runGit(repo, ['rev-list', '--count', branch]);
+  return r.code === 0 ? Number(r.stdout.trim()) || 0 : 0;
+}
+
 /**
  * The repositories to read: the ones named with --repo, then those found under each --repos folder that
- * hold a commit of yours this year, one checkout per repository.
+ * hold a commit of yours this year, one checkout per repository. Of several clones of one remote, the one
+ * whose default branch is furthest along is read: a clone that was never fetched again would miss
+ * everything since. Ties (worktrees, clones at the same commit) go to the first by path.
  */
 export async function discoverRepos(explicit: string[], roots: string[], year: number, who: string[]): Promise<Discovered> {
   const found = [...new Set((await Promise.all(roots.map((r) => findRepos(r)))).flat())].filter((p) => !explicit.includes(p));
   const keep = await mapLimit(found, 4, (p) => hasYourCommits(p, year, who));
   const candidates = found.filter((_, i) => keep[i]);
   const keys = await mapLimit([...explicit, ...candidates], 4, repoKey);
-  const seen = new Set<string>();
-  const repos: string[] = [];
-  [...explicit, ...candidates].forEach((p, i) => {
-    const key = keys[i] ?? `path:${p}`;
-    if (seen.has(key) && !explicit.includes(p)) return;
-    seen.add(key);
-    repos.push(p);
+  const keyOf = new Map([...explicit, ...candidates].map((p, i) => [p, keys[i] ?? `path:${p}`]));
+  const taken = new Set(explicit.map((p) => keyOf.get(p)!));
+  const groups = new Map<string, string[]>();
+  for (const p of candidates) {
+    const key = keyOf.get(p)!;
+    if (!taken.has(key)) groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const chosen = await mapLimit([...groups.values()], 4, async (paths) => {
+    if (paths.length === 1) return paths[0]!;
+    const lengths = await mapLimit(paths, 4, branchLength);
+    return paths[lengths.indexOf(Math.max(...lengths))]!;
   });
-  return { repos, scanned: found.length, withYours: repos.filter((p) => !explicit.includes(p)).length };
+  const picked = new Set(chosen);
+  const repos = [...explicit, ...candidates.filter((p) => picked.has(p))];
+  return { repos, scanned: found.length, withYours: repos.length - explicit.length };
 }
