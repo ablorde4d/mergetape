@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { basename } from 'node:path';
 import type { CommitEvent } from '../events.js';
+import { localYear } from '../localTime.js';
 import type { Connector } from './types.js';
 
 export class NotAGitRepoError extends Error {
@@ -197,7 +198,7 @@ export async function readCommits(
   for (const line of dates.stdout.split('\n')) {
     const [sha, authoredAt, parents] = line.split(US);
     if (!sha) continue;
-    if (authoredAt?.slice(0, 4) === prefix) inYear.push(sha);
+    if (authoredAt && localYear(authoredAt) === prefix) inYear.push(sha);
     if (!parents?.trim()) roots.push(sha);
   }
   // A shallow clone's oldest commit only looks like a first commit, so it says nothing about which repo this is.
@@ -225,7 +226,7 @@ export async function readCommits(
   for (const rec of log.stdout.split(RS)) {
     if (!rec.trim()) continue;
     const ev = parseRecord(repoName, repoKey, rec);
-    if (ev && ev.authoredAt.slice(0, 4) === prefix) events.push(ev);
+    if (ev && localYear(ev.authoredAt) === prefix) events.push(ev);
   }
   return events;
 }

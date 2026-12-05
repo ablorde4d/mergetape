@@ -1,4 +1,8 @@
 import type { AgentSessionEvent } from './events.js';
+import { localDay } from './localTime.js';
+
+/** Session timestamps are UTC; days are the reader's own (see localTime.ts). */
+export { localDay };
 
 /** A session's open-to-close time counts at most this long, so a session resumed days later isn't counted as days. */
 export const MAX_SESSION_HOURS = 12;
@@ -15,17 +19,7 @@ export function span(s: AgentSessionEvent): [number, number] | null {
 }
 
 const round1 = (h: number) => Math.round(h * 10) / 10;
-const pad2 = (n: number) => String(n).padStart(2, '0');
 
-/**
- * The calendar day of an instant in the local time zone of the machine running mergetape. Session
- * timestamps are UTC; the person reading the card thinks in their own days. (Commit dates keep the
- * author's own offset instead.)
- */
-export function localDay(ms: number): string {
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-}
 
 /** Most sessions open at the same moment, and the local date that peak was first reached. */
 export function peakConcurrency(sessions: AgentSessionEvent[]): { peak: number; date: string } | null {

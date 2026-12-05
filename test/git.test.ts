@@ -5,28 +5,37 @@ import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { agentBranchCommits, NotAGitRepoError, prNumbersFromMerges, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
 import { fullClone, gitIn, makeRepo, shallowClone } from './helpers/fixtureRepo.js';
+import { useTimeZone } from './helpers/timeZone.js';
 
 const ada = { author: 'Ada Example', email: 'ada@example.com' };
 const noCaveat = () => {};
 
 describe('readCommits', () => {
-  it('keeps commits in the year by their own local date, with the author offset intact', async () => {
-    const repo = await makeRepo([
-      { ...ada, date: '2025-12-31T10:00:00+00:00', message: 'last year', files: { 'a.ts': '1' } },
-      { ...ada, date: '2026-01-01T00:10:00+01:00', message: 'first', files: { 'a.ts': '2' } },
-      { ...ada, date: '2026-06-15T12:00:00+00:00', message: 'middle', files: { 'b.py': 'x' } },
-      { ...ada, date: '2026-12-31T23:30:00-05:00', message: 'nye', files: { 'c.md': 'y' } },
-      // 2026-12-31 18:00 UTC, but 1 Jan 2027 where it was written: belongs to 2027.
-      { ...ada, date: '2027-01-01T03:00:00+09:00', message: 'next year', files: { 'd.md': 'z' } },
-    ]);
-    const events = await readCommits(repo, 2026, noCaveat);
-    expect(events.map((e) => e.authoredAt).sort()).toEqual([
-      '2026-01-01T00:10:00+01:00',
-      '2026-06-15T12:00:00+00:00',
-      '2026-12-31T23:30:00-05:00',
-    ]);
-    expect(events.every((e) => e.kind === 'commit' && e.authorEmail === 'ada@example.com')).toBe(true);
-    expect(events.every((e) => /^[0-9a-f]{40}$/.test(e.sha))).toBe(true);
+  describe('in America/Chicago', () => {
+    useTimeZone('America/Chicago');
+
+    it('keeps commits in the year by the local date, with the author offset intact', async () => {
+      const repo = await makeRepo([
+        { ...ada, date: '2025-12-31T10:00:00+00:00', message: 'last year', files: { 'a.ts': '1' } },
+        // 06:10 UTC: 00:10 on 1 January in Chicago.
+        { ...ada, date: '2026-01-01T06:10:00+00:00', message: 'first', files: { 'a.ts': '2' } },
+        { ...ada, date: '2026-06-15T12:00:00+00:00', message: 'middle', files: { 'b.py': 'x' } },
+        // 1 January 2027 at 03:00 UTC is still New Year's Eve in Chicago: belongs to 2026.
+        { ...ada, date: '2027-01-01T03:00:00+00:00', message: 'nye', files: { 'c.md': 'y' } },
+        // 31 December 2026 18:00 UTC, but 1 January 2027 where it was written; in Chicago it is 2026 too.
+        { ...ada, date: '2027-01-01T03:00:00+09:00', message: 'tokyo', files: { 'd.md': 'z' } },
+        { ...ada, date: '2027-01-01T00:30:00-06:00', message: 'next year', files: { 'e.md': 'w' } },
+      ]);
+      const events = await readCommits(repo, 2026, noCaveat);
+      expect(events.map((e) => e.authoredAt).sort()).toEqual([
+        '2026-01-01T06:10:00+00:00',
+        '2026-06-15T12:00:00+00:00',
+        '2027-01-01T03:00:00+00:00',
+        '2027-01-01T03:00:00+09:00',
+      ]);
+      expect(events.every((e) => e.kind === 'commit' && e.authorEmail === 'ada@example.com')).toBe(true);
+      expect(events.every((e) => /^[0-9a-f]{40}$/.test(e.sha))).toBe(true);
+    });
   });
 
   it('reads Co-authored-by trailers', async () => {

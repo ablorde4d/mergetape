@@ -3,6 +3,7 @@ import type { AttributedCommit } from '../src/attribute.js';
 import type { AgentSessionEvent } from '../src/events.js';
 import { languageOf } from '../src/languages.js';
 import { computeStats } from '../src/stats.js';
+import { useTimeZone } from './helpers/timeZone.js';
 
 let n = 0;
 function ac(authoredAt: string, over: Partial<AttributedCommit> = {}): AttributedCommit {
@@ -55,7 +56,7 @@ describe('computeStats', () => {
     ac('2026-02-01T09:00:00-08:00', { ...withClaude }),
     ac('2026-02-02T08:00:00+00:00', { mode: 'agent-authored', agents: ['Codex'], authorName: 'Codex', authorEmail: 'codex@openai.com' }),
     ac('2026-02-02T09:00:00+00:00', { files: [{ path: 'web/index.html', added: 1, deleted: 0 }, { path: 'README', added: 1, deleted: 0 }] }),
-    ac('2026-05-04T03:12:00+02:00', { repo: 'example-api', files: [{ path: 'api/z.py', added: 1, deleted: 0 }] }),
+    ac('2026-05-04T03:12:00+00:00', { repo: 'example-api', files: [{ path: 'api/z.py', added: 1, deleted: 0 }] }),
     ac('2026-05-05T01:00:00+00:00', { repo: 'example-api' }),
     ac('2026-05-20T12:00:00+00:00'),
     ac('2026-02-10T12:00:00+00:00', { owner: 'other' }),
@@ -73,7 +74,7 @@ describe('computeStats', () => {
     expect(s.busiestMonth).toEqual({ month: 2, commits: 3 });
   });
 
-  it('finds the latest night by the commit’s own clock, ignoring 23:50', () => {
+  it('finds the latest night by the local clock, ignoring 23:50', () => {
     expect(s.latestNight).toEqual({ localTime: '03:12', date: '2026-05-04', repo: 'example-api', sha: commits[5]!.sha });
   });
 
@@ -112,21 +113,45 @@ describe('computeStats', () => {
     expect(z.topModels).toEqual([]);
   });
 
-  it('latest night uses only commits you wrote yourself, never agent-authored ones (their clock is UTC)', () => {
-    const m = computeStats({
-      year: 2026,
-      commits: [
-        ac('2026-03-01T04:30:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
-        ac('2026-03-02T01:15:00-05:00', { mode: 'with-agent', agents: ['Claude'] }),
-        ac('2026-03-03T00:30:00-05:00'),
-        ac('2026-03-04T10:00:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
-      ],
-      sessions: [],
-      caveats: [],
+  describe('in America/Chicago', () => {
+    useTimeZone('America/Chicago');
+
+    it('latest night uses only commits you wrote yourself, by the local clock, never agent-authored ones', () => {
+      const m = computeStats({
+        year: 2026,
+        commits: [
+          // 03:30 in Chicago, but written by the agent.
+          ac('2026-03-01T09:30:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
+          ac('2026-03-02T01:15:00-06:00', { mode: 'with-agent', agents: ['Claude'] }),
+          ac('2026-03-03T00:30:00-06:00'),
+          ac('2026-03-04T10:00:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
+          // Stamped in UTC: 02:45 on 5 March in Chicago.
+          ac('2026-03-05T08:45:00+00:00'),
+        ],
+        sessions: [],
+        caveats: [],
+      });
+      expect(m.latestNight).toMatchObject({ localTime: '02:45', date: '2026-03-05' });
+      expect(m.longestStreak!.days).toBe(5);
+      expect(m.busiestMonth).toEqual({ month: 3, commits: 5 });
     });
-    expect(m.latestNight).toMatchObject({ localTime: '01:15', date: '2026-03-02' });
-    expect(m.longestStreak!.days).toBe(4);
-    expect(m.busiestMonth).toEqual({ month: 3, commits: 4 });
+
+    it('counts streaks and months by the local day, so early-UTC commits belong to the evening before', () => {
+      const m = computeStats({
+        year: 2026,
+        commits: [
+          ac('2026-04-01T10:00:00-05:00'),
+          // 03:00 UTC on 3 April is 22:00 on 2 April in Chicago; 1 May 02:00 UTC is 30 April.
+          ac('2026-04-03T03:00:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
+          ac('2026-05-01T02:00:00+00:00', { mode: 'agent-authored', agents: ['Claude'] }),
+        ],
+        sessions: [],
+        caveats: [],
+      });
+      expect(m.longestStreak).toEqual({ days: 2, start: '2026-04-01', end: '2026-04-02' });
+      expect(m.busiestMonth).toEqual({ month: 4, commits: 3 });
+      expect(m.biggestDay).toEqual({ date: '2026-04-01', commits: 1 });
+    });
   });
 
   it('ranks models by commits', () => {

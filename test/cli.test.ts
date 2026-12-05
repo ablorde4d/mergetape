@@ -29,7 +29,7 @@ async function fixture() {
     { ...ada, date: '2026-03-01T10:00:00+00:00', message: 'feat: one', files: { 'customer-x/a.py': '1' } },
     {
       ...ada,
-      date: '2026-03-02T02:30:00-05:00',
+      date: '2026-03-02T02:30:00+00:00',
       message: 'feat: two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>',
       files: { 'customer-x/b.py': '1', 'web/x.ts': '1' },
     },
@@ -420,7 +420,7 @@ describe('main', () => {
       },
       {
         ...ada,
-        date: '2026-03-02T02:30:00-05:00',
+        date: '2026-03-02T02:30:00+00:00',
         message: 'two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>',
         files: { 'canary-area/b.ts': '1' },
       },

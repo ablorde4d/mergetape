@@ -1,7 +1,7 @@
 import type { AttributedCommit } from './attribute.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import {
-  biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localTime, minutesPerCommit, monthly, nightOwl,
+  biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localHour, localTime, minutesPerCommit, monthly, nightOwl,
   openingClosing, trailerSightings, weekAround, weeklyGrid, type Moment, type Prefix,
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
@@ -224,8 +224,8 @@ export function computeStats(input: {
     bump(repos, c.repo);
     repoKeys.add(c.repoKey ?? c.repo);
 
-    // Agent-authored commits carry the agent's clock (usually UTC), not yours, so they can't say how late you worked.
-    const hour = Number(c.authoredAt.slice(11, 13));
+    // Agent-authored commits were written by the agent, so they can't say how late you worked.
+    const hour = localHour(c.authoredAt);
     if (c.mode !== 'agent-authored' && hour >= 0 && hour < 5) {
       const t = localTime(c.authoredAt);
       if (!latestNight || t > latestNight.localTime) latestNight = { localTime: t, date, repo: c.repo, sha: c.sha };

@@ -572,10 +572,15 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    A signed commit whose ID another agent printed, or whose exact commit command another agent
    ran, credits that agent too. Who
    happened to be running at the time is never enough on its own.
-6. The year is cut on each commit's own author date and time zone, never on when it reached the branch:
-   a commit at 23:30 on 31 December in New York belongs to that year, and so does one written in December
-   and merged in March. Golden hour and after hours use the commit's own clock, and only commits you
-   wrote yourself (alone or with an agent co-author): an agent's own commits carry its clock, usually UTC.
+6. Days, months and hours are your local time: the time zone of the machine running mergetape (set
+   `TZ`, e.g. `TZ=America/Chicago`, to use another). Each commit's author date is read as an instant and
+   converted, so an agent or cloud commit stamped in UTC (+00:00) lands on the same day as your own: in
+   Chicago, a commit at 03:30 UTC on 3 March counts on 2 March. This applies to the year itself, the
+   biggest day, the monthly chart, the streak, golden hour, after hours, the opening and closing
+   commits, model debut dates and session days alike. The year is cut on the author date, never on when
+   a commit reached the branch: one written in December and merged in March counts in December. Golden
+   hour and after hours count only commits you wrote yourself (alone or with an agent co-author), not an
+   agent's own commits.
 
 ### Caveats
 
