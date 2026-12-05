@@ -45,28 +45,36 @@ const SAME_START_MS = 60_000;
 
 /**
  * Which of a direct reader's sessions an archive (agentsview) already holds: the same agent and id, or,
- * when the ids differ, the same agent and a start within a minute. Coverage is decided per session, so
+ * when the ids differ, the same agent and a start within a minute of an archive session no other local
+ * session matched (each archive session covers at most one). Coverage is decided per session, so
  * sessions the archive doesn't hold are still counted. Returns the sessions to keep (those held by id stay,
  * for dedupeSessions to keep the more complete copy) and how many the archive held.
  */
 export function notInArchive(local: AgentSessionEvent[], archive: AgentSessionEvent[]): { keep: AgentSessionEvent[]; held: number } {
-  const ids = new Set(archive.map((s) => `${s.agent}\u0000${sessionKey(s.sessionId)}`));
-  const starts = new Map<string, number[]>();
+  const key = (s: AgentSessionEvent) => `${s.agent}\u0000${sessionKey(s.sessionId)}`;
+  const localIds = new Set(local.map(key));
+  const archiveIds = new Set(archive.map(key));
+  // Archive sessions not matched by id, by agent: candidates for a match by start time, each used once.
+  const free = new Map<string, number[]>();
   for (const s of archive) {
     const t = Date.parse(s.startedAt);
-    if (Number.isFinite(t)) (starts.get(s.agent) ?? starts.set(s.agent, []).get(s.agent)!).push(t);
+    if (Number.isFinite(t) && !localIds.has(key(s))) (free.get(s.agent) ?? free.set(s.agent, []).get(s.agent)!).push(t);
   }
   const keep: AgentSessionEvent[] = [];
   let held = 0;
   for (const s of local) {
-    if (ids.has(`${s.agent}\u0000${sessionKey(s.sessionId)}`)) {
+    if (archiveIds.has(key(s))) {
       held++;
       keep.push(s);
       continue;
     }
     const t = Date.parse(s.startedAt);
-    if ((starts.get(s.agent) ?? []).some((a) => Math.abs(a - t) <= SAME_START_MS)) held++;
-    else keep.push(s);
+    const starts = free.get(s.agent) ?? [];
+    const i = starts.findIndex((a) => Math.abs(a - t) <= SAME_START_MS);
+    if (i >= 0) {
+      starts.splice(i, 1);
+      held++;
+    } else keep.push(s);
   }
   return { keep, held };
 }

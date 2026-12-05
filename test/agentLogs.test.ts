@@ -8,7 +8,7 @@ import { agentsviewConnector, runAgentsview } from '../src/connectors/agentsview
 import { claudeCodeConnector, makeClaudeCodeConnector } from '../src/connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from '../src/connectors/codex.js';
 import { readJsonl } from '../src/connectors/jsonl.js';
-import { dedupeSessions } from '../src/connectors/dedupe.js';
+import { dedupeSessions, notInArchive } from '../src/connectors/dedupe.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 import type { AgentSessionEvent } from '../src/events.js';
 
@@ -286,6 +286,20 @@ describe('dedupeSessions', () => {
   it('keeps the first copy when agentsview did not see it', () => {
     const out = dedupeSessions([base, { ...base, source: 'codex', outputTokens: 9 }]);
     expect(out).toEqual([base]);
+  });
+});
+
+describe('notInArchive', () => {
+  const at = (sessionId: string, startedAt: string): AgentSessionEvent => ({
+    kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId, startedAt, endedAt: null, outputTokens: null, model: null, project: null,
+  });
+  it('matches each archive session once, and not by time when it already matched by id', () => {
+    const archive = [{ ...at('a', '2026-03-01T10:00:00Z'), source: 'agentsview' as const }];
+    const r = notInArchive([at('a', '2026-03-01T10:00:00Z'), at('b', '2026-03-01T10:00:10Z'), at('c', '2026-03-01T10:00:20Z')], archive);
+    expect(r.keep.map((s) => s.sessionId)).toEqual(['a', 'b', 'c']);
+    const other = [{ ...at('x', '2026-03-01T10:00:00Z'), source: 'agentsview' as const }];
+    const t = notInArchive([at('b', '2026-03-01T10:00:10Z'), at('c', '2026-03-01T10:00:20Z')], other);
+    expect([t.keep.map((s) => s.sessionId), t.held]).toEqual([['c'], 1]);
   });
 });
 
