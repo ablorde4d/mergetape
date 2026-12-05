@@ -11,4 +11,9 @@ export type ConnectorContext = {
   caveat(text: string, detail?: string): void;
 };
 
-export type Connector = { id: string; collect(ctx: ConnectorContext): Promise<MergetapeEvent[]> };
+export type Connector = {
+  id: string;
+  collect(ctx: ConnectorContext): Promise<MergetapeEvent[]>;
+  /** Set by collect: a generic remark for the summary's Sources line (no names, paths or text). */
+  note?: string;
+};

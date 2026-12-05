@@ -78,11 +78,13 @@ export function agentsviewConnector(
   run: AgentsviewRunner = runAgentsview,
   readDb: AgentsviewDbReader = readAgentsviewDb,
 ): Connector {
-  return {
+  const self: Connector = {
     id: 'agentsview',
     async collect(ctx) {
       const rows = await readDb(ctx.home, ctx.year);
       if (rows !== null) {
+        if (rows.some((r) => r.prompt_source === 'messages')) self.note = 'Codex prompts recounted from messages';
+        if (rows.some((r) => r.prompt_source === 'stored')) ctx.caveat('Codex prompts from agentsview may include app-written messages');
         return rows.map((r) => ({
           kind: 'agent_session' as const,
           source: 'agentsview' as const,
@@ -162,4 +164,5 @@ export function agentsviewConnector(
       return out;
     },
   };
+  return self;
 }

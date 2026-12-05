@@ -33,13 +33,14 @@ function tagBlocks(text: string): { names: string[]; inner: string[] } | null {
   return names.length ? { names, inner } : null;
 }
 
-type UserMessage = { kind: 'typed'; text: string } | { kind: 'injected' } | { kind: 'delegated' };
+export type CodexUserMessage = { kind: 'typed'; text: string } | { kind: 'injected' } | { kind: 'delegated' };
 
 /**
- * What a user-role message is: a prompt you typed (or spoke: a voice-mode `<realtime_delegation>` hands
- * your words over), a handoff from another session that spawned this one, or text the app injected.
+ * What a Codex user-role message is: a prompt you typed (or spoke: a voice-mode `<realtime_delegation>`
+ * hands your words over), a handoff from another session that spawned this one, or text the app injected.
+ * Shared with the agentsview reader, which sees the same messages in its archive.
  */
-function classifyUser(text: string): UserMessage {
+export function classifyUser(text: string): CodexUserMessage {
   if (INJECTED.test(text)) return { kind: 'injected' };
   const blocks = tagBlocks(text);
   if (!blocks) return { kind: 'typed', text };

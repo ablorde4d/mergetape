@@ -638,7 +638,9 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   counted; a voice-mode handoff (`<realtime_delegation>`) is your spoken request and counts as one prompt.
   A Codex session started by another session (a `<codex_delegation>` handoff), or one holding only
   app-written messages (an automation's heartbeats), is not one of your own sessions; it counts only toward
-  the "counting subagents" figures.
+  the "counting subagents" figures. This holds for Codex sessions read from agentsview's archive too: their
+  prompts and first prompt are recounted from its stored messages (the Sources line says so), not taken from
+  agentsview's own counts. An archive without readable messages keeps agentsview's counts, with a caveat.
 
 ## Agents and models
 
