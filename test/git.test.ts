@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -67,6 +67,18 @@ describe('readCommits', () => {
     expect(Object.fromEntries(events.map((e) => [e.subject, e.coAuthors]))).toEqual(
       Object.fromEntries(Object.keys(bodies).map((subject) => [subject, [{ name: 'Claude', email: 'noreply@anthropic.com' }]])),
     );
+  });
+
+  it('reads a co-author line from a message kept with Windows line endings, a stray carriage return at the end included', async () => {
+    const repo = await makeRepo([]);
+    const file = join(mkdtempSync(join(tmpdir(), 'mergetape-msg-')), 'msg.txt');
+    writeFileSync(file, 'feat: x\r\n\r\nCo-authored-by: Claude <noreply@anthropic.com>\r');
+    gitIn(repo, ['commit', '-q', '--allow-empty', '--cleanup=verbatim', '-F', file], {
+      GIT_AUTHOR_NAME: ada.author, GIT_AUTHOR_EMAIL: ada.email, GIT_AUTHOR_DATE: '2026-03-01T09:00:00+00:00',
+      GIT_COMMITTER_NAME: ada.author, GIT_COMMITTER_EMAIL: ada.email, GIT_COMMITTER_DATE: '2026-03-01T09:00:00+00:00',
+    });
+    const [e] = await readCommits(repo, 2026, noCaveat);
+    expect(e!.coAuthors).toEqual([{ name: 'Claude', email: 'noreply@anthropic.com' }]);
   });
 
   it('reads a co-author given as a bare email or a bare name, once however often it repeats', async () => {

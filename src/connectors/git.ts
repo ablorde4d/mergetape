@@ -99,7 +99,8 @@ const CO_AUTHOR_LINE = /^[ \t]*co-authored-by[ \t]*(:?)[ \t]*(.*?)[ \t]*$/i;
 function coAuthorsIn(body: string): { name: string; email: string }[] {
   const seen = new Set<string>();
   const out: { name: string; email: string }[] = [];
-  for (const line of body.split(/\r?\n/)) {
+  // Either kind of line ending, and a lone carriage return left at the very end.
+  for (const line of body.split(/[\r\n]+/)) {
     const m = CO_AUTHOR_LINE.exec(line);
     if (!m || (m[1] === '' && !/<[^>]*>$/.test(m[2]!))) continue;
     const who = parseCoAuthor(m[2]!);
