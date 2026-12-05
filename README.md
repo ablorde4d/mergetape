@@ -30,8 +30,9 @@ Everything lands in `mergetape-2026/`. Open `index.html` for the animated deck, 
 [What you get](#what-you-get).
 
 **Or ask your coding agent.** Install the [agent skill](#use-it-from-your-coding-agent) (Claude Code, Codex,
-Gemini CLI, Copilot CLI) and say "make my mergetape". It finds the emails you committed under, asks you
-three questions in one message, runs the CLI, checks the cards for gaps and drafts a post for you to review.
+Gemini CLI, Copilot CLI) and say "make my mergetape". It discovers your emails, repos and agent logs, asks
+one short set of setup questions with smart defaults, runs the CLI, checks the cards for gaps and drafts a
+post for you to review.
 
 <div align="center">
 
@@ -173,14 +174,16 @@ cp -r /tmp/mergetape/skills/mergetape ~/.agents/skills/   # agents that read ~/.
 
 Open a session in your repo and say "make my mergetape" (or ask for your coding year in review). The skill:
 
-1. **Discovers your setup:** inspects git config, GitHub login, whether the repo is a shallow clone (one with only recent history), local agent logs and
-   `git log` for the emails you committed under this year (skipping agents and bots, which the CLI credits),
+1. **Discovers your setup:** inspects git config, GitHub login, whether the repo is a shallow clone (one with only recent history), local agent logs (including Antigravity), `ffmpeg`, any available Linear/Jira tracker CLI or MCP server, and
+   `git log` for the emails you committed under (skipping agents and bots, which the CLI credits),
    finds the folder your checkouts live in and, with `gh`, the GitHub repos you committed to that aren't
    cloned there (it offers to clone them, and asks first).
-2. **Asks once:** sends exactly three questions in one message: confirm those emails (and, if something
-   looks missing, ask about another laptop or uncloned repos), who the cards are for (posting publicly,
-   your team, or just you, which sets `--share minimal`, `standard` or `full`), and a music genre for your
-   musician card (never choosing one for you).
+2. **Asks once, with defaults:** sends one short setup intake (or structured choices when your agent supports
+   them): confirm your emails and repo scope (and year in Jan–Feb), whether you also coded on another
+   machine or in cloud sessions, who the cards are for (publicly, your team, or just you, which sets
+   `--share minimal`, `standard` or `full`), highlight reel vs. full deck plus optional studio bill
+   (`--cards all`, `--show-spend`), optional ticket stats (`--tickets`, pulled from your tracker or a CSV),
+   and a music genre for your musician card (never choosing one for you).
 3. **Runs the CLI:** invokes `npx github:ablorde4d/mergetape` with your flags (unshallowing first if needed)
    and writes under `~/mergetape-<year>` outside your repo so nothing gets committed by accident. For your
    team or just you it runs once with two levels (`--share minimal,standard` or `minimal,full`): a
@@ -277,7 +280,7 @@ Wrote ./mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Ree
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
 | `--no-github` | Don't call the GitHub API | |
 | `--no-agents` | Count no agent sessions at all: no local logs, agentsview, `--sessions-file`, `--codex-logs` or commit-link sessions, and no studio bill | |
-| `--no-agentsview` | Don't take sessions or token usage from agentsview's archive. The agents' own logs are read either way | |
+| `--no-agentsview` | Don't read agentsview at all. The agents' own logs are read either way | |
 | `--sessions-file <file>` | Also count the sessions in a JSON-lines file: a `mergetape export` file from another machine, or your own list; repeatable | |
 | `--codex-logs <dir>` | Also read Codex logs copied from another machine; repeatable | |
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
@@ -371,7 +374,7 @@ archive.
 |---|---|---|
 | `--year <n>` | Calendar year | this year |
 | `--out <file>` | File to write | `./mergetape-sessions-<year>.jsonl` |
-| `--no-agentsview` | Don't take sessions from agentsview's archive. The agents' own logs are read either way | |
+| `--no-agentsview` | Don't read agentsview at all. The agents' own logs are read either way | |
 | `--codex-logs <dir>` | Also read Codex logs copied from yet another machine; repeatable | |
 
 Copying `~/.codex/sessions` over and passing it with `--codex-logs` still works too, but those logs hold
