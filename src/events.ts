@@ -43,6 +43,9 @@ export type PullRequestEvent = {
 
 export type AgentSessionSource = 'claude-code' | 'codex' | 'agentsview' | 'file' | 'antigravity' | 'gemini' | 'commit-link';
 
+/** Who started a session: you, another agent (a subagent or a session handed off), or nobody (schedules, hooks). */
+export type Launch = 'you' | 'agent' | 'auto';
+
 export type AgentSessionEvent = {
   kind: 'agent_session';
   source: AgentSessionSource;
@@ -64,6 +67,11 @@ export type AgentSessionEvent = {
    * subagents" figures; every other session number uses top-level sessions. Missing means true.
    */
   topLevel?: boolean;
+  /**
+   * Who started the session, only as its source records it (see launch.ts). Absent means unknown.
+   * Independent of `topLevel`, which keeps its own meaning.
+   */
+  launch?: Launch;
   /** Prompts you sent in the session. */
   prompts?: number | null;
   /**

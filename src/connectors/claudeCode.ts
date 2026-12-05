@@ -1,5 +1,6 @@
 import { basename, join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
+import { launchField, launchOf } from '../launch.js';
 import { addShas, commitShasIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
@@ -155,6 +156,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         firstMessage: prompts.get(id)?.first ?? null,
         gitBranch: prompts.get(id)?.branch ?? null,
         ...(sidechains.has(id) ? { topLevel: false } : {}),
+        ...launchField(launchOf(sidechains.has(id) ? 'agent' : undefined, !sidechains.has(id), prompts.get(id)?.first)),
         ...(shas.get(id)?.size ? { commitShas: [...shas.get(id)!] } : {}),
       });
     }
