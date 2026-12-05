@@ -579,10 +579,12 @@ Nothing is written anywhere except the output folder. There is no telemetry.
 6. Days, months and hours are your local time: the time zone of the machine running mergetape (set
    `TZ`, e.g. `TZ=America/Chicago`, to use another). Each commit's author date is read as an instant and
    converted, so an agent or cloud commit stamped in UTC (+00:00) lands on the same day as your own: in
-   Chicago, a commit at 03:30 UTC on 3 March counts on 2 March. This applies to the year itself, the
-   biggest day, the monthly chart, the streak, golden hour, after hours, the opening and closing
-   commits, model debut dates and session days alike. The year is cut on the author date, never on when
-   a commit reached the branch: one written in December and merged in March counts in December. Golden
+   Chicago, a commit at 03:30 UTC on 3 March counts on 2 March. This applies to which year a commit
+   belongs to, the biggest day, the monthly chart, the streak, golden hour, after hours, the opening and
+   closing commits, model debut dates and session days alike. Agent sessions are still kept or left out
+   of the year by their UTC start; a model that debuts in one from the first hours of 1 January UTC is
+   placed on 1 January. A commit's year is its author date, never when it reached the branch: one
+   written in December and merged in March counts in December. Golden
    hour and after hours count only commits you wrote yourself (alone or with an agent co-author), not an
    agent's own commits.
 

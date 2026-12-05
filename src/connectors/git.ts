@@ -161,7 +161,7 @@ function parseRecord(repo: string, repoKey: string, rec: string): CommitEvent | 
 }
 
 /**
- * Commits on the default branch whose author date, in the author's own time zone, falls in `year`.
+ * Commits on the default branch whose author date, in the local time zone (see localTime.ts), falls in `year`.
  * Two `git log` passes: every commit's author date with no diffs (cheap, even over a long history),
  * then the file lists of the year's commits only. Merges are included (flagged) so later steps decide
  * what to count.
