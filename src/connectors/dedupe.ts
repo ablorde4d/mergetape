@@ -13,7 +13,9 @@ function completeness(a: AgentSessionEvent, b: AgentSessionEvent): number {
 /**
  * One event per session of an agent (the same id under two agents is two sessions). Of two copies, the
  * most complete one is kept (latest end, then most prompts); on a tie, agentsview's, else the first seen.
- * A kept copy takes agentsview's id when agentsview had the session, so lookups in its archive still find it.
+ * When agentsview had the session, the kept copy takes agentsview's id, so lookups in its archive still
+ * find it, and drops its own per-model counts, which agentsview's message scan already holds. A session
+ * either copy marks as not top-level (a subagent, spawned or automated) stays so.
  */
 export function dedupeSessions(events: AgentSessionEvent[]): AgentSessionEvent[] {
   const byKey = new Map<string, AgentSessionEvent>();
@@ -27,7 +29,13 @@ export function dedupeSessions(events: AgentSessionEvent[]): AgentSessionEvent[]
     const diff = completeness(e, seen);
     const winner = diff > 0 || (diff === 0 && seen.source !== 'agentsview' && e.source === 'agentsview') ? e : seen;
     const avId = [seen, e].find((s) => s.source === 'agentsview')?.sessionId;
-    byKey.set(key, avId && winner.sessionId !== avId ? { ...winner, sessionId: avId } : winner);
+    const merged: AgentSessionEvent = { ...winner };
+    if (avId && winner.source !== 'agentsview') {
+      merged.sessionId = avId;
+      delete merged.modelUses;
+    }
+    if (seen.topLevel === false || e.topLevel === false) merged.topLevel = false;
+    byKey.set(key, merged);
   }
   return [...byKey.values()];
 }

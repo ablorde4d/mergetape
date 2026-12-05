@@ -271,6 +271,18 @@ describe('dedupeSessions', () => {
     expect(dedupeSessions([{ ...base, endedAt: null }, later])[0]!.endedAt).toBe('2026-01-01T03:00:00Z');
   });
 
+  it("keeps a session out of your own when either copy says it is not, and does not count its models twice", () => {
+    const av = { ...base, source: 'agentsview' as const, endedAt: '2026-01-01T01:00:00Z', topLevel: false, prompts: 1 };
+    const local = { ...base, endedAt: '2026-01-01T01:00:01Z', prompts: 1, modelUses: [{ model: 'claude-opus-5-5', first: '2026-01-01T00:00:00Z', uses: 3 }] };
+    const [a] = dedupeSessions([av, local]);
+    expect(a).toMatchObject({ endedAt: '2026-01-01T01:00:01Z', topLevel: false });
+    // agentsview's message scan already counts the archive's sessions' models.
+    expect(a!.modelUses).toBeUndefined();
+    const delegated = { ...base, source: 'codex' as const, agent: 'Codex', endedAt: '2026-01-01T01:00:00Z', topLevel: false, prompts: 0 };
+    const [b] = dedupeSessions([delegated, { ...delegated, source: 'agentsview' as const, topLevel: true, prompts: 1 }]);
+    expect(b).toMatchObject({ source: 'agentsview', topLevel: false });
+  });
+
   it('keeps the first copy when agentsview did not see it', () => {
     const out = dedupeSessions([base, { ...base, source: 'codex', outputTokens: 9 }]);
     expect(out).toEqual([base]);
