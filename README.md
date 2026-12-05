@@ -121,10 +121,11 @@ for fun; no artist endorses mergetape.
   Jules, Devin, Amp and OpenCode, plus any agent or model you add with `--agent`.
 - **Session logs** (hours, concurrency, roles): Claude Code, Codex, Gemini CLI and Antigravity directly, any
   agent archived in [agentsview](https://github.com/kenn-io/agentsview), another machine's sessions with
-  `mergetape export`, or your own list with `--sessions-file`.
+  `mergetape export`, or your own list with `--sessions-file`. Claude cloud sessions (Claude Code on the
+  web) are also found from the `Claude-Session:` links in your own commits.
 
-A named credit needs evidence: a `Co-authored-by` line, an agent's cloud branch, an agent-authored commit
-in a pull request you opened, or the commit in one agent's session log (the commit ID git printed, or the
+A named credit needs evidence: a `Co-authored-by` line, a Claude cloud session link, an agent's cloud
+branch, an agent-authored commit in a pull request you opened, or the commit in one agent's session log (the commit ID git printed, or the
 `git commit` command it ran). An open session on
 its own never earns a named credit; it counts only as "an agent". So agents that don't sign their commits
 still get credit when the logs prove it, and idle agents get none.
@@ -533,6 +534,7 @@ prints the details. A run with several levels prints one summary, at the stricte
 | Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart, and each conversation's title and preview (for band roles, like a first prompt). Its transcripts are binary, so no commit matching yet |
 | Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys, commit-message hashes and short commit IDs (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
+| Commit links (with agent logs on) | the `claude.ai/code/session_<id>` links in your own commits' messages (a cloud session adds `Claude-Session: https://claude.ai/code/session_<id>`); routine links are skipped | Claude cloud sessions no log holds: one per id, from its first linked commit to its last, with prompts and model unknown. An id a sessions file or another source already has (`session_<id>` and `cse_<id>` are the same id) keeps that record. Ids are used only to count; no id or link reaches a card or the summary, at any level |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
 | agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches. The Claude Code and Codex logs are still read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted once, and one it doesn't hold is counted too |
 
@@ -569,7 +571,9 @@ Nothing is written anywhere except the output folder. There is no telemetry.
 5. Many agents don't sign their commits (Codex often doesn't; some copy another agent's signature). A
    commit of yours with no agent signature is credited on evidence only. Strongest first: exactly one
    agent's session printed its commit ID (git's `[main 1a2b3c4] subject` line, in Codex, Claude Code or
-   agentsview tool output; two agents claiming one ID count as no evidence); it was merged from an agent's
+   agentsview tool output; two agents claiming one ID count as no evidence); its message links a Claude
+   cloud session (`claude.ai/code/session_…`, as the `Claude-Session:` line Claude Code on the web adds),
+   which counts as **with Claude**; it was merged from an agent's
    cloud branch (`codex/…`, `claude/…`, `copilot/…`; not a branch that starts with your own login or first
    name, such as `jules/fix-login` pushed by someone called Jules); or exactly one agent's session ran
    `git commit` with that subject within a day of the commit (the same words months apart prove nothing).
@@ -621,6 +625,12 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   with a single prompt is one of yours, from every source. Log files last changed before the year are not
   read. A session still open at midnight on New Year's Eve (UTC) counts only up to then: its later hours,
   prompts and models belong to the next year.
+- **Claude cloud sessions found only from commit links** are a lower bound. Their hours run from the
+  first linked commit to the last, so the time before the first commit is missing and a session with one
+  commit adds no hours. They count in sessions, the agent mix, concurrency and hours, but not in prompts,
+  models or band roles, which they can't tell. A caveat gives how many there are, and the summary's
+  Sources line prints `commit-links: N`. With `--no-agents`, none are counted (the links still credit the
+  commits).
 - A prompt is a message you typed. Text the Codex app writes into the conversation itself (instructions,
   skills, and messages made only of tag blocks such as `<heartbeat>` or `<recommended_plugins>`) is not
   counted; a voice-mode handoff (`<realtime_delegation>`) is your spoken request and counts as one prompt.
