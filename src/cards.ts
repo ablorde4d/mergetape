@@ -444,7 +444,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'factory', label: 'THE FACTORY', command: '$ agentsview sessions | group --launched-by',
       big: sharePct(f.agent.hours + f.auto.hours, total), caption: 'of your agent hours ran without you typing a word',
-      lines: [{ text: `${plural(f.typedPrompts, 'prompt')} you typed · ${fmt(f.agentPrompts)} sent by your agents and automations` }],
+      // Two rows: on one, a year's numbers don't fit the card's width.
+      lines: [{ text: `${plural(f.typedPrompts, 'prompt')} you typed` }, { text: `${fmt(f.agentPrompts)} sent by your agents and automations` }],
       visual: { kind: 'split', unit: 'plain-hours', parts },
       footer: "unknown = the source doesn't say who started it",
     });

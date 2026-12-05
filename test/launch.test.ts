@@ -191,7 +191,7 @@ describe('the factory: card', () => {
     // (3 + 2) of 23 hours.
     expect(card).toMatchObject({
       label: 'THE FACTORY', side: 'B', big: '22%', caption: 'of your agent hours ran without you typing a word',
-      lines: [{ text: '6 prompts you typed · 3 sent by your agents and automations' }],
+      lines: [{ text: '6 prompts you typed' }, { text: '3 sent by your agents and automations' }],
       footer: "unknown = the source doesn't say who started it",
     });
     expect(card.visual).toEqual({
