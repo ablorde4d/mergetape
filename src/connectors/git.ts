@@ -33,8 +33,7 @@ export function runGit(cwd: string, args: string[], input?: string): Promise<Git
 
 const RS = '\x1e';
 const US = '\x1f';
-const GS = '\x1d';
-const FORMAT = `${RS}%H${US}%s${US}%aN${US}%aE${US}%aI${US}%P${US}%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1d)${US}`;
+const FORMAT = `${RS}%H${US}%s${US}%aN${US}%aE${US}%aI${US}%P${US}%b${US}`;
 
 const verify = async (repo: string, ref: string) => (await runGit(repo, ['rev-parse', '-q', '--verify', `${ref}^{commit}`])).code === 0;
 
@@ -65,19 +64,41 @@ function parseCoAuthor(raw: string): { name: string; email: string } | null {
   const m = /^\s*(.*?)\s*<([^>]*)>\s*$/.exec(raw);
   if (m) return { name: m[1]!, email: m[2]!.trim() };
   const name = raw.trim();
+  if (/^[^\s<>@]+@[^\s<>@]+$/.test(name)) return { name: '', email: name };
   return name ? { name, email: '' } : null;
+}
+
+/** "Co-authored-by", in any letter case, at the start of a line (indented or not), then what follows it. */
+const CO_AUTHOR_LINE = /^[ \t]*co-authored-by[ \t]*(:?)[ \t]*(.*?)[ \t]*$/i;
+
+/**
+ * The co-authors named anywhere in a commit message body, each once. Git's own trailer parser reads only
+ * the last paragraph, and only when most of it is trailers, so it misses a line followed by a note, a
+ * squash-merge body that strings several commit messages together, and a line glued to the text above.
+ * A line with no colon counts only when it ends in an <email>, so prose about co-authors does not.
+ */
+function coAuthorsIn(body: string): { name: string; email: string }[] {
+  const seen = new Set<string>();
+  const out: { name: string; email: string }[] = [];
+  for (const line of body.split(/\r?\n/)) {
+    const m = CO_AUTHOR_LINE.exec(line);
+    if (!m || (m[1] === '' && !/<[^>]*>$/.test(m[2]!))) continue;
+    const who = parseCoAuthor(m[2]!);
+    const key = who && `${who.name}\n${who.email}`.toLowerCase();
+    if (!who || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(who);
+  }
+  return out;
 }
 
 function parseRecord(repo: string, rec: string): CommitEvent | null {
   const parts = rec.split(US);
   if (parts.length < 8) return null;
-  const [sha, subject, authorName, authorEmail, authoredAt, parents, trailers, rest] = parts as [
+  const [sha, subject, authorName, authorEmail, authoredAt, parents, body, rest] = parts as [
     string, string, string, string, string, string, string, string,
   ];
-  const coAuthors = trailers
-    .split(GS)
-    .map((t) => parseCoAuthor(t))
-    .filter((c): c is { name: string; email: string } => c !== null);
+  const coAuthors = coAuthorsIn(body);
   const files: CommitEvent['files'] = rest
     .split('\n')
     .filter((line) => line.trim() !== '')

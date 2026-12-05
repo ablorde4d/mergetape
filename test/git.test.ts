@@ -45,6 +45,52 @@ describe('readCommits', () => {
     ]);
   });
 
+  it('reads co-author lines wherever they sit in the message, not only in the last paragraph', async () => {
+    const claude = 'Co-authored-by: Claude <noreply@anthropic.com>';
+    const bodies: Record<string, string> = {
+      'later paragraph': `* first commit\n\n${claude}\n\n* second commit, written by hand`,
+      'separate trailer block': `${claude}\n\nChange-Id: I0123456789abcdef`,
+      'glued to body text': `Line one.\nLine two.\nLine three.\nLine four.\n${claude}`,
+      'footer after it': `${claude}\n\nGenerated with an agent`,
+      indented: `  ${claude}`,
+      'after a divider': `Body.\n---\n${claude}`,
+      'no colon': 'Co-Authored-By Claude <noreply@anthropic.com>',
+      'space before the colon': 'Co-authored-by : Claude <noreply@anthropic.com>',
+      'windows line endings': `Body.\r\n\r\n${claude}\r\n`,
+    };
+    const repo = await makeRepo(
+      Object.entries(bodies).map(([subject, body], i) => ({
+        ...ada, date: `2026-03-${String(i + 1).padStart(2, '0')}T09:00:00+00:00`, message: `${subject}\n\n${body}`, files: { [`f${i}`]: '1' },
+      })),
+    );
+    const events = await readCommits(repo, 2026, noCaveat);
+    expect(Object.fromEntries(events.map((e) => [e.subject, e.coAuthors]))).toEqual(
+      Object.fromEntries(Object.keys(bodies).map((subject) => [subject, [{ name: 'Claude', email: 'noreply@anthropic.com' }]])),
+    );
+  });
+
+  it('reads a co-author given as a bare email or a bare name, once however often it repeats', async () => {
+    const repo = await makeRepo([
+      {
+        ...ada, date: '2026-03-01T09:00:00+00:00', files: { a: '1' },
+        message: 'feat: x\n\nCo-authored-by: noreply@anthropic.com\nCo-authored-by: Codex\nCo-authored-by: codex',
+      },
+    ]);
+    const [e] = await readCommits(repo, 2026, noCaveat);
+    expect(e!.coAuthors).toEqual([{ name: '', email: 'noreply@anthropic.com' }, { name: 'Codex', email: '' }]);
+  });
+
+  it('does not read prose that merely mentions co-authors as a co-author line', async () => {
+    const repo = await makeRepo([
+      {
+        ...ada, date: '2026-03-01T09:00:00+00:00', files: { a: '1' },
+        message: 'docs: trailers\n\nCo-authored-by trailers are now read from the whole body.\nSee the Co-authored-by: Claude <noreply@anthropic.com> example.',
+      },
+    ]);
+    const [e] = await readCommits(repo, 2026, noCaveat);
+    expect(e!.coAuthors).toEqual([]);
+  });
+
   it('marks merge commits', async () => {
     const repo = await makeRepo([
       { ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { 'x.ts': '1' } },
