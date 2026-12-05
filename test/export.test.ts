@@ -43,13 +43,14 @@ describe('toExportRecord (G0: the only way into an export file)', () => {
   it('keeps times, counts, the folder name, role classes, ticket keys and subject hashes; drops the text', () => {
     const s = session({
       prompts: 7, topLevel: true, firstMessage: 'CANARY-FIRST-PROMPT please fix the failing test', gitBranch: 'canary-branch/ex-12-thing',
-      commitSubjects: [subjectKey('fix: CANARY-SUBJECT inline')],
+      commitSubjects: [subjectKey('fix: CANARY-SUBJECT inline')], commitShas: ['1a2b3c4', 'not-hex'],
     });
-    const r = toExportRecord(s, [subjectKey('feat: CANARY-SUBJECT from the archive')], 'abcd1234');
+    const r = toExportRecord(s, [subjectKey('feat: CANARY-SUBJECT from the archive')], 'abcd1234', ['0ff1ce5', '1a2b3c4']);
     expect(r).toEqual({
       agent: 'Codex', id: 'cx', startedAt: '2026-05-01T11:00:00Z', endedAt: '2026-05-01T13:00:00Z', topLevel: true, prompts: 7, model: 'gpt-6',
       project: 'app', role: ['fix', 'test'], ticketKeys: ['EX-12'],
       commitSubjectHashes: [subjectHash(subjectKey('fix: CANARY-SUBJECT inline')), subjectHash(subjectKey('feat: CANARY-SUBJECT from the archive'))].sort(),
+      commitShas: ['0ff1ce5', '1a2b3c4'],
       machine: 'abcd1234',
     });
     expect(JSON.stringify(r).toLowerCase()).not.toMatch(/canary|home|ada\//);
@@ -145,7 +146,8 @@ describe('mergetape export, end to end', () => {
     const home = mkdtempSync(join(tmpdir(), 'mt-export-home-'));
     const file = join(mkdtempSync(join(tmpdir(), 'mt-export-out-')), 'nested', 'laptop.jsonl');
     const c = capture();
-    const code = await main(['export', '--year', '2026', '--out', file], { HOME: home }, c.io, { agentsviewDb: async () => rows, commitMessages });
+    const commitShas = async (_home: string, ids: string[]) => new Map(ids.filter((id) => id === 'cx1').map((id) => [id, new Set(['0ff1ce5'])]));
+    const code = await main(['export', '--year', '2026', '--out', file], { HOME: home }, c.io, { agentsviewDb: async () => rows, commitMessages, commitShas });
     return { code, file, c, home };
   }
 
@@ -161,6 +163,8 @@ describe('mergetape export, end to end', () => {
     expect(new Set(lines.map((l) => l.machine)).size).toBe(1);
     expect(String(lines[0]!.machine)).toMatch(/^[0-9a-f]{8}$/);
     expect(lines.find((l) => l.id === 'cx1')!.commitSubjectHashes).toEqual([subjectHash(subjectKey('feat: EX-7 save the settings'))]);
+    expect(lines.find((l) => l.id === 'cx1')!.commitShas).toEqual(['0ff1ce5']);
+    expect(lines.find((l) => l.id === 'cx2')!.commitShas).toEqual([]);
     expect(lines.find((l) => l.id === 'cl1')).toMatchObject({ role: ['plan'], ticketKeys: ['EX-7'], project: 'app', topLevel: true, prompts: 3 });
     expect(lines.find((l) => l.id === 'sub')).toMatchObject({ topLevel: false });
     expect(text.toLowerCase()).not.toMatch(/canary|\/home|settings|empty list/);

@@ -123,12 +123,13 @@ for fun; no artist endorses mergetape.
   `mergetape export`, or your own list with `--sessions-file`.
 
 A named credit needs evidence: a `Co-authored-by` line, an agent's cloud branch, an agent-authored commit
-in a pull request you opened, or the `git commit` command in one agent's session log. An open session on
+in a pull request you opened, or the commit in one agent's session log (the commit ID git printed, or the
+`git commit` command it ran). An open session on
 its own never earns a named credit; it counts only as "an agent". So agents that don't sign their commits
 still get credit when the logs prove it, and idle agents get none.
 
-A commit with **no agent on record** has none of that evidence: no co-author line, no agent branch and no
-agent session open when it was made. It may be hand-written, or an agent's edit you committed yourself
+A commit with **no agent on record** has none of that evidence: no co-author line, no agent branch, no
+agent session that printed its commit ID, and no agent session open when it was made. It may be hand-written, or an agent's edit you committed yourself
 with its co-author line turned off, or work from a tool that leaves no log (editor autocomplete) or from
 another machine. The summary and caveats say which is likely (see [Caveats](#caveats)).
 
@@ -285,7 +286,8 @@ writes one JSON line per session. It needs no git repo. The file holds no prompt
 folder paths, hostnames or commit messages. Each line has the session's times, agent, model and prompt count;
 the last part of its project folder; whether it was top-level; the plan, build, fix, review or test classes
 of its first prompt; the ticket keys found in its branch name; and the first 16 hex characters of a
-SHA-256 hash of each commit message it ran. Commits are credited by comparing these hashes, so an exported
+SHA-256 hash of each commit message it ran; and the short commit IDs your agents' git commands printed
+(the `1a2b3c4` in git's `[main 1a2b3c4]` line). Commits are credited by comparing these, so an exported
 session credits a commit just as the local logs would. Sessions in two files with the same id count once.
 
 Two things to know before you send the file anywhere. Ticket keys are found in branch names in any case, so
@@ -518,7 +520,7 @@ prints the details. A run with several levels prints one summary, at the stricte
 | Codex on another machine (optional) | `--codex-logs <dir>`: a copy of that machine's `~/.codex/sessions` (and `archived_sessions`) | the same, for the Codex app or CLI on a laptop you don't run mergetape on |
 | Gemini CLI (optional) | `~/.gemini/tmp/<project>/chats/*.jsonl`, subagents included | sessions, hours, models, output tokens, prompts, `git commit` commands. Format from gemini-cli's source; not yet checked against a heavy user's files |
 | Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart, and each conversation's title and preview (for band roles, like a first prompt). Its transcripts are binary, so no commit matching yet |
-| Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys and commit-message hashes (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
+| Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys, commit-message hashes and short commit IDs (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
 | agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
@@ -543,10 +545,13 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    the pull request of each remaining commit (which covers squash and rebase merges), 50 commits per
    query, and fetches authors only for the pull requests it needs.
 5. Many agents don't sign their commits (Codex often doesn't; some copy another agent's signature). A
-   commit of yours with no agent signature is credited on evidence only: merged from an agent's cloud
-   branch (`codex/…`, `claude/…`, `copilot/…`), or exactly one agent's session ran `git commit` with
+   commit of yours with no agent signature is credited on evidence only. Strongest first: exactly one
+   agent's session printed its commit ID (git's `[main 1a2b3c4] subject` line, in Codex, Claude Code or
+   agentsview tool output; two agents claiming one ID count as no evidence); it was merged from an agent's
+   cloud branch (`codex/…`, `claude/…`, `copilot/…`); or exactly one agent's session ran `git commit` with
    that subject. With an agent session open but no such evidence, it counts as **with an agent** without
-   a name. A signed commit whose exact commit command another agent ran credits that agent too. Who
+   a name. A signed commit whose ID another agent printed, or whose exact commit command another agent
+   ran, credits that agent too. Who
    happened to be running at the time is never enough on its own.
 6. The year is cut on each commit's own date and time zone: a commit at 23:30 on 31 December in New York
    belongs to that year. Golden hour and after hours use the commit's own clock, and only commits you

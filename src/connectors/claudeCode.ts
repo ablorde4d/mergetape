@@ -1,5 +1,6 @@
 import { basename, join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
+import { addShas, commitShasIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
@@ -27,6 +28,20 @@ function promptText(row: Record<string, unknown>): string | null {
   return t && !t.startsWith('<') ? t : null;
 }
 
+/** A tool result's text, for the commit line git printed. */
+function toolResultText(row: Record<string, unknown>): string {
+  const content = obj(row.message)?.content;
+  if (!Array.isArray(content)) return '';
+  return content
+    .map((c) => obj(c))
+    .filter((c) => c?.type === 'tool_result')
+    .map((c) => (typeof c!.content === 'string' ? c!.content : Array.isArray(c!.content) ? c!.content.map((p) => str(obj(p)?.text) ?? '').join('\n') : ''))
+    .join('\n');
+}
+
+/** A raw line that may hold a git commit line or Claude Code's own record of a commit: the only tool results parsed. */
+const MAY_HOLD_COMMIT = /\[[^\]"\\]+ [0-9a-f]{7,40}\]|"gitOperation"/;
+
 /** Claude Code transcripts: ~/.claude/projects/<project>/<sessionId>.jsonl */
 export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Connector => ({
   id: 'claude-code',
@@ -38,6 +53,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
 
     const acc = new Map<string, Acc>();
     const prompts = new Map<string, Prompts>();
+    const shas = new Map<string, Set<string>>();
     let skipped = 0;
     let unreadable = 0;
     for (const file of files) {
@@ -48,6 +64,9 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
           const id = str(row.sessionId) ?? basename(file, '.jsonl');
           if (!ts) return;
           if (row.type === 'user') {
+            const commit = obj(obj(obj(row.toolUseResult)?.gitOperation)?.commit);
+            const found = [...commitShasIn(toolResultText(row)), ...(str(commit?.sha) ? [str(commit?.sha)!] : [])];
+            if (found.length) addShas(shas.get(id) ?? shas.set(id, new Set()).get(id)!, found);
             const text = promptText(row);
             if (!text) return;
             const p = prompts.get(id) ?? { count: 0, first: null, firstAt: ts, branch: null };
@@ -86,8 +105,9 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
           }
           a.cwd ??= str(row.cwd);
         },
-        // Tool results are user rows too, and the bulkiest: skip them unparsed.
-        (line) => line.includes('"assistant"') || (line.includes('"user"') && !line.includes('"tool_result"')),
+        // Tool results are user rows too, and the bulkiest: skip them unparsed unless they may hold a commit.
+        (line) =>
+          line.includes('"assistant"') || (line.includes('"user"') && (!line.includes('"tool_result"') || MAY_HOLD_COMMIT.test(line))),
       ).catch(() => {
         unreadable++;
         return { skipped: 0 };
@@ -116,6 +136,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         prompts: prompts.get(id)?.count ?? 0,
         firstMessage: prompts.get(id)?.first ?? null,
         gitBranch: prompts.get(id)?.branch ?? null,
+        ...(shas.get(id)?.size ? { commitShas: [...shas.get(id)!] } : {}),
       });
     }
     if (unreadable > 0) ctx.caveat(`Claude Code logs: ${plural(unreadable, 'file')} could not be read`);

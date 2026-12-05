@@ -1,5 +1,6 @@
 import { ROLE_CLASSES, ticketKeys, type RoleClass } from '../deckStats.js';
 import type { AgentSessionEvent } from '../events.js';
+import { MAX_SHAS_PER_SESSION, SHORT_SHA } from '../sessionCredit.js';
 import { num, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
@@ -22,7 +23,7 @@ function roles(v: unknown): RoleClass[] | undefined {
  *   {"agent": "Claude", "startedAt": "2026-11-03T14:00:00Z", "endedAt": "2026-11-03T16:30:00Z", "id": "…", "project": "app"}
  *
  * `agent`, `startedAt` and `id` are required; `endedAt` and `project` are optional. Export files add
- * `topLevel`, `prompts`, `model`, `role`, `ticketKeys` and `commitSubjectHashes`; values that don't
+ * `topLevel`, `prompts`, `model`, `role`, `ticketKeys`, `commitSubjectHashes` and `commitShas`; values that don't
  * have the expected shape are dropped.
  */
 export const makeSessionsFileConnector = (paths: string[], read: typeof readJsonl = readJsonl): Connector => ({
@@ -46,6 +47,7 @@ export const makeSessionsFileConnector = (paths: string[], read: typeof readJson
         const role = roles(row.role);
         const tickets = list(row.ticketKeys);
         const hashes = list(row.commitSubjectHashes)?.filter((h) => HASH.test(h));
+        const shas = list(row.commitShas)?.filter((h) => SHORT_SHA.test(h)).slice(0, MAX_SHAS_PER_SESSION);
         out.push({
           kind: 'agent_session', source: 'file', agent, sessionId: id, startedAt, endedAt, outputTokens: null, model: str(row.model),
           project: str(row.project), topLevel: typeof row.topLevel === 'boolean' ? row.topLevel : true,
@@ -53,6 +55,7 @@ export const makeSessionsFileConnector = (paths: string[], read: typeof readJson
           ...(role === undefined ? {} : { roleClasses: role }),
           ...(tickets === undefined ? {} : { branchTicketKeys: [...new Set(tickets.flatMap((k) => ticketKeys(k)))] }),
           ...(hashes?.length ? { commitSubjectHashes: hashes } : {}),
+          ...(shas?.length ? { commitShas: [...new Set(shas)] } : {}),
         });
       });
       invalid += r.skipped;

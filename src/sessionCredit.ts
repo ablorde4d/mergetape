@@ -30,6 +30,30 @@ export function commitSubjectsIn(inputJson: string): string[] {
   return [...unescape(unescape(inputJson)).matchAll(COMMIT_MESSAGE)].map((m) => subjectKey(m[1]!)).filter((k) => k.length >= 6);
 }
 
+/**
+ * The commit line git prints after `git commit`: "[<branch> <sha>] <subject>". The branch part also takes
+ * "main (root-commit)" for a repo's first commit and "detached HEAD". Only at the start of a line, or
+ * right after an opening quote: some tool outputs are JSON with the output first ({"output":"[main …").
+ */
+const COMMIT_LINE = /(?:^|(?<="))\[[^\]\n"]+? ([0-9a-f]{7,40})\]/gm;
+export const SHORT_SHA = /^[0-9a-f]{7,40}$/;
+/** The most commit IDs kept per session: enough for any real session, bounded for a runaway one. */
+export const MAX_SHAS_PER_SESSION = 5000;
+
+/** The commit IDs git printed in one tool output (escaped as tool results are stored, or not). */
+export function commitShasIn(output: string): string[] {
+  if (!output.includes(']')) return [];
+  return [...unescape(unescape(output)).matchAll(COMMIT_LINE)].map((m) => m[1]!);
+}
+
+/** Adds IDs to a session's set, up to the cap. */
+export function addShas(into: Set<string>, shas: Iterable<string>): void {
+  for (const sha of shas) {
+    if (into.size >= MAX_SHAS_PER_SESSION) return;
+    if (SHORT_SHA.test(sha)) into.add(sha);
+  }
+}
+
 type Window = { agent: string; id: string; project: string | null; start: number; end: number };
 
 /**
@@ -72,30 +96,54 @@ export function sessionsToSearch(commits: AttributedCommit[], sessions: AgentSes
   return [...ids];
 }
 
-export type SessionCredit = { commits: AttributedCommit[]; byBranch: number; bySubject: number; alsoCredited: number; unclear: number };
+export type SessionCredit = {
+  commits: AttributedCommit[]; bySha: number; byBranch: number; bySubject: number; alsoCredited: number; unclear: number;
+};
 
 /**
  * Credits your commits on evidence, not on who happened to be running. Codex, for one, often adds no
  * Co-authored-by line, and sometimes copies another agent's.
  *
+ * - Unsigned, and exactly one agent's session printed this commit's ID (git's "[branch 1a2b3c4]" line):
+ *   that agent. The strongest evidence, so it comes first; two agents claiming one ID count as none.
  * - Unsigned, merged from an agent's cloud branch (e.g. "codex/…"): that agent.
  * - Unsigned, and exactly one agent ran `git commit` with this subject: that agent.
- * - Signed, but only another agent ran that exact commit: that agent is credited too (the signature
- *   may have been copied, but the signing agent may still have written the code).
+ * - Signed, but only another agent printed its ID or ran that exact commit: that agent is credited too
+ *   (the signature may have been copied, but the signing agent may still have written the code).
  * - Unsigned with an agent session open in the repo but no evidence of which: "an agent", unnamed.
  * - Otherwise it stays solo.
  *
  * `subjectsBySession` holds commit subjects read per session (agentsview's archive, for the sessions
  * open at the time); sessions that carry `commitSubjects` (or, from an export file, their hashes)
- * themselves count whenever they ran.
+ * themselves count whenever they ran. `shasBySession` holds the commit IDs read per session the same way
+ * (agentsview's tool results); sessions that carry `commitShas` count whenever they ran.
  */
 export function creditFromSessions(
   commits: AttributedCommit[],
   sessions: AgentSessionEvent[],
   subjectsBySession: Map<string, Set<string>>,
   branchAgent: Map<string, string> = new Map(),
+  shasBySession: Map<string, Set<string>> = new Map(),
 ): SessionCredit {
   const openAt = sessionIndex(sessions);
+  // Short commit IDs by their first 7 characters, each with the agents that printed it.
+  const printed = new Map<string, Map<string, Set<string>>>();
+  const saw = (sha: string, agent: string) => {
+    if (!SHORT_SHA.test(sha)) return;
+    const bucket = printed.get(sha.slice(0, 7)) ?? printed.set(sha.slice(0, 7), new Map()).get(sha.slice(0, 7))!;
+    (bucket.get(sha) ?? bucket.set(sha, new Set()).get(sha)!).add(agent);
+  };
+  const agentOf = new Map(sessions.map((s) => [s.sessionId, s.agent]));
+  for (const s of sessions) for (const sha of s.commitShas ?? []) saw(sha, s.agent);
+  for (const [id, shas] of shasBySession) {
+    const agent = agentOf.get(id);
+    if (agent) for (const sha of shas) saw(sha, agent);
+  }
+  const printedBy = (sha: string): Set<string> => {
+    const out = new Set<string>();
+    for (const [short, agents] of printed.get(sha.slice(0, 7)) ?? []) if (sha.startsWith(short)) for (const a of agents) out.add(a);
+    return out;
+  };
   const ranAnywhere = new Map<string, Set<string>>();
   const ran = (hash: string, agent: string) => (ranAnywhere.get(hash) ?? ranAnywhere.set(hash, new Set()).get(hash)!).add(agent);
   for (const s of sessions) {
@@ -103,23 +151,34 @@ export function creditFromSessions(
     for (const h of s.commitSubjectHashes ?? []) ran(h, s.agent);
   }
   const hashedBySession = new Map([...subjectsBySession].map(([id, keys]) => [id, new Set([...keys].map(subjectHash))]));
-  const agentOfSession = new Map(sessions.map((s) => [s.sessionId, s.agent]));
   const ranBy = (key: string, open: Window[]): Set<string> => {
     const hash = subjectHash(key);
     const out = new Set(ranAnywhere.get(hash) ?? []);
     if (key.length < 6) return out;
     for (const w of open) if (hashedBySession.get(w.id)?.has(hash)) out.add(w.agent);
-    for (const [id, hashes] of hashedBySession) if (hashes.has(hash) && !open.some((w) => w.id === id)) out.add(agentOfSession.get(id) ?? '');
+    for (const [id, hashes] of hashedBySession) if (hashes.has(hash) && !open.some((w) => w.id === id)) out.add(agentOf.get(id) ?? '');
     out.delete('');
     return out;
   };
 
+  let bySha = 0;
   let byBranch = 0;
   let bySubject = 0;
   let alsoCredited = 0;
   let unclear = 0;
   const out = commits.map((c): AttributedCommit => {
     if (c.owner !== 'you' || c.mode === 'agent-authored') return c;
+    const byId = printedBy(c.sha);
+    const [idAgent] = byId.size === 1 ? byId : [];
+    if (c.mode === 'with-agent' && idAgent) {
+      if (c.agents.length === 0 || c.agents.includes(idAgent)) return c;
+      alsoCredited++;
+      return { ...c, agents: [...c.agents, idAgent] };
+    }
+    if (idAgent) {
+      bySha++;
+      return { ...c, mode: 'with-agent', agents: [idAgent] };
+    }
     const open = openAt(c);
     const said = ranBy(subjectKey(c.subject), open);
     if (c.mode === 'with-agent') {
@@ -143,5 +202,5 @@ export function creditFromSessions(
     unclear++;
     return { ...c, mode: 'with-agent', agents: [] };
   });
-  return { commits: out, byBranch, bySubject, alsoCredited, unclear };
+  return { commits: out, bySha, byBranch, bySubject, alsoCredited, unclear };
 }
