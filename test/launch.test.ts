@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { buildCards, DEFAULT_CARDS, type CardOptions } from '../src/cards.js';
 import { agentsviewConnector } from '../src/connectors/agentsview.js';
 import type { AgentsviewDbRow } from '../src/connectors/agentsviewDb.js';
 import { makeClaudeCodeConnector } from '../src/connectors/claudeCode.js';
@@ -10,6 +11,8 @@ import { dedupeSessions } from '../src/connectors/dedupe.js';
 import { makeSessionsFileConnector } from '../src/connectors/sessionsFile.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 import type { AgentSessionEvent } from '../src/events.js';
+import { filterStats } from '../src/share.js';
+import { computeStats } from '../src/stats.js';
 import { archive, DELEGATION, HEARTBEAT } from './helpers/agentsviewArchive.js';
 
 const ctx = (home: string): ConnectorContext => ({
@@ -144,5 +147,83 @@ describe('who started a session: two copies of one session', () => {
     expect(kept('auto', 'you')).toBe('auto');
     expect(kept('agent', 'you')).toBe('agent');
     expect(kept('you', 'auto')).toBe('auto');
+  });
+});
+
+const CANARY = 'CANARY-FIRST-PROMPT-7f3a';
+const session = (id: string, hours: number, extra: Partial<AgentSessionEvent> = {}): AgentSessionEvent => ({
+  kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId: id, startedAt: '2026-04-01T08:00:00Z',
+  endedAt: new Date(Date.parse('2026-04-01T08:00:00Z') + hours * 3_600_000).toISOString(), outputTokens: null, model: null, project: null,
+  firstMessage: CANARY, ...extra,
+});
+const stats = (sessions: AgentSessionEvent[]) => computeStats({ year: 2026, commits: [], sessions, caveats: [] });
+const mixed = [
+  session('me', 2, { launch: 'you', prompts: 5 }),
+  session('me2', 20, { launch: 'you', prompts: 1 }), // capped at 12 hours
+  session('sub', 3, { launch: 'agent', topLevel: false, prompts: 2 }),
+  session('hook', 1, { launch: 'auto', topLevel: false, prompts: 1 }),
+  session('cron', 1, { launch: 'auto', prompts: null }),
+  session('dunno', 4, { prompts: 9 }),
+];
+
+describe('the factory: stats', () => {
+  it('sessions and capped hours per kind, over every session including subagents; prompts split', () => {
+    expect(stats(mixed).factory).toEqual({
+      you: { sessions: 2, hours: 14 }, agent: { sessions: 1, hours: 3 }, auto: { sessions: 2, hours: 2 }, unknown: { sessions: 1, hours: 4 },
+      typedPrompts: 6, agentPrompts: 3,
+    });
+  });
+
+  it('is null with no sessions, and leaves every other number as it was', () => {
+    expect(stats([]).factory).toBeNull();
+    const { factory: _, ...rest } = stats(mixed);
+    const { factory: __, ...without } = stats(mixed.map(({ launch: ___, ...s }) => s));
+    expect(rest).toEqual(without);
+  });
+});
+
+const deck = (sessions: AgentSessionEvent[], level: 'minimal' | 'standard' | 'full', cards: CardOptions['cards'] = 'all') =>
+  buildCards(filterStats(stats(sessions), level), { displayName: 'Ada Example', drop: [], cards });
+
+describe('the factory: card', () => {
+  it('the share of hours that ran without you, a four-part bar in order, and the prompt split', () => {
+    const card = deck(mixed, 'minimal').find((c) => c.id === 'factory')!;
+    // (3 + 2) of 23 hours.
+    expect(card).toMatchObject({
+      label: 'THE FACTORY', side: 'B', big: '22%', caption: 'of your agent hours ran without you typing a word',
+      lines: [{ text: '6 prompts you typed · 3 sent by your agents and automations' }],
+      footer: "unknown = the source doesn't say who started it",
+    });
+    expect(card.visual).toEqual({
+      kind: 'split', unit: 'plain-hours', parts: [
+        { label: 'by you', value: 14, tone: 0 }, { label: 'spawned by your agents', value: 3, tone: 1 },
+        { label: 'automatic (schedules and hooks)', value: 2, tone: 2 }, { label: 'unknown', value: 4, faded: true },
+      ],
+    });
+    const shares = card.visual!.kind === 'split' ? card.visual!.parts.map((p) => (p.value / 23) * 100) : [];
+    expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(100);
+  });
+
+  it('leaves out a part that is zero', () => {
+    const card = deck(mixed.filter((s) => s.launch !== 'auto'), 'full').find((c) => c.id === 'factory')!;
+    expect(card.visual!.kind === 'split' && card.visual!.parts.map((p) => p.label)).toEqual(['by you', 'spawned by your agents', 'unknown']);
+  });
+
+  it('is hidden when no source says who started any session', () => {
+    expect(deck(mixed.map(({ launch: _, ...s }) => s), 'full').map((c) => c.id)).not.toContain('factory');
+  });
+
+  it('is in --cards all only, not the default deck', () => {
+    expect(DEFAULT_CARDS).not.toContain('factory');
+    expect(deck(mixed, 'full', 'default').map((c) => c.id)).not.toContain('factory');
+    expect(deck(mixed, 'full').map((c) => c.id)).toContain('factory');
+  });
+
+  it('never shows a first prompt, at any sharing level', () => {
+    for (const level of ['minimal', 'standard', 'full'] as const) {
+      const card = deck(mixed, level).find((c) => c.id === 'factory');
+      expect(card).toBeDefined();
+      expect(JSON.stringify(card)).not.toContain(CANARY);
+    }
   });
 });

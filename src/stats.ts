@@ -56,6 +56,12 @@ export type YearStats = {
   orchestra: { top: Peak; all: Peak | null } | null;
   /** Summed session hours (each capped at 12 h), top-level and including subagents (null as above). */
   studioTime: { topHours: number; allHours: number | null } | null;
+  /**
+   * Who started your sessions (see launch.ts), over every session including subagents: sessions and summed
+   * hours (each capped at 12 h) per kind, prompts typed in yours and prompts in sessions agents or
+   * automations started. Counts only.
+   */
+  factory: Factory | null;
   /** Prompts you sent in top-level sessions. */
   prompts: { total: number; perDay: number } | null;
   lines: { written: number; deleted: number } | null;
@@ -89,6 +95,18 @@ export type YearStats = {
 };
 
 export type Peak = { peak: number; date: string };
+
+export const LAUNCH_KINDS = ['you', 'agent', 'auto', 'unknown'] as const;
+export type LaunchKind = (typeof LAUNCH_KINDS)[number];
+export type Factory = Record<LaunchKind, { sessions: number; hours: number }> & { typedPrompts: number; agentPrompts: number };
+
+function factoryStats(sessions: AgentSessionEvent[]): Factory | null {
+  if (sessions.length === 0) return null;
+  const by = (k: LaunchKind) => sessions.filter((s) => (s.launch ?? 'unknown') === k);
+  const prompts = (list: AgentSessionEvent[]) => list.reduce((n, s) => n + (typeof s.prompts === 'number' ? s.prompts : 0), 0);
+  const kinds = Object.fromEntries(LAUNCH_KINDS.map((k) => [k, { sessions: by(k).length, hours: summedHours(by(k)) }])) as Record<LaunchKind, { sessions: number; hours: number }>;
+  return { ...kinds, typedPrompts: prompts(by('you')), agentPrompts: prompts([...by('agent'), ...by('auto')]) };
+}
 
 const TOP = 5;
 
@@ -328,6 +346,7 @@ export function computeStats(input: {
     studioTime: input.sessions.length
       ? { topHours: summedHours(topSessions), allHours: subagentsKnown ? summedHours(input.sessions) : null }
       : null,
+    factory: factoryStats(input.sessions),
     prompts: promptStats(topSessions, input.year, now),
     lines: input.lines ?? null,
     bSides: input.bSides ?? null,

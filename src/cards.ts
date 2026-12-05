@@ -9,7 +9,7 @@ import type { Shareable } from './share.js';
 export const CARD_IDS = [
   'hero', 'credits', 'biggest-day', 'golden-hour', 'night-owl', 'streak', 'genre', 'areas', 'projects', 'lines', 'opening-closing',
   'remixes', 'b-sides', 'tickets', 'cycle', 'bug-feature', 'reviews',
-  'orchestra', 'hours-with', 'studio-time', 'discography', 'prompts', 'band-roles', 'spend',
+  'orchestra', 'hours-with', 'studio-time', 'factory', 'discography', 'prompts', 'band-roles', 'spend',
   'magnum-opus', 'musician', 'back-cover',
 ] as const;
 export type CardId = (typeof CARD_IDS)[number];
@@ -23,7 +23,7 @@ export type Side = 'A' | 'B' | 'bonus';
 const SIDE: Record<CardId, Side> = {
   hero: 'A', credits: 'A', 'biggest-day': 'A', 'golden-hour': 'A', 'night-owl': 'A', streak: 'A', genre: 'A', areas: 'A', projects: 'A',
   lines: 'A', 'opening-closing': 'A', remixes: 'A', 'b-sides': 'A', tickets: 'A', cycle: 'A', 'bug-feature': 'A', reviews: 'A',
-  orchestra: 'B', 'hours-with': 'B', 'studio-time': 'B', discography: 'B', prompts: 'B', 'band-roles': 'B', spend: 'B',
+  orchestra: 'B', 'hours-with': 'B', 'studio-time': 'B', factory: 'B', discography: 'B', prompts: 'B', 'band-roles': 'B', spend: 'B',
   'magnum-opus': 'bonus', musician: 'bonus', 'back-cover': 'bonus',
 };
 
@@ -35,7 +35,8 @@ export type CardLine = { accent?: string; text: string; value?: string };
  * built from shareable stats, and part of the card's fingerprint.
  * - bars: columns (months, days, hours, weeks); `accent` bars are drawn in the label red.
  * - dots: one dot per agent at the peak, then faded dots up to the peak with subagents.
- * - split: one horizontal bar in parts (top-level vs subagent hours).
+ * - split: one horizontal bar in parts (top-level vs subagent hours); a part's `tone` picks a distinct
+ *   colour, `faded` draws it grey.
  * - stacked: one bar per row, split into `legend` classes (percent each); `note` at the right;
  *   `footnote` a small line under the rows.
  * - meters: one bar per row, `value` 0–1, with a mono label and note.
@@ -46,8 +47,11 @@ export type CardLine = { accent?: string; text: string; value?: string };
 export type Visual =
   | { kind: 'bars'; bars: { value: number; label?: string; accent?: boolean }[] }
   | { kind: 'dots'; solid: number; faded: number }
-  /** `hours` labels parts in years of round-the-clock work with a tick per year; `count` labels plain counts. */
-  | { kind: 'split'; unit: 'hours' | 'count'; parts: { label: string; value: number; faded?: boolean }[] }
+  /**
+   * `hours` labels parts in years of round-the-clock work with a tick per year; `count` labels plain
+   * counts; `plain-hours` labels plain hours ("1,234 h").
+   */
+  | { kind: 'split'; unit: 'hours' | 'count' | 'plain-hours'; parts: { label: string; value: number; faded?: boolean; tone?: number }[] }
   | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[]; footnote?: string }
   /** `note` sits right of the label; `meta`, when given, goes in small text under the bar and the label is cut to one line. */
   | { kind: 'meters'; rows: { label: string; value: number; note?: string; meta?: string }[] }
@@ -424,6 +428,25 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
           ...(st.allHours !== null && st.allHours > st.topHours ? [{ label: 'subagents', value: st.allHours - st.topHours, faded: true }] : []),
         ],
       },
+    });
+  }
+
+  const f = s.factory;
+  const known = f ? f.you.hours + f.agent.hours + f.auto.hours : 0;
+  if (f && known > 0) {
+    const total = known + f.unknown.hours;
+    const parts = [
+      { label: 'by you', value: f.you.hours, tone: 0 },
+      { label: 'spawned by your agents', value: f.agent.hours, tone: 1 },
+      { label: 'automatic (schedules and hooks)', value: f.auto.hours, tone: 2 },
+      { label: 'unknown', value: f.unknown.hours, faded: true },
+    ].filter((p) => p.value > 0);
+    out.push({
+      id: 'factory', label: 'THE FACTORY', command: '$ agentsview sessions | group --launched-by',
+      big: sharePct(f.agent.hours + f.auto.hours, total), caption: 'of your agent hours ran without you typing a word',
+      lines: [{ text: `${plural(f.typedPrompts, 'prompt')} you typed · ${fmt(f.agentPrompts)} sent by your agents and automations` }],
+      visual: { kind: 'split', unit: 'plain-hours', parts },
+      footer: "unknown = the source doesn't say who started it",
     });
   }
 
