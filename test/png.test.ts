@@ -22,7 +22,7 @@ describe('renderPng', () => {
 
   it('renders every card of the deck at both sizes without throwing', async () => {
     const deck = buildCards(filterStats(sensitiveStats(), 'full', { showSpend: true }), { displayName: 'Ada Example', drop: [], cards: 'all' });
-    expect(deck).toHaveLength(27);
+    expect(deck).toHaveLength(28);
     for (const card of deck) {
       expect(size(await renderPng(card, 'square'))).toEqual({ width: 1080, height: 1080 });
       expect(size(await renderPng(card, 'story'))).toEqual({ width: 1080, height: 1920 });
