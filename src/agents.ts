@@ -1,3 +1,5 @@
+import { isKnownModelLabel } from './models.js';
+
 /**
  * The one place agents and models are recognised. Contributors: add a rule here (with a real
  * commit sample in the PR) and flip `verified` once it has been seen in a real repository.
@@ -120,14 +122,19 @@ export function isKnownAgent(name: string, email: string, extra: AgentRule[] = [
 /**
  * The model label carried in a co-author name, if any.
  * "Claude Opus 5.5 (1M context)" → "Claude Opus 5.5"; "aider (ollama/llama3.3)" → "llama3.3";
- * a bare agent name ("Claude") → null.
+ * "GPT-6.1 Sol (Codex)" → "GPT-6.1 Sol" (the agent's name in brackets); a bare agent name
+ * ("Claude", "GPT (Codex)", "Jane (Gemini CLI)") → null.
  */
 export function modelOf(name: string): string | null {
   let n = name.trim().replace(/\s*\([^)]*\bcontext\)\s*$/i, '');
   const paren = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(n);
   if (paren) {
     const inner = paren[2]!.trim();
-    if (/^(aider|codex|gemini( cli)?|antigravity)$/i.test(inner)) return null;
+    if (/^(aider|codex|gemini( cli)?|antigravity)$/i.test(inner)) {
+      // The brackets name the agent; whatever stands before them may be the model.
+      const outer = paren[1]!.trim();
+      return isKnownModelLabel(outer) || (/\s/.test(outer) && /\d/.test(outer)) ? outer : null;
+    }
     const last = inner.split('/').pop()!.trim();
     return last || null;
   }
@@ -137,7 +144,7 @@ export function modelOf(name: string): string | null {
 }
 
 /** Model names and makers live in models.ts; re-exported here, where agents are recognised. */
-export { isKnownModelLabel } from './models.js';
+export { isKnownModelLabel };
 /** Parses `--agent Name=regex`; the pattern is matched case-insensitively against name or email. */
 export function parseAgentFlag(s: string): AgentRule {
   const i = s.indexOf('=');

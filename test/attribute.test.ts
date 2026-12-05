@@ -153,3 +153,11 @@ describe('attribute', () => {
     expect(out[0]).toMatchObject({ mode: 'agent-authored', agents: ['Helper'] });
   });
 });
+
+describe('model from a co-author trailer', () => {
+  it('keeps the model of "GPT-6.1 Sol (Codex)" and credits Codex', () => {
+    const [c] = attribute([commit('codex-sol', { coAuthors: [{ name: 'GPT-6.1 Sol (Codex)', email: 'noreply@openai.com' }] })], [], me);
+    expect(c!.agents).toEqual(['Codex']);
+    expect(c!.models).toEqual(['GPT-6.1 Sol']);
+  });
+});

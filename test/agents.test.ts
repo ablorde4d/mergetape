@@ -96,6 +96,11 @@ describe('modelOf', () => {
     ['Claude', null],
     ['Codex', null],
     ['GPT (Codex)', null],
+    // A model name with the agent's name in brackets: the model is the part before them.
+    ['GPT-6.1 Sol (Codex)', 'GPT-6.1 Sol'],
+    ['GPT-6 (Codex)', 'GPT-6'],
+    ['Gemini 4 Neon (Gemini CLI)', 'Gemini 4 Neon'],
+    ['Claude Opus 5 (Antigravity)', 'Claude Opus 5'],
     ['Jane (Gemini CLI)', null],
     ['Jane Example (aider)', null],
     ['Bob Sample', null],
