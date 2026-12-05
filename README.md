@@ -127,6 +127,11 @@ in a pull request you opened, or the `git commit` command in one agent's session
 its own never earns a named credit; it counts only as "an agent". So agents that don't sign their commits
 still get credit when the logs prove it, and idle agents get none.
 
+A commit with **no agent on record** has none of that evidence: no co-author line, no agent branch and no
+agent session open when it was made. It may be hand-written, or an agent's edit you committed yourself
+with its co-author line turned off, or work from a tool that leaves no log (editor autocomplete) or from
+another machine. The summary and caveats say which is likely (see [Caveats](#caveats)).
+
 ## Use it from your coding agent
 
 The CLI does all the math; the bundled skill ([`skills/mergetape/SKILL.md`](skills/mergetape/SKILL.md))
@@ -208,7 +213,8 @@ $ npx github:ablorde4d/mergetape --repo ~/code/example-app
 
 mergetape 2026 · Ada Example
 
-1,284 commits: 812 with your agents, 70 by your agents, 402 with no agent found
+1,284 commits: 812 with your agents, 70 by your agents, 402 with no agent on record
+Agent logs start: agentsview Jan 4; 3% of your commits with no agent on record predate them
 Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude-code: covered by agentsview · codex: covered by agentsview · lines: git (2.1 s)
 Sharing level: minimal
 Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
@@ -558,6 +564,15 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   `cleanupPeriodDays` in `~/.claude/settings.json`, for example `{ "cleanupPeriodDays": 400 }`.
   agentsview keeps its own archive, so if you use it you'll have the full year. The commit cards come from
   git co-author lines, which never expire.
+- **Commits with no agent on record.** The summary prints when each agent log source starts (dates
+  only) and what share of your commits with no agent on record predate all of them. When 20% or more
+  do, a caveat says so, with the earliest date; if the Claude Code logs were read directly, it adds that
+  Claude Code keeps 30 days by default and that agentsview or `cleanupPeriodDays` keeps a year. With
+  `--no-agents`, or no agent logs found, a caveat says agent work without a co-author line could not be
+  credited. Otherwise, when 30% or more of your commits have no agent on record, a caveat lists the usual
+  reasons: hand-written code, agent edits you committed yourself, tools that leave no log, or another
+  machine (run `mergetape export` there and add `--sessions-file`). These lines hold only dates and
+  percentages, so they show at every sharing level.
 - "Hours with your agents" counts the time at least one session was open (from first to last message,
   capped at 12 hours per session); parallel sessions are not added up. "Total agent hours" does add them
   up. Subagent and automated sessions count only toward the "counting subagents" figures. Log files last

@@ -13,6 +13,17 @@ const cards: Card[] = [
   { ...base, id: 'credits', side: 'A', label: 'THE CREDITS', big: '<b>&', caption: '(feat. Claude, Codex)' },
 ];
 
+describe('renderHtml: the credits card', () => {
+  it('shows the "no agent on record" row and what it means', () => {
+    const deck = buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop: [], cards: ['hero', 'credits'] });
+    const page = renderHtml(deck, { displayName: 'Ada Example', year: 2026 });
+    expect(page).toContain('no agent on record');
+    expect(page).toContain('no agent on record = no co-author line, agent branch or agent session at commit time');
+    expect(page).toContain('with no agent on record');
+    expect(page).not.toContain('no agent found');
+  });
+});
+
 describe('renderHtml', () => {
   const html = renderHtml(cards, { displayName: '<b>&', year: 2026 });
 

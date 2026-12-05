@@ -39,7 +39,7 @@ export type CardLine = { accent?: string; text: string; value?: string };
  * - stacked: one bar per row, split into `legend` classes (percent each); `note` at the right;
  *   `footnote` a small line under the rows.
  * - meters: one bar per row, `value` 0–1, with a mono label and note.
- * - notes: a boxed list of label · value pairs ("liner notes").
+ * - notes: a boxed list of label · value pairs ("liner notes"); `footnote` a small line under them.
  * - timeline: points along the year, `at` 0–1 from 1 January. With `groups`, each point's `tone`
  *   (0–4) picks its group's colour, and the groups are listed with their counts.
  */
@@ -51,7 +51,7 @@ export type Visual =
   | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[]; footnote?: string }
   /** `note` sits right of the label; `meta`, when given, goes in small text under the bar and the label is cut to one line. */
   | { kind: 'meters'; rows: { label: string; value: number; note?: string; meta?: string }[] }
-  | { kind: 'notes'; title: string; rows: { label: string; value: string }[] }
+  | { kind: 'notes'; title: string; rows: { label: string; value: string }[]; footnote?: string }
   | {
       kind: 'timeline';
       points: { at: number; label: string; tone?: number }[];
@@ -115,6 +115,9 @@ function yearFraction(date: string): number {
   const days = (Date.UTC(y + 1, 0, 1) - Date.UTC(y, 0, 1)) / 86_400_000;
   return (Date.UTC(y, Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))) - Date.UTC(y, 0, 1)) / 86_400_000 / days;
 }
+
+/** What the credits card's "no agent on record" row means, under its liner notes. */
+export const NO_AGENT_NOTE = 'no agent on record = no co-author line, agent branch or agent session at commit time';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MAX_TRACKS = 8;
@@ -183,7 +186,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'hero', label: 'THE SINGLE', command: `$ git log --author=me ${since} | wc -l`,
       big: fmt(c.total), caption: ['commits', every, pct > 0 ? `${pct}% feat. your agents` : null].filter(Boolean).join(' · '),
-      footer: `${fmt(c.withAgents + c.agentAuthored)} with agents · ${fmt(c.solo)} with no agent found${s.repoCount > 1 ? ` · across ${fmt(s.repoCount)} repos` : ''}`, track: `${plural(c.total, 'commit')}`,
+      footer: `${fmt(c.withAgents + c.agentAuthored)} with agents · ${fmt(c.solo)} with no agent on record${s.repoCount > 1 ? ` · across ${fmt(s.repoCount)} repos` : ''}`, track: `${plural(c.total, 'commit')}`,
       ...(s.monthly.some((n) => n > 0) ? { visual: peakBars(s.monthly, (i) => 'JFMAMJJASOND'[i]) } : {}),
     });
   }
@@ -199,8 +202,9 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
             label: `feat(${a.agent.toLowerCase().replace(/\s+/g, '-')})`, value: sharePct(a.commits, c.total),
           })),
           ...(c.unnamedAgent > 0 ? [{ label: 'feat(an agent)', value: sharePct(c.unnamedAgent, c.total) }] : []),
-          ...(c.solo > 0 ? [{ label: 'no agent found', value: sharePct(c.solo, c.total) }] : []),
+          ...(c.solo > 0 ? [{ label: 'no agent on record', value: sharePct(c.solo, c.total) }] : []),
         ],
+        ...(c.solo > 0 ? { footnote: NO_AGENT_NOTE } : {}),
       },
       footer: `${plural(s.agentsCredited.length, 'guest')} on the record`, track: `feat. ${s.agentsCredited.slice(0, 3).join(', ')}`,
     });

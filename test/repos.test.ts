@@ -110,7 +110,7 @@ describe('mergetape --repos, end to end', () => {
     expect(out).toMatch(/git: \d+ commits in 3 repos/);
     expect(out).toContain('3 commits:');
     expect(out).not.toContain(root);
-    expect(cards.find((k) => k.id === 'hero')!.footer).toBe('0 with agents · 3 with no agent found · across 3 repos');
+    expect(cards.find((k) => k.id === 'hero')!.footer).toBe('0 with agents · 3 with no agent on record · across 3 repos');
     expect(await run('full')).toContain(`repos: 3 with your commits in ${root} (7 scanned)`);
   });
 
@@ -119,7 +119,7 @@ describe('mergetape --repos, end to end', () => {
     let cards: Card[] = [];
     const c = capture();
     await main(['--repo', join(root, 'app'), '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', join(mkdtempSync(join(tmpdir(), 'mt-repos-out-')), 'o')], {}, c.io, { onCards: (k: Card[]) => (cards = k) });
-    expect(cards.find((k) => k.id === 'hero')!.footer).toBe('0 with agents · 1 with no agent found');
+    expect(cards.find((k) => k.id === 'hero')!.footer).toBe('0 with agents · 1 with no agent on record');
     const none = capture();
     expect(await main(['--repos', root, '--year', '2026', '--email', 'nobody@example.com', '--name', 'Nobody', '--no-github', '--no-agents'], {}, none.io, { cwd: join(root, 'app') })).toBe(2);
     expect(none.err).toMatch(/No repository under the --repos folder has a commit of yours in 2026 \(7 repositories found\)/);

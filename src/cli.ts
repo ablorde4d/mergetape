@@ -15,6 +15,7 @@ import {
   readCommitMessages, readModelUses, type AgentsviewDbReader, type CommitMessageReader, type ModelUse, type ModelUsesReader,
 } from './connectors/agentsviewDb.js';
 import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
+import { diagnoseNoAgent } from './noAgent.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from './connectors/codex.js';
 import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
@@ -711,6 +712,8 @@ export async function main(
         detail: `${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
       });
     }
+    const diagnosis = diagnoseNoAgent({ commits: attributed, sessions, agentsRead: opts.agents });
+    caveats.push(...diagnosis.caveats);
 
     const stats = computeStats({
       year: opts.year,
@@ -760,8 +763,9 @@ export async function main(
       );
     } else {
       lines.push(
-        `${fmt(c.total)} commits: ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents, ${fmt(c.solo)} with no agent found`,
+        `${fmt(c.total)} commits: ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents, ${fmt(c.solo)} with no agent on record`,
       );
+      if (diagnosis.summary) lines.push(diagnosis.summary);
     }
     const contributors = full && stats.lines ? linesContributors(loc.src, counted) : null;
     if (contributors) {

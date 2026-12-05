@@ -174,6 +174,9 @@ describe('v0.2 leak test, end to end', () => {
     expect(prFilesRead() > 0).toBe(partial);
     // Positive control: the albums card did render, from the tickets file's projects, so its names were scanned.
     const r = await run('minimal');
+    // Positive control: the no-agent diagnosis (dates and shares only) reached the minimal terminal summary, so it was scanned.
+    expect(r.stdout).toMatch(/Agent logs start: agentsview Mar 1; \d+% of your commits with no agent on record predate them/);
+    expect(r.stdout).toMatch(/of commits with no agent on record predate your earliest agent log \(Mar 1\)/);
     // Positive control: the discography did read the session-only model, counted but unnamed.
     expect(r.cards.find((c) => c.id === 'discography')?.lines?.map((l) => l.text)).toContain('another model');
     expect(r.html).toContain('YOUR ALBUMS');

@@ -191,7 +191,7 @@ describe('mergetape export, end to end', () => {
     };
     const local = await run([], { agentsviewDb: async () => rows, commitMessages });
     const carried = await run(['--sessions-file', file], { agentsviewDb: async () => [] });
-    expect(local.commitsLine).toBe('5 commits: 4 with your agents, 0 by your agents, 1 with no agent found');
+    expect(local.commitsLine).toBe('5 commits: 4 with your agents, 0 by your agents, 1 with no agent on record');
     expect(carried.commitsLine).toBe(local.commitsLine);
     expect(carried.cards).toEqual(local.cards);
     expect(local.cards.every(Boolean)).toBe(true);

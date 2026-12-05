@@ -219,7 +219,11 @@ function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox, p: numbe
 function notes(v: Extract<Visual, { kind: 'notes' }>, box: VisualBox, p: number): Node {
   const rowH = Math.min(box.text * 3, (box.height - box.text * 4) / Math.max(1, v.rows.length));
   const text = Math.round(Math.min(box.text * 1.45, rowH / 1.6));
-  return col({ width: '100%', maxHeight: box.height, border: `2px solid ${THEME.rule}`, padding: box.text, paddingTop: box.text * 0.8 }, [
+  // The footnote wraps under the rows and adds its own height, so it never shrinks them; never larger than they are.
+  const footSize = Math.min(Math.round(box.text * 0.85), text);
+  const footLines = v.footnote ? Math.ceil((v.footnote.length * 0.6 * footSize) / Math.max(1, box.width - box.text * 2 - 4)) : 0;
+  const footH = footLines ? footLines * footSize * 1.2 + box.text * 0.6 : 0;
+  return col({ width: '100%', maxHeight: box.height + footH, border: `2px solid ${THEME.rule}`, padding: box.text, paddingTop: box.text * 0.8 }, [
     label(v.title, Math.round(box.text * 0.85), THEME.brown, { letterSpacing: 3, marginBottom: box.text * 0.6 }),
     ...v.rows.map((r, i) =>
       animated('fade', row({ width: '100%', height: rowH, alignItems: 'center', ...fade(stagger(p, i, v.rows.length)) }, [
@@ -228,6 +232,7 @@ function notes(v: Extract<Visual, { kind: 'notes' }>, box: VisualBox, p: number)
         label(r.value, text, THEME.accent),
       ])),
     ),
+    ...(v.footnote ? [label(v.footnote, footSize, THEME.brown, { marginTop: box.text * 0.6, flexWrap: 'wrap' })] : []),
   ]);
 }
 

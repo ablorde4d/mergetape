@@ -125,9 +125,24 @@ Read the run's `Sources:` and `Caveats:` lines, then look at the minimal copy's 
 | Commit total far below what they expect | a missing email, a shallow clone, or squash merges | add `--email`; unshallow; say squash merges count one commit per pull request |
 | Large "unattributed agent commits" line | no GitHub login available | `gh auth login`, or pass `--github-login` |
 | Claude Code hours cover only recent weeks | Claude Code deletes logs after 30 days | say so; agentsview keeps a full year |
-| Big `feat(an agent)` or `no agent found` share | an agent that doesn't sign commits, with its logs elsewhere | `mergetape export` on the other machine, then `--sessions-file`; `--sessions-file` for cloud sessions too |
+| Big `feat(an agent)` share | an agent that doesn't sign commits, with its logs elsewhere | `mergetape export` on the other machine, then `--sessions-file`; `--sessions-file` for cloud sessions too |
+| Big `no agent on record` share (the summary's first line), or a caveat that they "predate your earliest agent log" | hand-written code; agent edits committed by hand or with the co-author line off; agent logs deleted (Claude Code keeps 30 days) or on another machine | ask once (below), then fix by the answer |
 | Magnum opus says "N commits · one project" | its ticket key and title are hidden at `minimal` | suggest a title (below) |
 | A card that looks wrong or tiny | thin data | rerun with `--drop <id>` |
+
+**A high "no agent on record" share.** If it is roughly a third or more of their commits, or a caveat
+says those commits predate the earliest agent log, ask once, with the share in their words: "About half
+your commits have no agent on record. Do you write some code by hand, commit agent changes yourself, or
+use another machine?" Then:
+
+- **By hand:** nothing to fix; the card is right.
+- **Agent changes committed myself, or the co-author line turned off:** nothing to recover for this year
+  beyond the logs already read. Going forward, keep the agent's co-author line on, or keep its logs a full
+  year: agentsview, or `cleanupPeriodDays` in `~/.claude/settings.json` for Claude Code.
+- **Another machine:** run `npx github:ablorde4d/mergetape export` there, copy the file over and rerun
+  with `--sessions-file <file>` and the same flags.
+- **Logs gone (the caveat names their start date):** they can't be recovered; say so, and point to
+  agentsview or `cleanupPeriodDays` so next year covers the whole year.
 
 **Name the magnum opus.** At `minimal` it has no name. If you can see what its ticket is about (the
 user's tracker, or the commit subjects in their repo), propose a short plain-words title with no ticket
