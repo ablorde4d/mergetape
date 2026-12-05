@@ -223,14 +223,29 @@ describe('main', () => {
     expect(disco!.lines).toEqual([{ accent: 'Apr 1', text: 'GPT-5.5' }, { accent: 'Feb 1', text: 'Claude Opus 5.5' }]);
   });
 
-  it('--no-agentsview reads the Claude Code and Codex logs without running agentsview', async () => {
-    const repo = await fixture();
-    let ran = false;
+  it('--no-agentsview reads the local agent logs without touching agentsview at all', async () => {
+    // Commit falls inside the fixture Claude Code session (2026-03-02T09:59–10:01Z), so without the
+    // --no-agentsview guard sessionsToSearch would open the archive for commit commands and IDs.
+    const repo = await makeRepo([
+      { ...ada, date: '2026-03-02T10:00:30+00:00', message: 'feat: unsigned during session', files: { 'a.ts': '1' } },
+    ]);
+    const called: string[] = [];
     const c = capture();
-    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agentsview', '--out', outDir()], { HOME }, c.io, {
-      agentsview: async () => ((ran = true), null),
-    });
-    expect(ran).toBe(false);
+    const code = await main(
+      ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agentsview', '--no-video', '--cards', 'all', '--show-spend', '--out', outDir()],
+      { HOME },
+      c.io,
+      {
+        agentsview: async () => (called.push('agentsview'), null),
+        agentsviewDb: async () => (called.push('agentsviewDb'), null),
+        commitMessages: async () => (called.push('commitMessages'), new Map()),
+        commitShas: async () => (called.push('commitShas'), new Map()),
+        modelUses: async () => (called.push('modelUses'), null),
+        usageCache: async () => (called.push('usageCache'), null),
+      },
+    );
+    expect(code).toBe(0);
+    expect(called).toEqual([]);
     expect(c.out).toMatch(/agentsview: off · claude-code: 1 · codex: 1/);
     expect(c.out).not.toContain("can't tell subagents apart");
   });

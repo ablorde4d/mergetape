@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -247,5 +247,37 @@ describe('mergetape export, end to end', () => {
     expect(await main(['export', '--year', '2026', '--out', out, '--no-agentsview'], { HOME: empty }, e.io, { cwd: empty })).toBe(0);
     expect(readFileSync(out, 'utf8')).toBe('');
     expect(e.out).toContain('Wrote 0 sessions from 2026');
+  });
+
+  it('--no-agentsview exports local agent logs without opening the agentsview archive', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mt-export-noav-'));
+    // A Codex session with no model line, so bare sessions would trigger sessionModelUses if unguarded.
+    const codexDir = join(home, '.codex', 'sessions', '2026', '03', '02');
+    mkdirSync(codexDir, { recursive: true });
+    writeFileSync(
+      join(codexDir, 'rollout-2026-03-02T08-00-00-x.jsonl'),
+      [
+        JSON.stringify({ timestamp: '2026-03-02T08:00:00.000Z', type: 'session_meta', payload: { id: 'cx-1', timestamp: '2026-03-02T08:00:00.000Z', cwd: '/work/app' } }),
+        JSON.stringify({ timestamp: '2026-03-02T08:05:00.000Z', type: 'event_msg', payload: { type: 'user_message', message: 'fix tests' } }),
+      ].join('\n') + '\n',
+    );
+    const out = join(home, 'out.jsonl');
+    const called: string[] = [];
+    const c = capture();
+    const code = await main(['export', '--year', '2026', '--out', out, '--no-agentsview'], { HOME: home }, c.io, {
+      cwd: home,
+      agentsview: async () => (called.push('agentsview'), null),
+      agentsviewDb: async () => (called.push('agentsviewDb'), null),
+      commitMessages: async () => (called.push('commitMessages'), new Map()),
+      commitShas: async () => (called.push('commitShas'), new Map()),
+      sessionModelUses: async () => (called.push('sessionModelUses'), new Map()),
+    });
+    expect(code).toBe(0);
+    expect(called).toEqual([]);
+    expect(c.err).not.toContain('Looking for the git commits');
+    expect(c.out).toContain('Wrote 1 session from 2026');
+    expect(c.out).toContain('agentsview: off');
+    const rows = readFileSync(out, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+    expect(rows.map((r) => r.id)).toEqual(['cx-1']);
   });
 });
