@@ -51,7 +51,7 @@ export type YearStats = {
   modelDebuts: { model: string; date: string }[];
   /**
    * Peak concurrent sessions: top-level only, and including subagents and automated sessions. `all`
-   * is null when the source can't tell subagents apart (the direct Claude Code and Codex readers).
+   * is null when no source can tell subagents apart (only sessions files written by hand).
    */
   orchestra: { top: Peak; all: Peak | null } | null;
   /** Summed session hours (each capped at 12 h), top-level and including subagents (null as above). */
@@ -189,12 +189,10 @@ export function computeStats(input: {
   const now = input.now ?? new Date(Date.UTC(input.year + 1, 0, 1));
   const topSessions = input.sessions.filter(isTopLevel);
   const topPeak = peakConcurrency(topSessions);
-  // Only agentsview marks subagents; sessions read straight from Claude Code or Codex logs can't.
-  // Subagent figures need a source that marks subagents: agentsview, or (with no plain Claude Code/Codex log
-  // reader in the mix, which can't tell them apart) any source that flags one, such as an export file.
-  const plainLogs = input.sessions.some((s) => s.source === 'claude-code' || s.source === 'codex');
-  const subagentsKnown =
-    input.sessions.some((s) => s.source === 'agentsview') || (!plainLogs && input.sessions.some((s) => s.topLevel === false));
+  // Every reader marks subagents (agentsview, Claude Code sidechains, the Codex app's subagents, Gemini CLI,
+  // Antigravity, export files). Only a sessions file written by hand says nothing about them, so the figures
+  // with subagents are left out when it is the only source and flags none.
+  const subagentsKnown = input.sessions.some((s) => s.source !== 'file' || s.topLevel === false);
   const allPeak = subagentsKnown ? peakConcurrency(input.sessions) : null;
   const commits = {
     total: mine.length,

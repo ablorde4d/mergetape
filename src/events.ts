@@ -56,8 +56,7 @@ export type AgentSessionEvent = {
   project: string | null;
   /**
    * False for subagent, spawned and automated sessions. They count only toward the "including
-   * subagents" figures; every other session number uses top-level sessions. Missing means true, and
-   * that the source can't tell subagents apart (the direct Claude Code and Codex readers).
+   * subagents" figures; every other session number uses top-level sessions. Missing means true.
    */
   topLevel?: boolean;
   /** Prompts you sent in the session. */

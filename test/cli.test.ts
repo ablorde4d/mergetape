@@ -232,7 +232,7 @@ describe('main', () => {
     });
     expect(ran).toBe(false);
     expect(c.out).toMatch(/agentsview: off · claude-code: 1 · codex: 1/);
-    expect(c.out).toContain("Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out");
+    expect(c.out).not.toContain("can't tell subagents apart");
   });
 
   it('runs the GitHub lookup and the agent readers at the same time', async () => {

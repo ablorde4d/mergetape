@@ -331,9 +331,6 @@ async function readSessions(opts: Pick<Options, 'agents' | 'agentsview' | 'codex
     }
     parts.push(part);
   }
-  if (archive.length === 0 && parts.slice(1).some((p) => p.events.length > 0)) {
-    parts[1]!.caveats.push({ text: "Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out" });
-  }
   // Antigravity (including the data folders apps like T3 Code give it) and Gemini CLI are read directly; duplicates of agentsview's copies are dropped below.
   parts.push(await optional<AgentSessionEvent>(antigravityConnector, ctx));
   parts.push(await optional<AgentSessionEvent>(geminiConnector, ctx));

@@ -613,8 +613,10 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   capped at 12 hours per session); parallel sessions are not added up. "Total agent hours" does add them
   up. Subagent and automated sessions count only toward the "counting subagents" figures: agentsview's
   subagents (a parent session, or marked as a subagent), Claude Code's sidechains (each read as a session of
-  its own), and the Codex app's subagents. A session with a single prompt is one of yours, from every
-  source. Log files last changed before the year are not read. A session still open at midnight on
+  its own), and the Codex app's subagents. Every source reports both figures; only a sessions file
+  written by hand, which says nothing about subagents, leaves the "counting subagents" ones out. A session
+  with a single prompt is one of yours, from every source. Log files last changed before the year are not
+  read. A session still open at midnight on
   New Year's Eve (UTC) counts only up to then: its later hours, prompts and models belong to the next year.
 - A prompt is a message you typed. Text the Codex app writes into the conversation itself (instructions,
   skills, and messages made only of tag blocks such as `<heartbeat>` or `<recommended_plugins>`) is not

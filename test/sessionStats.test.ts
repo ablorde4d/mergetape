@@ -117,11 +117,13 @@ describe('computeStats: top-level vs including subagents', () => {
     expect(st.prompts).toEqual({ total: 8, perDay: 1 });
   });
 
-  it('leaves the "with subagents" figures out when only the direct log readers were the source', () => {
-    const direct = sessions.map((x) => ({ ...x, source: 'claude-code' as const, topLevel: undefined }));
-    const d = computeStats({ year: 2026, commits: [], sessions: direct, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
-    expect(d.orchestra).toEqual({ top: { peak: 4, date: '2026-03-01' }, all: null });
-    expect(d.studioTime).toEqual({ topHours: 3.8, allHours: null });
+  it('reports them from the direct Codex and Claude Code log readers, which mark subagents', () => {
+    for (const source of ['codex', 'claude-code'] as const) {
+      const direct = sessions.map((x) => ({ ...x, source, topLevel: x.topLevel === false ? false : undefined }));
+      const d = computeStats({ year: 2026, commits: [], sessions: direct, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
+      expect(d.orchestra).toEqual(st.orchestra);
+      expect(d.studioTime).toEqual(st.studioTime);
+    }
   });
 
   it('reports them from an export file, which marks subagents', () => {
@@ -131,9 +133,9 @@ describe('computeStats: top-level vs including subagents', () => {
     expect(f.studioTime).toEqual(st.studioTime);
   });
 
-  it('still leaves them out when plain Claude Code or Codex logs are mixed in', () => {
-    const mixed = [...sessions.map((x) => ({ ...x, source: 'file' as const, topLevel: x.topLevel ?? true })), { ...sessions[0]!, sessionId: 'plain', source: 'codex' as const, topLevel: undefined }];
-    const m = computeStats({ year: 2026, commits: [], sessions: mixed, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
+  it('leaves them out only for sessions written by hand, which say nothing about subagents', () => {
+    const hand = sessions.filter((x) => x.topLevel !== false).map((x) => ({ ...x, source: 'file' as const, topLevel: true }));
+    const m = computeStats({ year: 2026, commits: [], sessions: hand, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
     expect(m.orchestra!.all).toBeNull();
     expect(m.studioTime!.allHours).toBeNull();
   });
