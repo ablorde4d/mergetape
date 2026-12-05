@@ -60,8 +60,10 @@ describe('toExportRecord (G0: the only way into an export file)', () => {
     const unknown = toExportRecord(session(), [], 'm');
     expect('role' in unknown).toBe(false);
     expect('ticketKeys' in unknown).toBe(false);
-    const none = toExportRecord(session({ firstMessage: null, gitBranch: null }), [], 'm');
+    const none = toExportRecord(session({ firstMessage: 'hello there', gitBranch: null }), [], 'm');
     expect(none).toMatchObject({ role: [], ticketKeys: [] });
+    // No first prompt at all: nothing to classify, so no role.
+    expect('role' in toExportRecord(session({ firstMessage: null }), [], 'm')).toBe(false);
   });
 
   it('marks subagent sessions and keeps the last part of a Windows or POSIX folder', () => {

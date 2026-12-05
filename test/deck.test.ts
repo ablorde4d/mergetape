@@ -62,6 +62,16 @@ describe('bandRoles', () => {
     expect(bandRoles(unknown)).toEqual([]);
   });
 
+  it('leaves out sessions with no first prompt (null), as it does sessions whose prompt is unknown', () => {
+    const sessions = [
+      ...Array.from({ length: 10 }, () => s('Claude', 30, { firstMessage: 'fix it' })),
+      ...Array.from({ length: 12 }, () => s('Codex', 30, { firstMessage: null })),
+      ...Array.from({ length: 4 }, () => s('Claude', 30, { firstMessage: null })),
+    ];
+    const roles = bandRoles(sessions);
+    expect(roles.map((r) => [r.agent, r.sessions, r.shares.fix])).toEqual([['Claude', 10, 100]]);
+  });
+
   it('agents without a row are guests, with their top-level session count; subagents do not count', () => {
     const sessions = [
       ...Array.from({ length: 10 }, () => s('Claude', 30, { firstMessage: 'fix it' })),

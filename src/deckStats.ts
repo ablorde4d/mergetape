@@ -21,9 +21,13 @@ export function classify(text: string): RoleClass[] {
   return CLASSES.filter((c) => ROLE_CLASSES[c].test(text));
 }
 
-/** The role classes of a session's first prompt, or those an export file carries; null when unknown. */
+/**
+ * The role classes of a session's first prompt, or those an export file carries; null when unknown, and
+ * when the session had no first prompt (null), so it is left out of band roles rather than read as matching none.
+ */
 export function sessionRoles(s: AgentSessionEvent): RoleClass[] | null {
-  if (s.firstMessage !== undefined) return classify(s.firstMessage ?? '');
+  if (s.firstMessage === null) return null;
+  if (s.firstMessage !== undefined) return classify(s.firstMessage);
   return s.roleClasses ?? null;
 }
 
