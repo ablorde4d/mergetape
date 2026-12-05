@@ -136,6 +136,18 @@ describe('computeStats', () => {
       expect(m.busiestMonth).toEqual({ month: 3, commits: 5 });
     });
 
+    it('keeps a model debut from a session in the first UTC hours of the year inside the year', () => {
+      const m = computeStats({
+        year: 2026,
+        commits: [],
+        sessions: [],
+        caveats: [],
+        // 03:00 UTC on 1 January is 21:00 on 31 December in Chicago.
+        modelUses: [{ model: 'claude-opus-5-5', first: '2026-01-01T03:00:00Z', uses: 9 }],
+      });
+      expect(m.modelDebuts).toEqual([{ model: 'Claude Opus 5.5', date: '2026-01-01' }]);
+    });
+
     it('counts streaks and months by the local day, so early-UTC commits belong to the evening before', () => {
       const m = computeStats({
         year: 2026,

@@ -317,7 +317,10 @@ export function computeStats(input: {
     genre,
     remixes: mine.filter((c) => isRevert(c.subject)).length,
     openingClosing: openingClosing(mine),
-    modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions), ...(input.modelUses ?? [])]),
+    // Sessions are kept by their UTC year, so one from the first hours of 1 January UTC can fall on 31 December locally: it debuts on 1 January.
+    modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions), ...(input.modelUses ?? [])]).map((d) =>
+      d.date < `${input.year}-01-01` ? { ...d, date: `${input.year}-01-01` } : d,
+    ),
     orchestra: topPeak ? { top: topPeak, all: allPeak } : null,
     studioTime: input.sessions.length
       ? { topHours: summedHours(topSessions), allHours: subagentsKnown ? summedHours(input.sessions) : null }
