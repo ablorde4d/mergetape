@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
+import { launchField, launchOf } from '../launch.js';
 import { loadSqlite } from './agentsviewDb.js';
 import { plural } from './jsonl.js';
 import type { Connector, ConnectorContext } from './types.js';
@@ -94,6 +95,7 @@ export const makeAntigravityConnector = (paths: (ctx: ConnectorContext) => Promi
           startedAt: startedAt <= endedAt ? startedAt : endedAt, endedAt, outputTokens: null, model: null, project,
           topLevel: !r.parent,
           ...(first === undefined ? {} : { firstMessage: first }),
+          ...launchField(launchOf(undefined, !r.parent, first)),
         });
       }
     }

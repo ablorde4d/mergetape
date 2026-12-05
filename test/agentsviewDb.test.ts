@@ -88,6 +88,12 @@ describe('readAgentsviewDb', () => {
     expect((await readAgentsviewDb(old, 2026))!.map((r) => [r.id, r.top_level])).toEqual([['keep', 1]]);
   });
 
+  it('a session the archive labels a subagent was started by an agent', async () => {
+    const home = homeWithDb([{ id: 'sub', started_at: '2026-03-01T10:00:00Z', relationship_type: 'subagent' }], [...REQUIRED_COLUMNS, 'relationship_type']);
+    const out = (await agentsviewConnector(async () => null).collect(ctx(home))) as { launch?: string }[];
+    expect(out.map((s) => s.launch)).toEqual(['agent']);
+  });
+
   it('is null when the archive does not exist', async () => {
     expect(await readAgentsviewDb(mkdtempSync(join(tmpdir(), 'mergetape-av-')), 2026)).toBeNull();
   });

@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
+import { launchField, launchOf } from '../launch.js';
 import { addShas, commitShasIn, commitSubjectsIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
@@ -31,6 +32,33 @@ function tagBlocks(text: string): { names: string[]; inner: string[] } | null {
     pos = close + open[1]!.length + 3;
   }
   return names.length ? { names, inner } : null;
+}
+
+/** What a Codex session records about who started it; the log reader and the agentsview recount fill what they can. */
+export type CodexLaunchSignals = {
+  /** A `<codex_delegation>` handoff from another session. */
+  delegated: boolean;
+  parentThread?: boolean;
+  /** The session meta's `source` is an object: the Codex app's subagents (and its reviewer). */
+  objectSource?: boolean;
+  /** `source === 'exec'`: a scripted `codex exec` run. */
+  exec?: boolean;
+  /** The first prompt typed in the session, if any. */
+  firstPrompt: string | null;
+  /** User-role messages, and how many of them were typed. */
+  userRows: number;
+  typed: number;
+};
+
+/**
+ * Who started a Codex session, the same way for both readers: another agent (a handoff, a parent thread
+ * or a subagent source) before anything else, then nobody (a first prompt starting `Automation:`, a
+ * `codex exec` run with no parent, or only app-written messages such as heartbeats); undefined otherwise.
+ */
+export function codexLaunchSignal(s: CodexLaunchSignals): 'agent' | 'auto' | undefined {
+  if (s.delegated || s.parentThread || s.objectSource) return 'agent';
+  if ((s.firstPrompt !== null && /^\s*Automation:/.test(s.firstPrompt)) || s.exec || (s.userRows > 0 && s.typed === 0)) return 'auto';
+  return undefined;
 }
 
 export type CodexUserMessage = { kind: 'typed'; text: string } | { kind: 'injected' } | { kind: 'delegated' };
@@ -106,6 +134,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
       let automated = false;
       let spawned = false;
       let userRows = 0;
+      const meta = { parentThread: false, objectSource: false, exec: false };
       const subjects = new Set<string>();
       const shas = new Set<string>();
       const r = await read(file, (row) => {
@@ -126,6 +155,9 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
           // The Codex app marks its subagents, and its "guardian" reviewer, with an object source; `codex exec` runs are scripted.
           const source = payload.source;
           if ((source && typeof source === 'object') || source === 'exec' || str(payload.parent_thread_id)) automated = true;
+          if (source && typeof source === 'object') meta.objectSource = true;
+          if (source === 'exec') meta.exec = true;
+          if (str(payload.parent_thread_id)) meta.parentThread = true;
         } else if (payload?.type === 'user_message' || (row.type === 'response_item' && payload?.type === 'message' && payload.role === 'user')) {
           // The same prompt can be logged twice, as an event and as a message: each is counted on its own and the larger count kept.
           const event = payload.type === 'user_message';
@@ -169,6 +201,8 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
       if (!id || !startedAt || startedAt.slice(0, 4) !== year) continue;
       // Spawned by another session, or only app-written messages (an automation's heartbeats): not a session you started.
       if (spawned || (userRows > 0 && prompts + typed === 0)) automated = true;
+      const firstMessage = first ?? firstTyped;
+      const signal = codexLaunchSignal({ ...meta, delegated: spawned, firstPrompt: firstMessage, userRows, typed: prompts + typed });
       out.push({
         kind: 'agent_session',
         source: 'codex',
@@ -181,8 +215,9 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
         ...(models.size ? { modelUses: [...models].map(([m, u]) => ({ model: m, first: u.first, uses: u.uses })) } : {}),
         project: cwd,
         prompts: prompts || typed,
-        firstMessage: first ?? firstTyped,
+        firstMessage,
         ...(automated ? { topLevel: false } : {}),
+        ...launchField(launchOf(signal, !automated, firstMessage)),
         gitBranch: branch,
         ...(subjects.size ? { commitSubjects: [...subjects] } : {}),
         ...(shas.size ? { commitShas: [...shas] } : {}),
