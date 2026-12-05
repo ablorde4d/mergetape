@@ -12,6 +12,13 @@ describe('isMe', () => {
     expect(isMe(ada, 'ada example', '12345+ada-example@users.noreply.github.com')).toBe(true);
   });
 
+  it('matches a GitHub noreply address by login: one you gave, or the one in your own noreply email', () => {
+    expect(isMe(ada, 'Another Name', '999+Ada-Example@users.noreply.github.com')).toBe(true);
+    const viaEmail: Identity = { names: ['Ada Example'], emails: ['12345+ada-ex@users.noreply.github.com'], githubLogins: [] };
+    expect(isMe(viaEmail, 'Another Name', 'ada-ex@users.noreply.github.com')).toBe(true);
+    expect(isMe(viaEmail, 'Another Name', '777+someone-else@users.noreply.github.com')).toBe(false);
+  });
+
   it('matches on name when the email is empty', () => {
     expect(isMe(ada, 'Ada Example', '')).toBe(true);
   });

@@ -185,6 +185,26 @@ describe('mergetape --repos, end to end', () => {
     expect(c.out).toContain('2 unattributed agent commits');
   });
 
+  it('finds a repo where you committed only through github.com, by your login or your own noreply email', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const web = (d: number): FixtureCommit => ({
+      author: 'Ada E.', email: '12345+ada-example@users.noreply.github.com', date: `2026-02-0${d}T10:00:00+00:00`, message: `docs: web edit ${d}`, files: { [`d${d}`]: '1' },
+    });
+    renameSync(await makeRepo([1, 2, 3].map(web)), join(root, 'web-edits'));
+    renameSync(await makeRepo([mine('2026-03-01T10:00:00+00:00')]), join(root, 'local'));
+    const run = async (extra: string[]) => {
+      const c = capture();
+      await main(
+        ['--repos', root, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--no-video', '--out', join(mkdtempSync(join(tmpdir(), 'mt-repos-out-')), 'o'), ...extra],
+        {}, c.io, { cwd: join(root, 'local') },
+      );
+      return c.out;
+    };
+    expect(await run([])).toContain('1 commits:');
+    expect(await run(['--github-login', 'Ada-Example'])).toContain('4 commits:');
+    expect(await run(['--email', 'ada-example@users.noreply.github.com'])).toContain('4 commits:');
+  });
+
   it('a single repo keeps the old footer, and a folder with nothing of yours is a usage error', async () => {
     const root = await tree();
     let cards: Card[] = [];

@@ -30,7 +30,7 @@ import { githubConnector, mapLimit } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
 import { githubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
-import type { Identity } from './identity.js';
+import { isGithubNoreply, isMe, noreplyLogin, type Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
 import { findFfmpeg, renderVideo, type VideoDeps } from './render/video.js';
@@ -571,7 +571,11 @@ export async function main(
     const gitEmail = await gitConfig(at, 'user.email');
     let discovered: Awaited<ReturnType<typeof discoverRepos>> | null = null;
     if (opts.reposDirs.length) {
-      const who = [...new Set([opts.name, gitName, ...opts.emails, gitEmail])].filter((x): x is string => !!x);
+      // A commit made on github.com carries your login in a noreply address, often under your profile name.
+      const logins = [...opts.githubLogins, ...[...opts.emails, gitEmail ?? ''].map(noreplyLogin).filter((l): l is string => !!l)];
+      const who = [
+        ...new Set([opts.name, gitName, ...opts.emails, gitEmail, ...logins.flatMap((l) => [`+${l}@users.noreply.github.com`, `<${l}@users.noreply.github.com`])]),
+      ].filter((x): x is string => !!x);
       discovered = await discoverRepos(opts.repos, opts.reposDirs, opts.year, who);
       if (discovered.repos.length === 0) {
         io.stderr.write(
@@ -632,6 +636,16 @@ export async function main(
       log.push(`tickets: ${fmt(tickets.mine.length)} of ${fmt(read.tickets.length)} yours`);
     }
 
+    // Your GitHub login decides whether a commit under a GitHub noreply address is yours. It is looked up
+    // here, once, before anything is attributed, and only when such a commit exists that nothing matches
+    // yet: the count must not depend on which cards happen to call GitHub later.
+    const ghDeps = { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh };
+    const access = githubAccess(env, identity, ghDeps);
+    const unmatched = (c: CommitEvent) =>
+      !c.isMerge && isGithubNoreply(c.authorEmail) && !isMe(identity, c.authorName, c.authorEmail) &&
+      agentOf(c.authorName, c.authorEmail, opts.extraAgents) === null && !isBot(c.authorName, c.authorEmail, opts.extraAgents);
+    if (opts.github && identity.githubLogins.length === 0 && commits.some(unmatched)) await access();
+
     // 2. GitHub, only when some commit was written by an agent and has no owner yet.
     const lookups = new Map<string, string[]>();
     for (const c of attribute(commits, [], identity, opts.extraAgents)) {
@@ -648,8 +662,6 @@ export async function main(
 
     // 3. Local agent session logs, line counts and B-sides, read while GitHub answers. Results are
     // joined in a fixed order. Line counts are timed on their own: on a big repo they are the slow part.
-    const ghDeps = { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh };
-    const access = githubAccess(env, identity, ghDeps);
     const noGithub = async () => null;
     const candidates = new Map<string, string[]>();
     for (const c of attribute(commits, [], identity, opts.extraAgents)) {
