@@ -111,8 +111,8 @@ Usage: npx github:ablorde4d/mergetape [options]
                           repeatable. Read locally; no tracker tokens
   --tracker-name <name>   Your name as the tracker shows it as assignee, if not --name or an --email;
                           repeatable
-  --genre <name>          Name your musician match from a genre you know: hiphop, rnb, jazz, classical,
-                          rock or electronic (default: a mix)
+  --genre <name>          Pick the sleeve art, colours and musician match from a genre: hiphop, rnb,
+                          jazz, classical, rock or electronic (default: a mix)
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   --no-video              Don't make the MP4 (made by default when ffmpeg is installed; MERGETAPE_FFMPEG
                           picks a specific ffmpeg)
@@ -439,11 +439,11 @@ const CARD_FILE = new RegExp(`^(${[...CARD_IDS, ...OLD_CARD_IDS].join('|')})-(sq
  * (e.g. a `full` run's areas card before a `minimal` run). Only files named like mergetape's own
  * cards are removed, because --out may point at a folder that holds other things.
  */
-async function writeOutputs(out: string, cards: Card[], html: string): Promise<void> {
+async function writeOutputs(out: string, cards: Card[], html: string, genre: Genre): Promise<void> {
   const files = new Map<string, Uint8Array>();
   for (const card of cards) {
-    files.set(`${card.id}-square.png`, await renderPng(card, 'square'));
-    files.set(`${card.id}-story.png`, await renderPng(card, 'story'));
+    files.set(`${card.id}-square.png`, await renderPng(card, 'square', 1, genre));
+    files.set(`${card.id}-story.png`, await renderPng(card, 'story', 1, genre));
   }
   const dir = join(out, 'cards');
   await mkdir(dir, { recursive: true });
@@ -496,7 +496,7 @@ export function displayPath(cwd: string, path: string): string {
 async function writeVideo(
   out: string,
   cards: Card[],
-  meta: { displayName: string; year: number },
+  meta: { displayName: string; year: number; genre: Genre },
   wanted: boolean,
   env: Record<string, string | undefined>,
   io: Io,
@@ -855,7 +855,7 @@ export async function main(
     // Each level gets its own filtered copy, cards, page, PNGs and video, from the stats computed once.
     // One level writes into --out itself; several write into --out/<level>.
     const root = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
-    const meta = { displayName, year: opts.year };
+    const meta = { displayName, year: opts.year, genre: opts.genre };
     const several = opts.levels.length > 1;
     if (several) await clearTopLevel(root, opts.year);
     const decks: { level: ShareLevel; out: string; cards: Card[]; video: string }[] = [];
@@ -866,7 +866,7 @@ export async function main(
       });
       deps.onCards?.(cards, level);
       const out = several ? join(root, level) : root;
-      await writeOutputs(out, cards, renderHtml(cards, meta));
+      await writeOutputs(out, cards, renderHtml(cards, meta), opts.genre);
       const video = await writeVideo(out, cards, meta, opts.video, env, io, deps, several ? level : null, (p) => displayPath(cwd, p));
       decks.push({ level, out, cards, video });
     }
