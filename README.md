@@ -217,7 +217,7 @@ mergetape 2026 · Ada Example
 
 1,284 commits: 812 with your agents, 70 by your agents, 402 with no agent on record
 Agent logs start: agentsview Jan 4; 3% of your commits with no agent on record predate them
-Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude-code: covered by agentsview · codex: covered by agentsview · lines: git (2.1 s)
+Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude-code: 40, 38 already in agentsview · codex: 12, 12 already in agentsview · lines: git (2.1 s)
 Sharing level: minimal
 Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
 Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
@@ -289,11 +289,13 @@ npx github:ablorde4d/mergetape --repo ~/code/example-app --sessions-file ~/merge
 `export` reads the same sources as a run (agentsview, Claude Code, Codex, Gemini CLI, Antigravity) and
 writes one JSON line per session. It needs no git repo. The file holds no prompt text, branch names,
 folder paths, hostnames or commit messages. Each line has the session's times, agent, model and prompt count;
+each model it used, with the day it first did and how many messages or turns used it (for the model debuts);
 the last part of its project folder; whether it was top-level; the plan, build, fix, review or test classes
 of its first prompt; the ticket keys found in its branch name; and the first 16 hex characters of a
 SHA-256 hash of each commit message it ran; and the short commit IDs your agents' git commands printed
 (the `1a2b3c4` in git's `[main 1a2b3c4]` line). Commits are credited by comparing these, so an exported
-session credits a commit just as the local logs would. Sessions in two files with the same id count once.
+session credits a commit just as the local logs would. Sessions in two files with the same agent and id count
+once, as the more complete copy (the later end, then more prompts).
 
 Two things to know before you send the file anywhere. Ticket keys are found in branch names in any case, so
 a branch like `fix-login-2` puts `LOGIN-2` in the file; a run only uses a key that some commit subject also
@@ -382,9 +384,9 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
 | `discography` | Models on your record | git, agent sessions | every model's first commit or session of the year, one dot each on the year, coloured and counted by maker (Claude, OpenAI, Google, open models, other), with the five newest listed. A model only sessions used needs 5 uses (messages or turns) if it is a named public model (Claude, OpenAI, Gemini, open models), 20 for any other name; one that signed a commit always counts. With agentsview, one extra read of its messages, made only when this card is shown | minimal |
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
-| `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known: its typical (median) session length and prompts, and the share of first prompts that read as plan, build, fix, review or test. Agents with fewer get a line of their own ("also on the record: Antigravity (8 sessions)"). Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
+| `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known (a session with no first prompt is left out): its typical (median) session length and prompts, and the share of first prompts that read as plan, build, fix, review or test. Agents with fewer get a line of their own ("also on the record: Antigravity (8 sessions)"). Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
-| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions, from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key, and the ticket's project from `--tickets`, from standard; at full, the ticket's title as the headline; below full, `--opus-title` |
+| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions (one-prompt sessions left out), from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key, and the ticket's project from `--tickets`, from standard; at full, the ticket's title as the headline; below full, `--opus-title` |
 | `musician` ★ | The musician you're most like | your stats | see below | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
@@ -532,7 +534,7 @@ prints the details. A run with several levels prints one summary, at the stricte
 | Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys, commit-message hashes and short commit IDs (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
-| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
+| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches. The Claude Code and Codex logs are still read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted once, and one it doesn't hold is counted too |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
 
@@ -611,8 +613,20 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   percentages, so they show at every sharing level.
 - "Hours with your agents" counts the time at least one session was open (from first to last message,
   capped at 12 hours per session); parallel sessions are not added up. "Total agent hours" does add them
-  up. Subagent and automated sessions count only toward the "counting subagents" figures. Log files last
-  changed before the year are not read.
+  up. Subagent and automated sessions count only toward the "counting subagents" figures: agentsview's
+  subagents (a parent session, or marked as a subagent), Claude Code's sidechains in the transcripts it
+  reads (each read as a session of its own; the `subagents` folders newer Claude Code versions write are
+  not read yet), and the Codex app's subagents. Every source reports both figures; only a sessions file
+  written by hand, which says nothing about subagents, leaves the "counting subagents" ones out. A session
+  with a single prompt is one of yours, from every source. Log files last changed before the year are not
+  read. A session still open at midnight on New Year's Eve (UTC) counts only up to then: its later hours,
+  prompts and models belong to the next year.
+- A prompt is a message you typed. Text the Codex app writes into the conversation itself (instructions,
+  skills, and messages made only of tag blocks such as `<heartbeat>` or `<recommended_plugins>`) is not
+  counted; a voice-mode handoff (`<realtime_delegation>`) is your spoken request and counts as one prompt.
+  A Codex session started by another session (a `<codex_delegation>` handoff), or one holding only
+  app-written messages (an automation's heartbeats), is not one of your own sessions; it counts only toward
+  the "counting subagents" figures.
 
 ## Agents and models
 

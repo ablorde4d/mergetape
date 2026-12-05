@@ -62,6 +62,16 @@ describe('bandRoles', () => {
     expect(bandRoles(unknown)).toEqual([]);
   });
 
+  it('leaves out sessions with no first prompt (null), as it does sessions whose prompt is unknown', () => {
+    const sessions = [
+      ...Array.from({ length: 10 }, () => s('Claude', 30, { firstMessage: 'fix it' })),
+      ...Array.from({ length: 12 }, () => s('Codex', 30, { firstMessage: null })),
+      ...Array.from({ length: 4 }, () => s('Claude', 30, { firstMessage: null })),
+    ];
+    const roles = bandRoles(sessions);
+    expect(roles.map((r) => [r.agent, r.sessions, r.shares.fix])).toEqual([['Claude', 10, 100]]);
+  });
+
   it('agents without a row are guests, with their top-level session count; subagents do not count', () => {
     const sessions = [
       ...Array.from({ length: 10 }, () => s('Claude', 30, { firstMessage: 'fix it' })),
@@ -118,6 +128,13 @@ describe('magnumOpus', () => {
     // Commits and sessions per week from the first day: 27 Feb + 1 Mar sessions and the 2 Mar commit, then the 20 Mar commit.
     expect(magnumOpus(commits, sessions)!.weekly).toEqual([3, 0, 0, 1]);
     expect(magnumOpus([], [])).toBeNull();
+  });
+
+  it('leaves one-prompt sessions out, so a branch full of one-shot runs does not outrank sustained work', () => {
+    const commits = [...Array.from({ length: 30 }, () => ac('2026-04-01T10:00:00Z', 'feat: EX-1 real work')), ac('2026-05-01T10:00:00Z', 'chore: EX-2 bot')];
+    const oneShots = Array.from({ length: 20 }, () => s('Claude', 2, { gitBranch: 'ada/ex-2-bot', prompts: 1 }));
+    const real = [s('Claude', 60, { gitBranch: 'ada/ex-1-work', prompts: 6 }), s('Claude', 60, { gitBranch: 'ada/ex-1-work' })];
+    expect(magnumOpus(commits, [...oneShots, ...real])).toMatchObject({ key: 'EX-1', commits: 30, sessions: 2 });
   });
 
   it('has no session count when no session says what branch it was on', () => {

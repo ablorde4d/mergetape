@@ -40,6 +40,9 @@ async function* linesOf(out: string | AsyncIterable<string>): AsyncIterable<stri
   else yield* out;
 }
 
+/** Usage fields that are money, not tokens: never a model, never a weight. */
+const isCost = (key: string) => /cost|usd|price/i.test(key);
+
 const weight = (v: unknown): number => {
   const n = num(v);
   if (n !== null) return n;
@@ -47,10 +50,13 @@ const weight = (v: unknown): number => {
   if (!o) return 0;
   const out = num(o.output_tokens) ?? num(o.total_output_tokens);
   if (out !== null) return out;
-  return Object.values(o).reduce<number>((s, x) => s + (num(x) ?? 0), 0);
+  return Object.entries(o).reduce<number>((s, [k, x]) => s + (isCost(k) ? 0 : num(x) ?? 0), 0);
 };
 
-/** The model with the most usage in a `model_usage` value (object keyed by model, or array of rows). */
+/**
+ * The model with the most usage in a `model_usage` value (object keyed by model, or array of rows). In the
+ * object form a `cost` (or other money field) beside the models is not one.
+ */
 function topModel(usage: unknown): string | null {
   const pairs: [string, number][] = [];
   if (Array.isArray(usage)) {
@@ -61,7 +67,7 @@ function topModel(usage: unknown): string | null {
     }
   } else {
     const o = obj(usage);
-    if (o) for (const [m, v] of Object.entries(o)) pairs.push([m, weight(v)]);
+    if (o) for (const [m, v] of Object.entries(o)) if ((obj(v) || num(v) !== null) && !isCost(m)) pairs.push([m, weight(v)]);
   }
   pairs.sort((a, b) => b[1] - a[1]);
   return pairs[0]?.[0] ?? null;
@@ -125,12 +131,11 @@ export function agentsviewConnector(
           continue;
         }
         if (startedAt.slice(0, 4) !== year) continue;
-        // The database path's rule (SESSIONS_SQL): subagent, automated and one-shot sessions (one prompt
-        // or none reported) aren't time you spent with an agent; they count only toward the "including
-        // subagents" figures.
+        // The database path's rule (sessionsSql): subagent and automated sessions aren't sessions you
+        // started; they count only toward the "including subagents" figures.
         const prompts = num(row.user_message_count);
         const automated = row.is_automated === true || num(row.is_automated) === 1;
-        const topLevel = !str(row.parent_session_id) && !automated && prompts !== null && prompts > 1;
+        const topLevel = !str(row.parent_session_id) && !automated && row.relationship_type !== 'subagent';
         // Rows without these fields leave them unknown (absent), so band roles and the magnum opus
         // skip them rather than read every session as having no prompt and no branch.
         const known = 'first_message' in row && 'git_branch' in row;

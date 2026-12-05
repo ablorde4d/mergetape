@@ -141,7 +141,8 @@ describe('main', () => {
     it('agentsview logs that start late: a summary line and a caveat at minimal, with dates and shares only', async () => {
       const { out, repo } = await run([], { HOME }, { agentsview: async () => JSON.stringify(lateRow) });
       expect(out).toMatch(/^3 commits: 1 with your agents, 0 by your agents, 2 with no agent on record$/m);
-      expect(out).toMatch(/^Agent logs start: agentsview Mar 2; 50% of your commits with no agent on record predate them$/m);
+      // The Codex fixture's session (Mar 2, 08:00) is not in agentsview, so it is read too.
+      expect(out).toMatch(/^Agent logs start: Codex Mar 2 · agentsview Mar 2; 50% of your commits with no agent on record predate them$/m);
       expect(out).toMatch(/^ {2}- 50% of commits with no agent on record predate your earliest agent log \(Mar 2\)\. Older agent logs were removed or are on another machine/m);
       expect(out).not.toMatch(/cleanupPeriodDays/);
       expect(out).not.toContain(repo.split('/').pop()!);
@@ -167,15 +168,30 @@ describe('main', () => {
     });
   });
 
-  it('skips the Claude Code and Codex readers when agentsview has sessions for the year', async () => {
+  it('still reads the Claude Code and Codex sessions agentsview does not hold', async () => {
     const repo = await fixture();
-    const row = { id: 'av-1', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' };
+    const at = { started_at: '2026-06-01T10:00:00Z', ended_at: '2026-06-01T11:00:00Z' };
+    const rows = [
+      { id: 'av-1', agent: 'claude', ...at },
+      // The Codex fixture's session, under agentsview's prefixed id.
+      { id: 'codex:22222222-aaaa-4bbb-8ccc-000000000001', agent: 'codex', ...at },
+    ];
+    const c = capture();
+    await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--out', outDir()], { HOME }, c.io, {
+      agentsview: async () => rows.map((r) => JSON.stringify(r)).join('\n'),
+    });
+    expect(c.out).toMatch(/agentsview: 2 · claude-code: 1 · codex: 1, 1 already in agentsview/);
+  });
+
+  it('takes a local session with another id but the same agent and start time as already in agentsview', async () => {
+    const repo = await fixture();
+    // The Claude Code fixture's session opens at 09:59:00.
+    const row = { id: 'av-1', agent: 'claude', started_at: '2026-03-02T09:59:20Z', ended_at: '2026-03-02T11:00:00Z' };
     const c = capture();
     await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--out', outDir()], { HOME }, c.io, {
       agentsview: async () => JSON.stringify(row),
     });
-    expect(c.out).toMatch(/agentsview: 1 · claude-code: covered by agentsview · codex: covered by agentsview/);
-    expect(c.out).not.toMatch(/unreadable line/);
+    expect(c.out).toMatch(/agentsview: 1 · claude-code: 1, 1 already in agentsview · codex: 1/);
   });
 
   it("reads agentsview's per-model message counts only when the discography card is shown", async () => {
@@ -216,7 +232,7 @@ describe('main', () => {
     });
     expect(ran).toBe(false);
     expect(c.out).toMatch(/agentsview: off · claude-code: 1 · codex: 1/);
-    expect(c.out).toContain("Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out");
+    expect(c.out).not.toContain("can't tell subagents apart");
   });
 
   it('runs the GitHub lookup and the agent readers at the same time', async () => {

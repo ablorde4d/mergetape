@@ -60,8 +60,10 @@ describe('toExportRecord (G0: the only way into an export file)', () => {
     const unknown = toExportRecord(session(), [], 'm');
     expect('role' in unknown).toBe(false);
     expect('ticketKeys' in unknown).toBe(false);
-    const none = toExportRecord(session({ firstMessage: null, gitBranch: null }), [], 'm');
+    const none = toExportRecord(session({ firstMessage: 'hello there', gitBranch: null }), [], 'm');
     expect(none).toMatchObject({ role: [], ticketKeys: [] });
+    // No first prompt at all: nothing to classify, so no role.
+    expect('role' in toExportRecord(session({ firstMessage: null }), [], 'm')).toBe(false);
   });
 
   it('marks subagent sessions and keeps the last part of a Windows or POSIX folder', () => {
@@ -200,6 +202,36 @@ describe('mergetape export, end to end', () => {
     expect(carried.cards).toEqual(local.cards);
     expect(local.cards.every(Boolean)).toBe(true);
     expect(local.cards[1]!.caption).toBe('feat. Codex, Claude');
+  });
+
+  it("carries each session's models and their first day, so a run fed by the file keeps the model debuts", async () => {
+    const repo = await makeRepo([{ ...ada, date: day(20, 9, 30), message: 'docs: readme', files: { 'd.md': '1' } }]);
+    const perSession = new Map([
+      ['cl0', [{ model: 'claude-opus-5-5', first: day(1, 9, 5), uses: 40 }]],
+      ['cx0', [{ model: 'gpt-6.1-sol', first: day(1, 14, 5), uses: 30 }]],
+    ]);
+    const sessionModelUses = async (_home: string, ids: string[]) => new Map([...perSession].filter(([id]) => ids.includes(id)));
+    const file = join(mkdtempSync(join(tmpdir(), 'mt-export-out-')), 'laptop.jsonl');
+    expect(await main(['export', '--year', '2026', '--out', file], { HOME: mkdtempSync(join(tmpdir(), 'mt-export-home-')) }, capture().io, {
+      agentsviewDb: async () => rows, commitMessages, sessionModelUses,
+    })).toBe(0);
+    const line = readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>).find((l) => l.id === 'cl0');
+    expect(line!.modelUses).toEqual([{ model: 'claude-opus-5-5', first: '2026-03-01', uses: 40 }]);
+
+    const disco = async (extra: string[], deps: Record<string, unknown>) => {
+      let cards: Card[] = [];
+      await main(
+        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--cards', 'discography', '--out', join(mkdtempSync(join(tmpdir(), 'mt-export-run-')), 'o'), ...extra],
+        { HOME: mkdtempSync(join(tmpdir(), 'mt-export-home-')) },
+        capture().io,
+        { ...deps, onCards: (k: Card[]) => (cards = k) },
+      );
+      return cards.find((k) => k.id === 'discography');
+    };
+    const local = await disco([], { agentsviewDb: async () => rows, modelUses: async () => [...perSession.values()].flat() });
+    const carried = await disco(['--sessions-file', file], { agentsviewDb: async () => [] });
+    expect(local).toBeTruthy();
+    expect(carried).toEqual(local);
   });
 
   it('works outside a git repo, and reports a bad flag as a usage error', async () => {

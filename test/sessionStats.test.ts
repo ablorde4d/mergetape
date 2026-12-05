@@ -48,6 +48,17 @@ describe('summedHours', () => {
   });
 });
 
+describe('sessions running past the end of the year', () => {
+  it('count only their hours inside the year, and no model debut from the next year', () => {
+    const late = s('2026-12-31T22:00:00Z', '2027-01-01T04:00:00Z', {
+      modelUses: [{ model: 'claude-opus-5-5', first: '2026-12-31T22:00:00Z', uses: 30 }, { model: 'gpt-6.2-sol', first: '2027-01-01T01:00:00Z', uses: 30 }],
+    });
+    expect(summedHours([late])).toBe(2);
+    const st = computeStats({ year: 2026, commits: [], sessions: [late], caveats: [] });
+    expect(st.modelDebuts.map((d) => d.date)).toEqual(['2026-12-31']);
+  });
+});
+
 describe('promptStats', () => {
   it('sums prompts over sessions that report them, per day of the year so far', () => {
     expect(promptStats([s('2026-01-01T00:00:00Z', null, { prompts: 30 }), s('2026-01-02T00:00:00Z', null, { prompts: 10 }), s('2026-01-03T00:00:00Z', null)], 2026, new Date('2026-01-11T00:00:00Z'))).toEqual({ total: 40, perDay: 4 });
@@ -106,11 +117,13 @@ describe('computeStats: top-level vs including subagents', () => {
     expect(st.prompts).toEqual({ total: 8, perDay: 1 });
   });
 
-  it('leaves the "with subagents" figures out when only the direct log readers were the source', () => {
-    const direct = sessions.map((x) => ({ ...x, source: 'claude-code' as const, topLevel: undefined }));
-    const d = computeStats({ year: 2026, commits: [], sessions: direct, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
-    expect(d.orchestra).toEqual({ top: { peak: 4, date: '2026-03-01' }, all: null });
-    expect(d.studioTime).toEqual({ topHours: 3.8, allHours: null });
+  it('reports them from the direct Codex and Claude Code log readers, which mark subagents', () => {
+    for (const source of ['codex', 'claude-code'] as const) {
+      const direct = sessions.map((x) => ({ ...x, source, topLevel: x.topLevel === false ? false : undefined }));
+      const d = computeStats({ year: 2026, commits: [], sessions: direct, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
+      expect(d.orchestra).toEqual(st.orchestra);
+      expect(d.studioTime).toEqual(st.studioTime);
+    }
   });
 
   it('reports them from an export file, which marks subagents', () => {
@@ -120,9 +133,9 @@ describe('computeStats: top-level vs including subagents', () => {
     expect(f.studioTime).toEqual(st.studioTime);
   });
 
-  it('still leaves them out when plain Claude Code or Codex logs are mixed in', () => {
-    const mixed = [...sessions.map((x) => ({ ...x, source: 'file' as const, topLevel: x.topLevel ?? true })), { ...sessions[0]!, sessionId: 'plain', source: 'codex' as const, topLevel: undefined }];
-    const m = computeStats({ year: 2026, commits: [], sessions: mixed, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
+  it('leaves them out only for sessions written by hand, which say nothing about subagents', () => {
+    const hand = sessions.filter((x) => x.topLevel !== false).map((x) => ({ ...x, source: 'file' as const, topLevel: true }));
+    const m = computeStats({ year: 2026, commits: [], sessions: hand, caveats: [], now: new Date('2026-01-09T00:00:00Z') });
     expect(m.orchestra!.all).toBeNull();
     expect(m.studioTime!.allHours).toBeNull();
   });

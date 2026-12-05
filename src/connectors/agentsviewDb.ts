@@ -43,17 +43,17 @@ export const REQUIRED_COLUMNS = [
 ] as const;
 
 /**
- * Top-level sessions match what `agentsview export sessions` returns by default: no parent, not
- * automated, and more than one prompt from you (agentsview calls single-prompt sessions "one-shot"
- * and leaves them out). The others (subagents, automated and one-shot sessions) come back too,
- * marked, for the "including subagents" figures. Deleted sessions never do.
+ * Top-level sessions are your own: no parent, not automated, and not one agentsview marks as a subagent
+ * (`relationship_type`, read when the archive has that column). One-prompt sessions are yours too, as in
+ * every other reader. The others (subagents and automated sessions) come back too, marked, for the
+ * "including subagents" figures. Deleted sessions never do.
  */
-export const SESSIONS_SQL = `
+export const sessionsSql = (relationship: boolean) => `
   SELECT id, agent, started_at, ended_at, total_output_tokens, project,
     parent_session_id, is_automated, user_message_count, first_message, git_branch,
     CASE WHEN parent_session_id IS NULL
-          AND COALESCE(is_automated, 0) = 0
-          AND COALESCE(user_message_count, 0) > 1 THEN 1 ELSE 0 END AS top_level
+          AND COALESCE(is_automated, 0) = 0${relationship ? `
+          AND COALESCE(relationship_type, '') <> 'subagent'` : ''} THEN 1 ELSE 0 END AS top_level
   FROM sessions
   WHERE started_at >= ? AND started_at < ?
     AND deleted_at IS NULL`;
@@ -98,7 +98,7 @@ export const readAgentsviewDb: AgentsviewDbReader = async (home, year) => {
       (db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((c) => c.name),
     );
     if (!REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
-    return db.prepare(SESSIONS_SQL).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
+    return db.prepare(sessionsSql(cols.has('relationship_type'))).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
   } catch {
     return null;
   } finally {
@@ -209,6 +209,43 @@ export const readModelUses: ModelUsesReader = async (home, year) => {
     const cols = new Set((db.prepare('PRAGMA table_info(messages)').all() as { name: string }[]).map((c) => c.name));
     if (!['model', 'timestamp'].every((c) => cols.has(c))) return null;
     return db.prepare(MODEL_USES_SQL).all(`${year}-01-01`, `${year + 1}-01-01`) as ModelUse[];
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+};
+
+/** Reads, per session, each model's first message and message count; null when it can't. */
+export type SessionModelUsesReader = (home: string, sessionIds: string[]) => Promise<Map<string, ModelUse[]> | null>;
+
+/**
+ * Each given session's models, from the messages table, for `mergetape export`: the archive's sessions
+ * carry no model of their own, and the export file must still say which models debuted when.
+ */
+export const readSessionModelUses: SessionModelUsesReader = async (home, sessionIds) => {
+  const path = join(home, '.agentsview', 'sessions.db');
+  if (sessionIds.length === 0 || !existsSync(path)) return null;
+  const sqlite = await loadSqlite();
+  if (!sqlite) return null;
+  let db;
+  try {
+    db = new sqlite.DatabaseSync(path, { readOnly: true });
+  } catch {
+    return null;
+  }
+  try {
+    const out = new Map<string, ModelUse[]>();
+    for (let i = 0; i < sessionIds.length; i += 500) {
+      const chunk = sessionIds.slice(i, i + 500);
+      const rows = db
+        .prepare(
+          `SELECT session_id, model, MIN(timestamp) AS first, COUNT(*) AS uses FROM messages WHERE session_id IN (${chunk.map(() => '?').join(',')}) AND model IS NOT NULL AND model <> '' GROUP BY session_id, model`,
+        )
+        .all(...chunk) as { session_id: string; model: string; first: string; uses: number }[];
+      for (const r of rows) (out.get(r.session_id) ?? out.set(r.session_id, []).get(r.session_id)!).push({ model: r.model, first: r.first, uses: r.uses });
+    }
+    return out;
   } catch {
     return null;
   } finally {

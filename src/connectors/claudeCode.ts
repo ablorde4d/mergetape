@@ -11,6 +11,8 @@ type Acc = {
   sawTokens: boolean;
   models: Map<string, { uses: number; first: string }>;
   cwd: string | null;
+  /** Output tokens per message id: one reply is logged as several rows, each repeating its usage. */
+  byMessage: Map<string, number>;
 };
 type Prompts = { count: number; first: string | null; firstAt: string; branch: string | null };
 
@@ -54,6 +56,9 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     const acc = new Map<string, Acc>();
     const prompts = new Map<string, Prompts>();
     const shas = new Map<string, Set<string>>();
+    const sidechains = new Set<string>();
+    const firsts = new Map<string, string>();
+    const nextYear = String(ctx.year + 1);
     let skipped = 0;
     let unreadable = 0;
     for (const file of files) {
@@ -61,14 +66,21 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         file,
         (row) => {
           const ts = str(row.timestamp);
-          const id = str(row.sessionId) ?? basename(file, '.jsonl');
+          // A subagent's sidechain carries its parent's session id: it is a session of its own, a subagent's.
+          const side = row.isSidechain === true;
+          const id = side ? `agent-${str(row.agentId) ?? basename(file, '.jsonl').replace(/^agent-/, '')}` : (str(row.sessionId) ?? basename(file, '.jsonl'));
+          if (side) sidechains.add(id);
           if (!ts) return;
+          // The session opens at its first row (usually your prompt), not at the first reply.
+          const first = firsts.get(id);
+          if (!first || ts < first) firsts.set(id, ts);
           if (row.type === 'user') {
             const commit = obj(obj(obj(row.toolUseResult)?.gitOperation)?.commit);
             const found = [...commitShasIn(toolResultText(row)), ...(str(commit?.sha) ? [str(commit?.sha)!] : [])];
             if (found.length) addShas(shas.get(id) ?? shas.set(id, new Set()).get(id)!, found);
             const text = promptText(row);
-            if (!text) return;
+            // A session still open at New Year: prompts after midnight belong to the next year.
+            if (!text || ts >= nextYear) return;
             const p = prompts.get(id) ?? { count: 0, first: null, firstAt: ts, branch: null };
             p.count++;
             if (p.first === null || ts < p.firstAt) {
@@ -86,16 +98,19 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
           const model = str(msg?.model);
           let a = acc.get(id);
           if (!a) {
-            a = { start: ts, end: ts, tokens: 0, sawTokens: false, models: new Map(), cwd: null };
+            a = { start: ts, end: ts, tokens: 0, sawTokens: false, models: new Map(), cwd: null, byMessage: new Map() };
             acc.set(id, a);
           }
           if (ts < a.start) a.start = ts;
           if (ts > a.end) a.end = ts;
+          const msgId = str(msg?.id);
+          const repeat = msgId !== null && a.byMessage.has(msgId);
           if (out !== null) {
-            a.tokens += out;
             a.sawTokens = true;
-          }
-          if (model && !model.startsWith('<')) {
+            if (msgId === null) a.tokens += out;
+            else a.byMessage.set(msgId, Math.max(out, a.byMessage.get(msgId) ?? 0));
+          } else if (msgId !== null && !repeat) a.byMessage.set(msgId, 0);
+          if (model && !model.startsWith('<') && !repeat && ts < nextYear) {
             const m = a.models.get(model);
             if (!m) a.models.set(model, { uses: 1, first: ts });
             else {
@@ -119,6 +134,9 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     const out: AgentSessionEvent[] = [];
     let oldest: string | null = null;
     for (const [id, a] of acc) {
+      const f = firsts.get(id);
+      if (f && f < a.start) a.start = f;
+      for (const n of a.byMessage.values()) a.tokens += n;
       if (oldest === null || a.start < oldest) oldest = a.start;
       if (a.start.slice(0, 4) !== year) continue;
       const model = [...a.models].sort((x, y) => y[1].uses - x[1].uses)[0]?.[0] ?? null;
@@ -136,6 +154,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         prompts: prompts.get(id)?.count ?? 0,
         firstMessage: prompts.get(id)?.first ?? null,
         gitBranch: prompts.get(id)?.branch ?? null,
+        ...(sidechains.has(id) ? { topLevel: false } : {}),
         ...(shas.get(id)?.size ? { commitShas: [...shas.get(id)!] } : {}),
       });
     }

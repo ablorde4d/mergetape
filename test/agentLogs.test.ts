@@ -8,7 +8,7 @@ import { agentsviewConnector, runAgentsview } from '../src/connectors/agentsview
 import { claudeCodeConnector, makeClaudeCodeConnector } from '../src/connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from '../src/connectors/codex.js';
 import { readJsonl } from '../src/connectors/jsonl.js';
-import { dedupeSessions } from '../src/connectors/dedupe.js';
+import { dedupeSessions, notInArchive } from '../src/connectors/dedupe.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 import type { AgentSessionEvent } from '../src/events.js';
 
@@ -29,7 +29,7 @@ function ctx(home: string, caveats: string[], year = 2026): ConnectorContext {
 const sessions = async (p: Promise<unknown[]>) => (await p) as AgentSessionEvent[];
 
 describe('claudeCodeConnector', () => {
-  it('builds one session from assistant lines, sums tokens and counts skipped lines', async () => {
+  it('builds one session from its first prompt to its last reply, sums tokens and counts skipped lines', async () => {
     const caveats: string[] = [];
     const out = await sessions(claudeCodeConnector.collect(ctx(HOME, caveats)));
     expect(out).toEqual([
@@ -38,7 +38,7 @@ describe('claudeCodeConnector', () => {
         source: 'claude-code',
         agent: 'Claude',
         sessionId: '11111111-aaaa-4bbb-8ccc-000000000001',
-        startedAt: '2026-03-02T10:00:00.000Z',
+        startedAt: '2026-03-02T09:59:00.000Z',
         endedAt: '2026-03-02T11:00:00.000Z',
         outputTokens: 600,
         model: 'claude-opus-5-5',
@@ -73,6 +73,65 @@ describe('claudeCodeConnector', () => {
     const out = await claudeCodeConnector.collect(ctx(home, caveats));
     expect(out).toHaveLength(1);
     expect(caveats.join(' ')).toMatch(/only from 2026-11-02/);
+  });
+});
+
+describe('Claude Code sessions in detail', () => {
+  const home = (files: Record<string, object[]>) => {
+    const h = mkdtempSync(join(tmpdir(), 'mergetape-cc-'));
+    const dir = join(h, '.claude', 'projects', 'p');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, rows] of Object.entries(files)) writeFileSync(join(dir, name), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    return h;
+  };
+  const prompt = (ts: string, content: string, extra: object = {}) => ({ type: 'user', timestamp: ts, sessionId: 's', message: { role: 'user', content }, ...extra });
+  const reply = (ts: string, extra: object = {}, msg: object = {}) => ({
+    type: 'assistant', timestamp: ts, sessionId: 's', message: { model: 'claude-opus-5-5', usage: { output_tokens: 10 }, ...msg }, ...extra,
+  });
+
+  it('starts at your first prompt, and counts a reply logged over several rows once', async () => {
+    const h = home({
+      's.jsonl': [
+        prompt('2026-03-02T10:00:00.000Z', 'Add a settings page'),
+        reply('2026-03-02T10:01:00.000Z', {}, { id: 'msg-1', usage: { output_tokens: 5 } }),
+        reply('2026-03-02T10:01:30.000Z', {}, { id: 'msg-1', usage: { output_tokens: 12 } }),
+        reply('2026-03-02T10:02:00.000Z', {}, { id: 'msg-2', usage: { output_tokens: 3 } }),
+        reply('2026-03-02T10:03:00.000Z', {}, { usage: { output_tokens: 1 } }),
+      ],
+    });
+    const [s] = await sessions(claudeCodeConnector.collect(ctx(h, [])));
+    expect(s).toMatchObject({ startedAt: '2026-03-02T10:00:00.000Z', endedAt: '2026-03-02T10:03:00.000Z', outputTokens: 16 });
+    expect(s!.modelUses).toEqual([{ model: 'claude-opus-5-5', first: '2026-03-02T10:01:00.000Z', uses: 3 }]);
+  });
+
+  it("counts no prompts or model uses from the next year in a session that runs past New Year's Eve", async () => {
+    const h = home({
+      's.jsonl': [
+        prompt('2026-12-31T23:00:00.000Z', 'Wrap up the release'),
+        reply('2026-12-31T23:01:00.000Z'),
+        prompt('2027-01-01T00:30:00.000Z', 'Keep going'),
+        reply('2027-01-01T00:31:00.000Z', {}, { model: 'claude-sonnet-5-5' }),
+      ],
+    });
+    const [s] = await sessions(claudeCodeConnector.collect(ctx(h, [])));
+    expect(s).toMatchObject({ prompts: 1, model: 'claude-opus-5-5', modelUses: [{ model: 'claude-opus-5-5', first: '2026-12-31T23:01:00.000Z', uses: 1 }] });
+  });
+
+  it("reads a subagent's sidechain as its own session, not as part of yours", async () => {
+    const h = home({
+      's.jsonl': [prompt('2026-03-02T10:00:00.000Z', 'Add a settings page'), reply('2026-03-02T10:01:00.000Z'), reply('2026-03-02T10:30:00.000Z')],
+      'agent-a1.jsonl': [
+        prompt('2026-03-02T10:05:00.000Z', 'Find the settings code', { isSidechain: true, agentId: 'a1' }),
+        reply('2026-03-02T10:06:00.000Z', { isSidechain: true, agentId: 'a1' }),
+        reply('2026-03-02T11:40:00.000Z', { isSidechain: true, agentId: 'a1' }),
+      ],
+    });
+    const out = await sessions(claudeCodeConnector.collect(ctx(h, [])));
+    const own = out.find((x) => x.sessionId === 's')!;
+    expect(own).toMatchObject({ endedAt: '2026-03-02T10:30:00.000Z', outputTokens: 20, prompts: 1 });
+    expect(own.topLevel).not.toBe(false);
+    const sub = out.find((x) => x.sessionId !== 's')!;
+    expect(sub).toMatchObject({ topLevel: false, endedAt: '2026-03-02T11:40:00.000Z', outputTokens: 20 });
   });
 });
 
@@ -127,7 +186,7 @@ describe('agentsviewConnector', () => {
     ]);
   });
 
-  it('marks subagent, automated and one-shot sessions as not top-level, as the database path does', async () => {
+  it('marks subagent and automated sessions as not top-level, as the database path does; one-prompt sessions are yours', async () => {
     const at = { started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z', user_message_count: 3 };
     const rows = [
       { id: 'top', agent: 'claude', ...at },
@@ -137,11 +196,12 @@ describe('agentsviewConnector', () => {
       { id: 'oneshot', agent: 'claude', ...at, user_message_count: 1 },
       { id: 'nocount', agent: 'claude', ...at, user_message_count: null },
       { id: 'plain', agent: 'codex', ...at, ended_at: null, parent_session_id: null, is_automated: false },
+      { id: 'sub', agent: 'codex', ...at, relationship_type: 'subagent' },
     ];
     const text = rows.map((r) => JSON.stringify(r)).join('\n');
     const out = await sessions(agentsviewConnector(async () => text).collect(ctx(HOME, [])));
     expect(out.map((s) => [s.sessionId, s.topLevel])).toEqual([
-      ['top', true], ['child', false], ['bot', false], ['bot1', false], ['oneshot', false], ['nocount', false], ['plain', true],
+      ['top', true], ['child', false], ['bot', false], ['bot1', false], ['oneshot', true], ['nocount', true], ['plain', true], ['sub', false],
     ]);
   });
 
@@ -155,6 +215,17 @@ describe('agentsviewConnector', () => {
     const [b] = await sessions(agentsviewConnector(async () => JSON.stringify({ id: 'b', ...at })).collect(ctx(HOME, caveats)));
     expect(b).not.toHaveProperty('firstMessage');
     expect(b).not.toHaveProperty('gitBranch');
+  });
+
+  it('never reads a cost field as a model, nor weighs models by it', async () => {
+    const at = { agent: 'codex', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' };
+    const rows = [
+      { id: 'a', ...at, model_usage: { 'gpt-5-codex': { output_tokens: 80 }, cost: 120.5 } },
+      { id: 'b', ...at, model_usage: { 'gpt-5-codex': { input_tokens: 10, cost: 500 }, 'gpt-6.1-sol': { input_tokens: 100, cost: 1 } } },
+      { id: 'c', ...at, model_usage: [{ model: 'gpt-5-codex', input_tokens: 10, cost: 500 }, { model: 'gpt-6.1-sol', input_tokens: 100, cost: 1 }] },
+    ];
+    const out = await sessions(agentsviewConnector(async () => rows.map((r) => JSON.stringify(r)).join('\n')).collect(ctx(HOME, [])));
+    expect(out.map((s) => s.model)).toEqual(['gpt-5-codex', 'gpt-6.1-sol', 'gpt-6.1-sol']);
   });
 
   it('returns nothing and no caveat when agentsview is not installed', async () => {
@@ -183,9 +254,52 @@ describe('dedupeSessions', () => {
     expect(out.find((s) => s.agent === 'Codex')!.source).toBe('agentsview');
   });
 
+  it('keeps sessions of different agents that share an id', () => {
+    const out = dedupeSessions([base, { ...base, agent: 'Codex', source: 'codex' }]);
+    expect(out.map((s) => s.agent).sort()).toEqual(['Claude', 'Codex']);
+  });
+
+  it('keeps the most complete copy: the latest end, then the most prompts, whatever the file order', () => {
+    const early = { ...base, source: 'agentsview' as const, sessionId: 'claude:x', endedAt: '2026-01-01T01:00:00Z', prompts: 5 };
+    const later = { ...base, endedAt: '2026-01-01T03:00:00Z', prompts: 4 };
+    const [kept] = dedupeSessions([early, later]);
+    expect(kept).toMatchObject({ endedAt: '2026-01-01T03:00:00Z', prompts: 4 });
+    // agentsview's id is kept, so its commit lookups still find the session.
+    expect(kept!.sessionId).toBe('claude:x');
+    const fewer = { ...base, endedAt: '2026-01-01T03:00:00Z', prompts: 2 };
+    expect(dedupeSessions([fewer, later])[0]!.prompts).toBe(4);
+    expect(dedupeSessions([{ ...base, endedAt: null }, later])[0]!.endedAt).toBe('2026-01-01T03:00:00Z');
+  });
+
+  it("keeps a session out of your own when either copy says it is not, and does not count its models twice", () => {
+    const av = { ...base, source: 'agentsview' as const, endedAt: '2026-01-01T01:00:00Z', topLevel: false, prompts: 1 };
+    const local = { ...base, endedAt: '2026-01-01T01:00:01Z', prompts: 1, modelUses: [{ model: 'claude-opus-5-5', first: '2026-01-01T00:00:00Z', uses: 3 }] };
+    const [a] = dedupeSessions([av, local]);
+    expect(a).toMatchObject({ endedAt: '2026-01-01T01:00:01Z', topLevel: false });
+    // agentsview's message scan already counts the archive's sessions' models.
+    expect(a!.modelUses).toBeUndefined();
+    const delegated = { ...base, source: 'codex' as const, agent: 'Codex', endedAt: '2026-01-01T01:00:00Z', topLevel: false, prompts: 0 };
+    const [b] = dedupeSessions([delegated, { ...delegated, source: 'agentsview' as const, topLevel: true, prompts: 1 }]);
+    expect(b).toMatchObject({ source: 'agentsview', topLevel: false });
+  });
+
   it('keeps the first copy when agentsview did not see it', () => {
     const out = dedupeSessions([base, { ...base, source: 'codex', outputTokens: 9 }]);
     expect(out).toEqual([base]);
+  });
+});
+
+describe('notInArchive', () => {
+  const at = (sessionId: string, startedAt: string): AgentSessionEvent => ({
+    kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId, startedAt, endedAt: null, outputTokens: null, model: null, project: null,
+  });
+  it('matches each archive session once, and not by time when it already matched by id', () => {
+    const archive = [{ ...at('a', '2026-03-01T10:00:00Z'), source: 'agentsview' as const }];
+    const r = notInArchive([at('a', '2026-03-01T10:00:00Z'), at('b', '2026-03-01T10:00:10Z'), at('c', '2026-03-01T10:00:20Z')], archive);
+    expect(r.keep.map((s) => s.sessionId)).toEqual(['a', 'b', 'c']);
+    const other = [{ ...at('x', '2026-03-01T10:00:00Z'), source: 'agentsview' as const }];
+    const t = notInArchive([at('b', '2026-03-01T10:00:10Z'), at('c', '2026-03-01T10:00:20Z')], other);
+    expect([t.keep.map((s) => s.sessionId), t.held]).toEqual([['c'], 1]);
   });
 });
 
@@ -436,6 +550,53 @@ describe('Codex app sessions', () => {
     expect(by['rollout-b.jsonl']!.topLevel).toBe(false);
     expect(by['rollout-c.jsonl']!.topLevel).toBe(false);
     expect(by['rollout-d.jsonl']!.topLevel).toBe(false);
+  });
+
+  it('does not count app-written tag blocks as prompts; delegated and heartbeat-only sessions are not your own', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-tags-'));
+    const event = (message: string) => row('event_msg', { type: 'user_message', message });
+    const plugins = '<recommended_plugins>\n  <plugin name="lint" />\n</recommended_plugins>';
+    write(dir, 'rollout-own.jsonl', {}, user(plugins), user('<in-app-browser-context url="https://example.com"></in-app-browser-context>\n'), user('add a dark mode'));
+    write(dir, 'rollout-delegated.jsonl', {}, user('<codex_delegation>\nRefactor the parser\n</codex_delegation>'));
+    write(dir, 'rollout-heartbeat.jsonl', {}, user('<heartbeat>tick</heartbeat>'), user('<heartbeat>tick</heartbeat>'));
+    write(dir, 'rollout-voice.jsonl', {}, user('<realtime_delegation>Rename the button to Save</realtime_delegation>'));
+    write(dir, 'rollout-events.jsonl', {}, event('<heartbeat>tick</heartbeat>'), event('ship the release notes'));
+    write(dir, 'rollout-event-auto.jsonl', {}, event('Automation: Nightly cleanup Automation ID: x'));
+    write(dir, 'rollout-mixed.jsonl', {}, user('<heartbeat>tick</heartbeat> and also fix the footer'));
+    const out = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    const by = Object.fromEntries(out.map((s) => [s.sessionId, s]));
+    expect(by['rollout-own.jsonl']).toMatchObject({ prompts: 1, firstMessage: 'add a dark mode' });
+    expect(by['rollout-own.jsonl']!.topLevel).not.toBe(false);
+    expect(by['rollout-delegated.jsonl']).toMatchObject({ prompts: 0, topLevel: false });
+    expect(by['rollout-heartbeat.jsonl']).toMatchObject({ prompts: 0, topLevel: false });
+    expect(by['rollout-voice.jsonl']).toMatchObject({ prompts: 1, firstMessage: 'Rename the button to Save' });
+    expect(by['rollout-voice.jsonl']!.topLevel).not.toBe(false);
+    expect(by['rollout-events.jsonl']).toMatchObject({ prompts: 1, firstMessage: 'ship the release notes' });
+    expect(by['rollout-events.jsonl']!.topLevel).not.toBe(false);
+    expect(by['rollout-event-auto.jsonl']!.topLevel).toBe(false);
+    expect(by['rollout-mixed.jsonl']).toMatchObject({ prompts: 1 });
+  });
+
+  it("counts no prompts or model turns from the next year in a session that runs past New Year's Eve", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-nye-'));
+    const at = (text: string, ts: string) => row('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] }, ts);
+    writeFileSync(join(dir, 'rollout-nye.jsonl'), [
+      row('session_meta', { id: 'nye', timestamp: '2026-12-31T23:00:00Z', cwd: '/w' }, '2026-12-31T23:00:00Z'),
+      row('turn_context', { model: 'gpt-6.1-sol' }, '2026-12-31T23:01:00Z'),
+      at('wrap up the release', '2026-12-31T23:01:00Z'),
+      row('turn_context', { model: 'gpt-6.2-sol' }, '2027-01-01T00:30:00Z'),
+      at('happy new year, keep going', '2027-01-01T00:30:00Z'),
+    ].join('\n') + '\n');
+    const [s] = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    expect(s).toMatchObject({ prompts: 1, model: 'gpt-6.1-sol', modelUses: [{ model: 'gpt-6.1-sol', first: '2026-12-31T23:01:00Z', uses: 1 }] });
+  });
+
+  it("keeps a subagent's own id and start when its log repeats the parent's session meta", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-meta-'));
+    const parentMeta = row('session_meta', { id: 'parent-1', timestamp: '2026-08-01T09:00:00Z', cwd: '/w' }, '2026-08-01T10:00:01Z');
+    write(dir, 'rollout-child.jsonl', { source: { subagent: { thread_spawn: { parent_thread_id: 'parent-1' } } } }, parentMeta, user('do part 1'));
+    const [s] = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    expect(s).toMatchObject({ sessionId: 'rollout-child.jsonl', startedAt: '2026-08-01T10:00:00Z', topLevel: false });
   });
 
   it('lists every model the turns used, with its first turn and turn count', async () => {
