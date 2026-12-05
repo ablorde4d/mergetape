@@ -130,7 +130,8 @@ branch, an agent-authored commit in a pull request you opened, or the commit in 
 its own never earns a named credit; it counts only as "an agent". So agents that don't sign their commits
 still get credit when the logs prove it, and idle agents get none.
 
-A commit with **no agent on record** has none of that evidence: no co-author line, no agent branch, no
+A commit with **no agent on record** has none of that evidence: no co-author line, no Claude cloud session
+link, no agent branch, no
 agent session that printed its commit ID, and no agent session open when it was made. It may be hand-written, or an agent's edit you committed yourself
 with its co-author line turned off, or work from a tool that leaves no log (editor autocomplete) or from
 another machine. The summary and caveats say which is likely (see [Caveats](#caveats)).
@@ -621,7 +622,8 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   subagents (a parent session, or marked as a subagent), Claude Code's sidechains in the transcripts it
   reads (each read as a session of its own; the `subagents` folders newer Claude Code versions write are
   not read yet), and the Codex app's subagents. Every source reports both figures; only a sessions file
-  written by hand, which says nothing about subagents, leaves the "counting subagents" ones out. A session
+  written by hand and sessions found from commit links, which say nothing about subagents, leave the
+  "counting subagents" ones out when they are all there is. A session
   with a single prompt is one of yours, from every source. Log files last changed before the year are not
   read. A session still open at midnight on New Year's Eve (UTC) counts only up to then: its later hours,
   prompts and models belong to the next year.
