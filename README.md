@@ -22,14 +22,16 @@ npx github:ablorde4d/mergetape
 ```
 
 Run it inside any git repo (Node 20 or newer), or repeat `--repo <path>` to combine repos. The first run
-builds mergetape from this repo in about 15 seconds and is cached after that. Keep the `github:` prefix:
-mergetape isn't on npm, so a package named `mergetape` there isn't this one. Open
-`mergetape-2026/index.html` for the animated deck, grab the PNGs from `mergetape-2026/cards`, or post
-`mergetape-2026/mergetape-2026.mp4` as a story (made when `ffmpeg` is installed).
+downloads and builds mergetape from this repo in about 15 seconds; later runs start from npm's cache. Keep
+the `github:` prefix: mergetape isn't on npm, so a package named `mergetape` there isn't this one.
+
+Everything lands in `mergetape-2026/`. Open `index.html` for the animated deck, grab the PNGs from
+`cards/`, or post `mergetape-2026.mp4` as a story (made when `ffmpeg` is installed). See
+[What you get](#what-you-get).
 
 **Or ask your coding agent.** Install the [agent skill](#use-it-from-your-coding-agent) (Claude Code, Codex,
-Gemini CLI, Copilot CLI) and say "make my mergetape". It finds the emails you committed under, asks at most
-three questions, runs the CLI, checks the cards for gaps and drafts a post for you to review.
+Gemini CLI, Copilot CLI) and say "make my mergetape". It finds the emails you committed under, asks you
+three questions in one message, runs the CLI, checks the cards for gaps and drafts a post for you to review.
 
 <div align="center">
 
@@ -74,34 +76,42 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 
 ## Your year, as an album
 
+★ marks the ten cards in the default deck. The others need `--cards all`, or name them with `--cards`.
+
 **Side A: you**
 
-- **The single:** total commits, your average pace, and the share made with agents.
-- **The credits:** you, `feat.` every agent that co-wrote commits with you.
-- **Your hit single & after hours:** your busiest day, and your midnight-to-5 AM commits.
+- ★ **The single:** total commits, your average pace, and the share made with agents.
+- ★ **The credits:** you, `feat.` every agent that co-wrote commits with you.
+- ★ **Your hit single** and ★ **after hours:** your busiest day, and the commits you wrote between
+  midnight and 5 AM.
 - **Longest streak & genre:** your longest run of days with a commit, on a year-long heatmap, plus your mix
-  of conventional-commit prefixes (`feat`, `fix`, `test` and so on).
-- **Plus:** lines added and deleted, your first and last commits of the year, **Remixes** (reverts) and
-  **B-sides** (pull requests closed without merging).
+  of commit types. Many teams start each commit subject with a conventional-commit prefix (`feat:`,
+  `fix:`, `test:` and so on); the genre card counts those.
+- **Plus:** your peak hour, lines added and deleted, your first and last commits of the year, where your
+  year went (repos or projects), your top folders, **Remixes** (reverts), **B-sides** (pull requests closed
+  without merging), reviews, and three ticket cards with `--tickets`.
 
 **Side B: the band**
 
-- **Most agents at once:** peak concurrent sessions, with and without subagents.
-- **Total agent hours:** parallel sessions summed, each capped at 12 hours so an idle tab doesn't inflate it.
-- **How you use each agent:** each agent's share of plan, build, fix, review and test work, worked out
+- ★ **Most agents at once:** peak concurrent sessions, with and without subagents.
+- ★ **Total agent hours:** your sessions' lengths added up, parallel ones included.
+- ★ **How you use each agent:** each agent's share of plan, build, fix, review and test work, worked out
   locally from your first prompts. Prompt text never leaves your machine.
-- **Models released on your record:** every model that debuted on your record this year, from commit trailers and
-  agent sessions, as dots on the year coloured by maker.
+- **The factory:** how much of your agent time ran in sessions you didn't start: ones your agents
+  spawned, or ones schedules and hooks started.
+- **Models released on your record:** every model that debuted on your record this year, as dots on the
+  year coloured by maker. They come from agent sessions and from commit trailers: the `Key: value` lines
+  at the end of a commit message, such as `Co-authored-by: Claude <noreply@anthropic.com>`.
 - **Plus:** prompts sent, hours with at least one agent open, and an opt-in **studio bill**
   (`--show-spend`): your token usage at API list prices.
 
-**Bonus tracks**
+**Bonus tracks** (all three are in the default deck)
 
-- **Your magnum opus:** the ticket or initiative with the most commits and agent sessions. The ticket key
+- ★ **Your magnum opus:** the ticket or initiative with the most commits and agent sessions. The ticket key
   is hidden at `minimal`; name it yourself with `--opus-title`. At `full`, the ticket's real name (from
   `--tickets`) leads instead.
-- **The musician you're most like:** matched on how you work (see below).
-- **The tracklist:** a back cover with up to eight highlights.
+- ★ **The musician you're most like:** matched on how you work (see below).
+- ★ **The tracklist:** a back cover with up to eight highlights.
 
 There are 28 cards. You get up to 10 by default. `--cards all` gives up to 24, or 23 at `minimal`,
 where the top-folders card is hidden. `--tickets` adds three ticket cards to that, and `--show-spend` adds
@@ -113,8 +123,9 @@ square for feeds and a 1080×1920 vertical image for stories.
 Fourteen archetypes, matched by a fixed rule table: no AI model, just your numbers. Run 10 or more agents at
 once and you're **The Conductor**. Land a quarter of your commits between midnight and 5 AM? **The Night
 Shift**. Average 40 or more commits per active day and you're **The Three-Chord Punk**. Pick a genre with
-`--genre` so the artist means something to you, or pass `--no-artists` for archetypes only. The names are
-for fun; no artist endorses mergetape.
+`--genre` so the artist means something to you, or pass `--no-artists` for archetypes only. Artists are
+named for fun, with no images or logos; nothing here implies that any artist knows of or endorses
+mergetape.
 
 | `--genre` | The Conductor | The Night Shift | The Three-Chord Punk |
 |---|---|---|---|
@@ -130,7 +141,8 @@ for fun; no artist endorses mergetape.
 - **Commit credits:** Claude, Codex (CLI, app and cloud), Gemini, Antigravity, Copilot, Cursor, Aider,
   Jules, Devin, Amp and OpenCode, plus any agent or model you add with `--agent`.
 - **Session logs** (hours, concurrency, roles): Claude Code, Codex, Gemini CLI and Antigravity directly, any
-  agent archived in [agentsview](https://github.com/kenn-io/agentsview), another machine's sessions with
+  agent archived in [agentsview](https://github.com/kenn-io/agentsview) (an open-source tool that keeps
+  your agents' sessions in one local archive), another machine's sessions with
   `mergetape export`, or your own list with `--sessions-file`. Claude cloud sessions (Claude Code on the
   web) are also found from the `Claude-Session:` links in your own commits.
 
@@ -160,7 +172,7 @@ cp -r /tmp/mergetape/skills/mergetape ~/.agents/skills/   # agents that read ~/.
 
 Open a session in your repo and say "make my mergetape" (or ask for your coding year in review). The skill:
 
-1. **Discovers your setup:** inspects git config, GitHub login, shallow-clone state, local agent logs and
+1. **Discovers your setup:** inspects git config, GitHub login, whether the repo is a shallow clone, local agent logs and
    `git log` for the emails you committed under this year (skipping agents and bots, which the CLI credits),
    finds the folder your checkouts live in and, with `gh`, the GitHub repos you committed to that aren't
    cloned there (it offers to clone them, and asks first).
@@ -194,10 +206,8 @@ CLI directly if you want nothing sent to a model provider.
 
 ## FAQ
 
-**Why do my Claude Code hours only cover the last month?** Claude Code deletes its local logs after 30
-days by default. The commit cards still cover the whole year; to keep a year of sessions, use
-[agentsview](https://github.com/kenn-io/agentsview) or raise `cleanupPeriodDays` in
-`~/.claude/settings.json`.
+**Why do my Claude Code hours only cover the last month?** Because of how long Claude Code keeps its
+logs; see [Caveats](#caveats) for how to keep a year. The commit cards still cover the whole year.
 
 **My team squash-merges. Will my count look low?** Not for your own pull requests, when GitHub is on.
 A squash commit you wrote whose subject ends in `(#N)` is looked up on GitHub and replaced by the
@@ -247,10 +257,6 @@ Wrote mergetape-2026/index.html and 20 PNG cards in mergetape-2026/cards
 Wrote mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Reels
 ```
 
-mergetape installs straight from this repository: the first run downloads and builds it (about 15
-seconds), later runs start from npm's cache. It isn't published on npm, so a package called `mergetape`
-there is not this one.
-
 | Flag | What it does | Default |
 |---|---|---|
 | `--year <n>` | Calendar year | this year |
@@ -276,6 +282,32 @@ there is not this one.
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
 | `--tickets <file>` | Add the ticket cards from a Linear or Jira CSV export or a JSON-lines tickets file (see [Tickets](#tickets---tickets)); repeatable | |
 | `--tracker-name <name>` | Your name as your tracker shows it in the assignee column, when it isn't your `--name` or an `--email`; repeatable | |
+
+### What you get
+
+**The page.** Open `index.html` to play the deck. Like a Wrapped story it plays on its own: each card runs
+about five seconds (the cover and side breaks half that) while its segment in the top bar fills, big
+numbers count up and charts draw in. Tap the middle of the screen or press space to pause, tap the left or
+right third to go back or skip, or use the arrow keys, Home and End. If your system asks for reduced
+motion, nothing moves or advances by itself and taps step through. Without JavaScript the cards stack into
+one long page.
+
+**The PNGs.** Every card comes in two sizes in `cards/`: `<id>-square.png` (1080×1080) and
+`<id>-story.png` (1080×1920). Drop any card you don't want (`--drop <id>`) and run again. A run into the
+same folder removes card PNGs from earlier runs that it didn't produce.
+
+**The MP4.** With `ffmpeg` installed (`brew install ffmpeg` or `apt install ffmpeg`), each run also writes
+`mergetape-<year>.mp4`: 1080×1920 H.264 at 30 fps, which phones, Instagram and TikTok play as is. It opens on
+the cover, then plays each card the way the page does, about a second of counting up and drawing in and
+then a hold, roughly 3.5 seconds a card. The frames are drawn by the same renderer as the PNG cards, from
+the same cards, so the video shows nothing the cards don't. It adds about 4 seconds a card to a run (about
+40 seconds for the default ten, measured on a busy 4-core machine). Without `ffmpeg`, the summary says how to
+install it and everything else is written as usual; `--no-video` skips it. A run that makes no video
+removes the one an earlier run left in the folder.
+
+**Fingerprints.** Every number on a card is computed by code and can be reproduced. Each card's footer carries a fingerprint
+(`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it shows, so a shared
+card can be checked against a rerun. It is not a commit id.
 
 ### Many repos (`--repos`)
 
@@ -338,26 +370,6 @@ archive.
 Copying `~/.codex/sessions` over and passing it with `--codex-logs` still works too, but those logs hold
 your prompts in full.
 
-Open `index.html` to play the deck. Like a Wrapped story it plays on its own: each card runs about five
-seconds (the cover and side breaks half that) while its segment in the top bar fills, big numbers count up
-and charts draw in. Tap the middle of the screen or press space to pause, tap the left or right third to go
-back or skip, or use the arrow keys, Home and End. If your system asks for reduced motion, nothing moves or
-advances by itself and taps step through. Without JavaScript the cards stack into one long page. Drop any
-card you don't want and run again. A run into the same folder removes card PNGs from earlier runs that it didn't produce. The PNGs come in two sizes: `<id>-square.png` (1080×1080) and `<id>-story.png` (1080×1920).
-
-**The MP4.** With `ffmpeg` installed (`brew install ffmpeg` or `apt install ffmpeg`), each run also writes
-`mergetape-<year>.mp4`: 1080×1920 H.264 at 30 fps, which phones, Instagram and TikTok play as is. It opens on
-the cover, then plays each card the way the page does, about a second of counting up and drawing in and
-then a hold, roughly 3.5 seconds a card. The frames are drawn by the same renderer as the PNG cards, from
-the same cards, so the video shows nothing the cards don't. It adds about 4 seconds a card to a run (about
-40 seconds for the default ten, measured on a busy 4-core machine). Without `ffmpeg`, the summary says how to
-install it and everything else is written as usual; `--no-video` skips it. A run that makes no video
-removes the one an earlier run left in the folder.
-
-Every number on a card is computed by code and can be reproduced. Each card's footer carries a fingerprint
-(`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it shows, so a shared
-card can be checked against a rerun. It is not a commit id.
-
 ### Several levels in one run
 
 `--share minimal,standard` (any two or three of `minimal`, `standard` and `full`, in any order) reads
@@ -393,9 +405,9 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `golden-hour` | When you peak | git | the local hour with the most commits you wrote yourself (an agent's own commits are left out) | minimal |
 | `night-owl` ★ | After hours | git | commits you wrote yourself (not an agent's own) between midnight and 5 AM local time, and their share of all your counted commits | minimal |
 | `streak` | Longest streak | git | longest run of days with a commit, plus a week-by-week grid (53 columns) in five shades | minimal |
-| `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`, `build`, `style`, `revert`); left out when over half are "other". Footer: top language | minimal |
+| `genre` | Your genre | git | share of commits per conventional-commit prefix (`feat`, `fix`, `test` …); left out when over half have none. Footer: top language | minimal |
 | `areas` | Where you lived | git | top-level folders by commits | standard |
-| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went, top 5 by your commits, from one source: your repos when you read two or more and none holds 90% of your commits; else the projects of tickets your commits name (`--tickets`; two or more when they'd replace a by-repo view); else your repos; else the repo's top-level folders. The headline is how many albums; each row: the name on one line (cut short with … when long) and its share of your commits, then a bar, then first to last month, the share made with agents and the agent credited most (when every row has the same agent share, the footer says it once instead) | minimal, with names hidden (see below) |
+| `projects` | Your albums | git (+ GitHub, `--tickets`) | where your year went: your top 5 repos, ticket projects or folders by your commits, each with its months, agent share and lead agent (see below) | minimal, private names hidden |
 | `lines` | Lines on the record | git or GitHub | lines written and deleted (see below) | minimal |
 | `opening-closing` | Opening & closing track | git | your first and last commits: date and time; commit subjects only at full | minimal (subjects: full) |
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
@@ -403,20 +415,52 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `tickets` | Tickets shipped | `--tickets` | your tickets completed in the year (not canceled, won't-do or duplicate), and the share named by an agent-assisted commit of yours or an agent session's branch | minimal (project names: standard) |
 | `cycle` | From ticket to merge | `--tickets` | median days from started to completed, or from created when a ticket has no start date | minimal |
 | `bug-feature` | Bugs vs. features | `--tickets` | completed tickets labeled or typed bug, defect or incident, against feature, story or enhancement | minimal |
-| `reviews` | Reviews | GitHub | pull requests created in the year that you reviewed and didn't open, and for each agent reviewer, how many of your pull requests it reviewed. GitHub search counts across every repo your token can see, not only the repos read (exact past 1,000). Skipped with `--no-github` | minimal |
+| `reviews` | Reviews | GitHub | pull requests created in the year that you reviewed and didn't open, and how many of yours each agent reviewer reviewed, across every repo your token can see (see below) | minimal |
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one top-level session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every top-level session's duration added up, as years of round-the-clock work (hours ÷ 8,766), plus the total with subagents | minimal |
-| `factory` | The factory | sessions | the share of your agent hours (every session, subagents included, each capped at 12 hours) in sessions you didn't start: a bar of hours by you, spawned by your agents, automatic (schedules and hooks) and unknown, and the prompts you typed against those your agents and automations sent (see below). Only with `--cards all` or by name | minimal |
-| `discography` | Models released on your record | git, agent sessions | every model's first commit or session of the year, one dot each on the year, coloured and counted by maker (Claude, OpenAI, Google, open models, other), with the five newest listed. A model only sessions used needs 5 uses (messages or turns) if it is a named public model (Claude, OpenAI, Gemini, open models), 20 for any other name; one that signed a commit always counts. With agentsview, one extra read of its messages, made only when this card is shown | minimal |
+| `factory` | The factory | sessions | the share of your agent hours, subagents included, in sessions you didn't start, and the prompts you typed against those your agents sent (see [below](#who-started-each-session-factory)) | minimal |
+| `discography` | Models released on your record | git, agent sessions | every model's first commit or session of the year, as dots on the year coloured by maker, with the five newest listed (see below) | minimal |
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
-| `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known (a session with no first prompt is left out): its typical (median) session length and prompts, and the share of first prompts that read as plan, build, fix, review or test. Agents with fewer get a line of their own ("also on the record: Antigravity (8 sessions)"). Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
+| `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known: typical session length and prompts, and the share of first prompts that read as plan, build, fix, review or test (see below) | minimal (agents outside the built-in list: standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
-| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions (one-prompt sessions left out), from commit subjects (uppercase keys such as `EX-123`) and session branches (any case): commits, sessions, weeks | minimal without a title (the commit count is the headline); the key, and the ticket's project from `--tickets`, from standard; at full, the ticket's title as the headline; below full, `--opus-title` |
+| `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions: its commits, sessions and weeks (see below) | minimal, untitled; key and project from standard; ticket title at full |
 | `musician` ★ | The musician you're most like | your stats | see below | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
-Sessions are capped at 12 hours each, so a session resumed days later doesn't count as days.
+Every session counts for at most 12 hours, on every card, so a session resumed days later doesn't count
+as days.
+
+<details>
+<summary>How the longer card rules work</summary>
+
+- **Your albums (`projects`)** takes one source: your repos when you read two or more and none holds 90%
+  of your commits; else the projects of tickets your commits name (`--tickets`; two or more when they'd
+  replace a by-repo view); else your repos; else the repo's top-level folders. The headline is how many
+  albums. Each row shows the name on one line (cut short with … when long) and its share of your commits,
+  then a bar, then first to last month, the share made with agents and the agent credited most. When
+  every row has the same agent share, the footer says it once instead. At `minimal`, see
+  [Repo names on the albums card](#sharing-levels).
+- **Reviews** are GitHub search counts, exact past 1,000, so they include repos you didn't pass to
+  mergetape. The agent reviewers are listed under [Agents and models](#agents-and-models). Skipped with
+  `--no-github`.
+- **The factory** counts every session, subagents included. See
+  [Who started each session](#who-started-each-session-factory).
+- **Models released on your record (`discography`)** colours and counts models by maker (Claude, OpenAI,
+  Google, open models, other). A model only sessions used needs 5 uses (messages or turns) if it is a
+  named public model (Claude, OpenAI, Gemini, open models), 20 for any other name; one that signed a
+  commit always counts. With agentsview, it takes one extra read of its messages, made only when this card
+  is shown.
+- **How you use each agent (`band-roles`)** leaves out sessions with no first prompt. Agents with fewer
+  than 10 such sessions get a line of their own ("also on the record: Antigravity (8 sessions)").
+  Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave the
+  stats; prompt text never does.
+- **Your magnum opus** leaves out one-prompt sessions. Ticket keys come from commit subjects (uppercase
+  keys such as `EX-123`) and session branches (any case). At `minimal` without a title, the commit count
+  is the headline; your `--opus-title` takes its place below `full`; at `full`, the ticket's title from
+  `--tickets` leads.
+
+</details>
 
 ### Who started each session (`factory`)
 
@@ -508,13 +552,13 @@ fired shows as "with a touch of …". Every input is a count, share or duration.
 | 14 | Dolly Parton | The Steady Hand | commits on ≥ 80% of the days so far |
 | — | — | The Session Musician | everyone else |
 
-Artists are named only: no images or logos, and nothing here implies that any artist knows of or endorses
-mergetape. Use `--no-artists` for archetypes only. New rules and better lines are welcome.
+New rules and better lines are welcome.
 
 ### Lines of code
 
 Repositories with file history: `git log --numstat` over your counted commits. Blob-less clones
-(`git clone --filter=blob:none`, which sets `remote.origin.promisor`): the files of your pull requests merged
+(a partial clone made with `git clone --filter=blob:none`, which leaves old file contents on the server;
+mergetape spots one by its `remote.origin.promisor` setting): the files of your pull requests merged
 in the year, from GitHub (searched a month at a time, 4 queries at once; files past the first 100 of a
 very large pull request are left out, with a caveat). Without either, the card is skipped. Lock files,
 `vendor/`, `node_modules/`, `dist/`, `build/`, minified files, snapshots, SVGs, source maps and generated
@@ -589,11 +633,19 @@ prints one summary, at the strictest level it writes.
 | Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it; Node 22.5+ | sessions and hours, subagents apart, and each conversation's title and preview (for band roles, like a first prompt). Its transcripts are binary, so no commit matching yet |
 | Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, who started each, role classes, branch ticket keys, commit-message hashes and short commit IDs (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line, optionally with `"launchedBy": "you"`, `"agent"` or `"auto"` (who started it, for the factory card) | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
-| Commit links (with agent logs on) | the `claude.ai/code/session_<id>` links in your own commits' messages (a cloud session adds `Claude-Session: https://claude.ai/code/session_<id>`); routine links are skipped | Claude cloud sessions no log holds: one per id, from its first linked commit to its last, with prompts and model unknown. An id a sessions file or another source already has (`session_<id>` and `cse_<id>` are the same id) keeps that record. Ids are used only to count; no id or link reaches a card or the summary, at any level |
+| Commit links (with agent logs on) | the `claude.ai/code/session_<id>` links in your own commit messages (Claude Code on the web adds them as `Claude-Session:` lines); routine links are skipped | Claude cloud sessions no log holds, one per id, from its first linked commit to its last (see below) |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
-| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches (Codex prompts recounted from its stored user messages, leaving out app-written ones). The Claude Code and Codex logs are still read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted once, and one it doesn't hold is counted too |
+| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes | a full year of sessions from many agents, subagents included, with prompts, first prompts and branches (see below) |
 
-Nothing is written anywhere except the output folder. There is no telemetry.
+**agentsview.** With `--show-spend`, mergetape also reads agentsview's usage cache; with the discography
+shown, each model's first message and message count for the year. Codex prompts are recounted from the
+archive's stored user messages, leaving out app-written ones. The Claude Code and Codex logs are still
+read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted
+once, and one it doesn't hold is counted too.
+
+**Commit links.** Sessions found this way have prompts and model unknown. An id a sessions file or another
+source already has (`session_<id>` and `cse_<id>` are the same id) keeps that record. Ids are used only to
+count; no id or link reaches a card or the summary, at any level.
 
 ## How commits are counted
 
@@ -605,7 +657,8 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    commits and bots
    (`dependabot[bot]`, `renovate[bot]`, `github-actions` …) are left out.
 2. You are matched by email (your git email, any `--email`, and the email git is configured with in each
-   repository read). A GitHub noreply address is yours when it carries your login (`--github-login`, the
+   repository read). A GitHub noreply address (the private `…@users.noreply.github.com` email GitHub can put on
+   your commits instead of your real one) is yours when it carries your login (`--github-login`, the
    login of your GitHub token, or the one in a noreply address of your own), and otherwise by name.
    `.mailmap` is applied.
 3. A commit you wrote with an agent co-author (`Co-authored-by: Claude <noreply@anthropic.com>`) counts as
@@ -668,14 +721,14 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    `--no-github`, no token, or a lookup GitHub refuses, those squash commits count as one each, with a
    caveat; the Sources line says how many pull requests were expanded into how many commits.
 
-### Caveats
+## Caveats
 
 - **Squash or rebase merges.** Your own squash-merged pull requests are expanded into their commits from
   GitHub (see 7 above). Teammates' squash commits, squash commits retitled without `(#N)`, and every
   squash commit when GitHub isn't read still count as one commit each. Agent-authored commits that were
   squashed away into a teammate's commit can't be matched to their pull request either.
-- **Shallow clones** (CI checkouts, `--depth`) have partial history; mergetape warns when it sees one.
-  Run `git fetch --unshallow` first.
+- **Shallow clones** hold only recent history (a clone made with `--depth`, common in CI checkouts), so
+  counts come out low; mergetape warns when it sees one. Run `git fetch --unshallow` first.
 - **Claude Code deletes its logs after 30 days by default**, so most people's Claude Code sessions won't
   cover the year. mergetape warns when your logs start late. To keep more from now on, set
   `cleanupPeriodDays` in `~/.claude/settings.json`, for example `{ "cleanupPeriodDays": 400 }`.
@@ -683,20 +736,20 @@ Nothing is written anywhere except the output folder. There is no telemetry.
   git co-author lines, which never expire.
 - **Commits with no agent on record.** The summary prints when each agent log source starts (dates
   only) and what share of your commits with no agent on record predate all of them. When 20% or more
-  do, a caveat says so, with the earliest date; if the Claude Code logs were read directly, it adds that
-  Claude Code keeps 30 days by default and that agentsview or `cleanupPeriodDays` keeps a year. With
+  do, a caveat says so, with the earliest date, and adds the Claude Code note above when those logs were
+  read directly. With
   `--no-agents`, or no agent logs found, a caveat says agent work without a co-author line could not be
   credited. Otherwise, when 30% or more of your commits have no agent on record, a caveat lists the usual
   reasons: hand-written code, agent edits you committed yourself, tools that leave no log, or another
   machine (run `mergetape export` there and add `--sessions-file`). These lines hold only dates and
   percentages, so they show at every sharing level.
-- "Hours with your agents" counts the time at least one session was open (from first to last message,
-  capped at 12 hours per session); parallel sessions are not added up. "Total agent hours" does add them
+- "Hours with your agents" counts the time at least one top-level session was open (from first to last
+  message); parallel sessions are not added up. "Total agent hours" does add them
   up. Subagent and automated sessions count only toward the "counting subagents" figures and the factory
   card, which counts every session: agentsview's
   subagents (a parent session, or marked as a subagent), Claude Code's sidechains in the transcripts it
   reads (each read as a session of its own; the `subagents` folders newer Claude Code versions write are
-  not read yet), and the Codex app's subagents. Every source reports both figures; only a sessions file
+  not read yet), the Codex app's subagents, and Gemini CLI and Antigravity subagents. Every source reports both figures; only a sessions file
   written by hand and sessions found from commit links, which say nothing about subagents, leave the
   "counting subagents" ones out when they are all there is. A session
   with a single prompt is one of yours, from every source. Log files last changed before the year are not
