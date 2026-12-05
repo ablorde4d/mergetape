@@ -3,6 +3,12 @@ import type { RoleClass } from './deckStats.js';
 export type CommitEvent = {
   kind: 'commit';
   repo: string;
+  /**
+   * What the repository is, apart from what it is called: its first commit, so a clone, a worktree and a
+   * fork share one key and two unrelated repositories with the same name do not. A shallow clone, whose
+   * first commit is cut off, falls back to its remote or folder. Used to count repositories; never shown.
+   */
+  repoKey?: string;
   sha: string;
   /** First line of the commit message. Free text: shared only at `full`. */
   subject: string;

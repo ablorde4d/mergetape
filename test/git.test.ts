@@ -158,6 +158,38 @@ describe('readCommits', () => {
   });
 });
 
+describe('repository identity', () => {
+  const one = (name: string) => makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: `start ${name}`, files: { [name]: '1' } }]);
+  const keyOf = async (repo: string) => (await readCommits(repo, 2026, noCaveat))[0]!.repoKey;
+
+  it('tells apart two unrelated repositories whose remotes end in the same name', async () => {
+    const a = await one('a');
+    const b = await one('b');
+    gitIn(a, ['remote', 'add', 'origin', 'git@github.com:acme/api.git']);
+    gitIn(b, ['remote', 'add', 'origin', 'git@github.com:other-org/api.git']);
+    expect((await readCommits(a, 2026, noCaveat))[0]!.repo).toBe('api');
+    expect((await readCommits(b, 2026, noCaveat))[0]!.repo).toBe('api');
+    expect(await keyOf(a)).not.toBe(await keyOf(b));
+  });
+
+  it('gives a clone, and a fork under another remote, the key of the repository they came from', async () => {
+    const src = await one('a');
+    const clone = fullClone(src);
+    gitIn(clone, ['remote', 'set-url', 'origin', 'git@github.com:someone/renamed-fork.git']);
+    expect(await keyOf(clone)).toBe(await keyOf(src));
+  });
+
+  it('falls back to the remote for a shallow clone, whose first commit is cut off', async () => {
+    const src = await makeRepo([
+      { ...ada, date: '2026-03-01T09:00:00+00:00', message: 'one', files: { a: '1' } },
+      { ...ada, date: '2026-03-02T09:00:00+00:00', message: 'two', files: { a: '2' } },
+    ]);
+    const key = await keyOf(shallowClone(src));
+    expect(key).toMatch(/^remote:/);
+    expect(key).not.toBe(await keyOf(src));
+  });
+});
+
 describe('the year is cut on the author date alone', () => {
   const env = (authored: string, committed: string) => ({
     GIT_AUTHOR_NAME: 'Ada Example', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: authored,

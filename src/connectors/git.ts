@@ -111,7 +111,7 @@ function coAuthorsIn(body: string): { name: string; email: string }[] {
   return out;
 }
 
-function parseRecord(repo: string, rec: string): CommitEvent | null {
+function parseRecord(repo: string, repoKey: string, rec: string): CommitEvent | null {
   const parts = rec.split(US);
   if (parts.length < 8) return null;
   const [sha, subject, authorName, authorEmail, authoredAt, parents, body, rest] = parts as [
@@ -125,6 +125,7 @@ function parseRecord(repo: string, rec: string): CommitEvent | null {
   return {
     kind: 'commit',
     repo,
+    repoKey,
     sha,
     subject,
     authorName,
@@ -160,20 +161,28 @@ export async function readCommits(
   const head = await runGit(repoPath, ['rev-parse', '-q', '--verify', 'HEAD']);
   if (head.code !== 0) return [];
 
-  const shallow = await runGit(repoPath, ['rev-parse', '--is-shallow-repository']);
-  if (shallow.stdout.trim() === 'true') {
+  const isShallow = (await runGit(repoPath, ['rev-parse', '--is-shallow-repository'])).stdout.trim() === 'true';
+  if (isShallow) {
     caveat('A repository has shallow history; counts may be low (run `git fetch --unshallow` for full history)', repoName);
   }
 
   const branch = await defaultBranch(repoPath, repoName, caveat);
-  const dates = await runGit(repoPath, ['log', branch, `--format=%H${US}%aI`]);
+  const dates = await runGit(repoPath, ['log', branch, `--format=%H${US}%aI${US}%P`]);
   if (dates.code !== 0) throw new Error(`git log failed in ${repoPath}: ${dates.stderr.trim()}`);
   const prefix = String(year);
   const inYear: string[] = [];
+  const roots: string[] = [];
   for (const line of dates.stdout.split('\n')) {
-    const [sha, authoredAt] = line.split(US);
-    if (sha && authoredAt?.slice(0, 4) === prefix) inYear.push(sha);
+    const [sha, authoredAt, parents] = line.split(US);
+    if (!sha) continue;
+    if (authoredAt?.slice(0, 4) === prefix) inYear.push(sha);
+    if (!parents?.trim()) roots.push(sha);
   }
+  // A shallow clone's oldest commit only looks like a first commit, so it says nothing about which repo this is.
+  const repoKey =
+    isShallow || roots.length === 0
+      ? `remote:${(remote.code === 0 && remote.stdout.trim().toLowerCase().replace(/\/+$/, '').replace(/\.git$/, '')) || top || repoPath}`
+      : `root:${roots.sort()[0]}`;
   // With no commit named on stdin, git log would fall back to HEAD.
   if (inYear.length === 0) return [];
 
@@ -193,7 +202,7 @@ export async function readCommits(
   const events: CommitEvent[] = [];
   for (const rec of log.stdout.split(RS)) {
     if (!rec.trim()) continue;
-    const ev = parseRecord(repoName, rec);
+    const ev = parseRecord(repoName, repoKey, rec);
     if (ev && ev.authoredAt.slice(0, 4) === prefix) events.push(ev);
   }
   return events;
