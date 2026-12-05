@@ -151,7 +151,8 @@ Open a session in your repo and say "make my mergetape" (or ask for your coding 
    musician card (never choosing one for you).
 3. **Runs the CLI:** invokes `npx github:ablorde4d/mergetape` with your flags (unshallowing first if needed)
    and writes under `~/mergetape-<year>` outside your repo so nothing gets committed by accident. For your
-   team or just you it runs twice: a minimal copy it reads, and your copy at the level you chose.
+   team or just you it runs once with two levels (`--share minimal,standard` or `minimal,full`): a
+   `minimal/` copy it reads, and your copy in `standard/` or `full/`.
 4. **Checks the result:** reads the summary's `Sources:` and `Caveats:` lines and inspects the square cards
    for common issues (missing emails, squash merges, missing GitHub login, 30-day Claude Code retention,
    off-machine or cloud logs, or thin cards to `--drop` or rename), then reports any fix before rerunning.
@@ -163,7 +164,7 @@ Open a session in your repo and say "make my mergetape" (or ask for your coding 
 
 **Privacy vs. running the CLI directly.** The CLI uploads nothing; anything your agent reads passes through
 its model provider, which the skill flags before running. It reads only the summary and PNG cards of a
-`--share minimal` run (counts, dates, languages, your display name, recognized agent or model names and
+minimal copy (counts, dates, languages, your display name, recognized agent or model names and
 public repo names; no private repo names, paths, ticket IDs, emails or prompts), never raw session logs or
 `~/.agentsview` databases. When you want a team or private version, it keeps two copies: the minimal one
 it reads, and yours at `standard` or `full`, which it never opens and shares or publishes only if you ask,
@@ -227,7 +228,7 @@ there is not this one.
 | `--name <display name>` | Name on your cards | `git config user.name` |
 | `--email <addr>` | Another email that is you; repeatable | `git config user.email` |
 | `--github-login <login>` | Your GitHub login; repeatable | the login of your GitHub token |
-| `--share minimal\|standard\|full` | How much the outputs may show (below) | `minimal` |
+| `--share minimal\|standard\|full` | How much the outputs may show (below). List several, comma-separated (`minimal,standard`), to read everything once and write one folder per level (see [Several levels in one run](#several-levels-in-one-run)) | `minimal` |
 | `--cards default\|all\|<id,id>` | Which cards: the ten marked ★ below, every card, or the ids you list | `default` |
 | `--drop <id,id>` | Leave cards out of that set | none |
 | `--opus-title "<text>"` | Your own name for the magnum-opus card, shown at `minimal` and `standard`; at `full` the ticket's real name from `--tickets` leads when there is one | |
@@ -316,6 +317,28 @@ removes the one an earlier run left in the folder.
 Every number on a card is computed by code and can be reproduced. Each card's footer carries a fingerprint
 (`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it shows, so a shared
 card can be checked against a rerun. It is not a commit id.
+
+### Several levels in one run
+
+`--share minimal,standard` (any two or three of `minimal`, `standard` and `full`, in any order) reads
+every source and works out the numbers once, then filters, builds and renders each level on its own: its
+own page, PNG cards and MP4 in `<out>/<level>/`, nothing at the top of `--out`. The reading (git,
+GitHub, agent logs) is what it saves; rendering, the MP4 above all, still happens once per level. Each
+folder holds exactly what a one-level run at that level would write, and the flags that pick and name
+cards (`--cards`, `--drop`, `--opus-title`, `--genre`, `--show-spend`) apply to every level. The terminal
+prints one summary at the strictest level listed, then the folder written for each level.
+
+```
+$ npx github:ablorde4d/mergetape --share minimal,standard --out ~/mergetape-2026
+…
+Sharing levels: minimal, standard (this summary follows minimal)
+Wrote one folder per level, each with index.html and PNG cards in cards/: minimal ~/mergetape-2026/minimal · standard ~/mergetape-2026/standard
+```
+
+Each level folder removes card PNGs and an MP4 that it didn't make this time, as a one-level folder does.
+A run with several levels also removes the page, card PNGs and MP4 an earlier one-level run left at the
+top of `--out`, so the folder never holds a deck at a level you didn't ask for; level folders it doesn't
+write, and every other file, stay. A one-level run into a folder with level folders leaves them alone.
 
 ## The deck
 
@@ -476,7 +499,7 @@ The terminal summary obeys the sharing level too, since terminal output tends to
 and issues. At `minimal` and `standard` it prints counts, the card list, the sharing level and the
 output folder, and caveats as generic text (for example "GitHub could not be reached; some
 agent-authored commits will show as unattributed") without repository names, paths, emails or error text. `full`
-prints the details.
+prints the details. A run with several levels prints one summary, at the strictest level it writes.
 
 ## What it reads
 

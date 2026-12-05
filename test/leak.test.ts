@@ -136,6 +136,21 @@ async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {
     const html = readFileSync(join(out, 'index.html'), 'utf8');
     return { text: (c.out + html + JSON.stringify(cards)).toLowerCase(), html, stdout: c.out, cards };
   };
+  // Several levels in one run: each level's folder, cards and page, kept apart for scanning.
+  const runLevels = async (share: string, extra: string[] = [], more: Deps = {}) => {
+    const out = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-out-')), 'o');
+    const c = capture();
+    const byLevel: Record<string, Card[]> = {};
+    const code = await main(
+      ['--repo', repo, '--repo', second, '--year', '2026', '--email', 'ada@example.com', '--share', share, '--cards', 'all', '--out', out, '--tickets', ticketsFile, ...extra],
+      { HOME: join(base, 'home'), GITHUB_TOKEN: 't' },
+      c.io,
+      { ...deps, ...more, onCards: (k, level) => { byLevel[level] = k; more.onCards?.(k, level); } },
+    );
+    expect(code).toBe(0);
+    const html = (level: string) => readFileSync(join(out, level, 'index.html'), 'utf8');
+    return { out, stdout: c.out, byLevel, html };
+  };
   // `mergetape export` on the same machine; the archive says session s1 ran the opening commit.
   const exportFile = async () => {
     const file = join(mkdtempSync(join(tmpdir(), 'mergetape-leak-export-')), 'sessions.jsonl');
@@ -144,7 +159,7 @@ async function setup({ partial = false, tickets = 'csv' as 'csv' | 'jsonl' } = {
     expect(await main(['export', '--year', '2026', '--out', file], { HOME: join(base, 'home') }, capture().io, { ...deps, commitMessages })).toBe(0);
     return readFileSync(file, 'utf8');
   };
-  return { run, prFilesRead: () => prFilesRead, exportFile, base };
+  return { run, runLevels, prFilesRead: () => prFilesRead, exportFile, base };
 }
 
 const OPENING = 'feat: CANARY-SUBJECT opening CANARYTIX-77';
@@ -196,6 +211,39 @@ describe('v0.2 leak test, end to end', () => {
     // Positive control: the frames did include the albums card and the cover.
     expect(shots.some((s) => s.kind === 'card' && s.card.id === 'projects')).toBe(true);
     expect(shots.filter((s) => s.kind === 'cover')).toHaveLength(2);
+  });
+
+  it.each(['minimal,standard', 'minimal,full'])('%s in one run: nothing above minimal reaches the minimal folder, its MP4 frames or the terminal', async (share) => {
+    const { runLevels } = await setup();
+    const frames: Record<string, string[]> = {};
+    let level = '';
+    const video: Deps['video'] = {
+      find: async () => '/fake/ffmpeg',
+      draw: async (shot, cards, meta) => {
+        const text = shot.kind === 'cover' ? JSON.stringify([cards, meta]) : JSON.stringify([shot.card, countAt(shot.card.big, shot.progress)]);
+        (frames[level] ??= []).push(text.toLowerCase());
+        return Buffer.from(String(frames[level]!.length));
+      },
+      run: async (_bin, args, cwd) => {
+        writeFileSync(join(cwd, args.at(-1)!), 'mp4');
+        return { code: 0, stderr: '' };
+      },
+    };
+    const r = await runLevels(share, ['--show-spend'], { video, onCards: (_k, l) => (level = l) });
+    const other = share.split(',')[1]!;
+    const minimal = [r.html('minimal'), JSON.stringify(r.byLevel.minimal), ...frames.minimal!, r.stdout].join('\n').toLowerCase();
+    expect([...ALWAYS_PRIVATE, ...MINIMAL_ONLY, ...STANDARD_OK].filter((x) => minimal.includes(x))).toEqual([]);
+    // Positive control: the other level, written in the same run, does carry names minimal must not.
+    const above = [r.html(other), JSON.stringify(r.byLevel[other]), ...frames[other]!].join('\n').toLowerCase();
+    expect(above).toContain('canarytix-77');
+    expect(frames[other]!.join('\n')).toContain('canary-ticket-project');
+    if (other === 'full') expect(above).toContain('canary-ticket-title');
+    // Each level's video is drawn from that level's cards, and lands in that level's folder.
+    for (const l of ['minimal', other]) {
+      expect(readFileSync(join(r.out, l, 'mergetape-2026.mp4'), 'utf8')).toBe('mp4');
+      expect(r.stdout).toContain(join(r.out, l, 'mergetape-2026.mp4'));
+    }
+    expect(r.stdout).toContain('(this summary follows minimal)');
   });
 
   it.each([false, true])('standard (partial clone: %s): ticket ids, names and labels may show, nothing else', async (partial) => {
