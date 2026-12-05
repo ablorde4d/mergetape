@@ -6,6 +6,7 @@ import { agentsviewConnector } from '../src/connectors/agentsview.js';
 import type { AgentsviewDbRow } from '../src/connectors/agentsviewDb.js';
 import { makeClaudeCodeConnector } from '../src/connectors/claudeCode.js';
 import { makeCodexConnector } from '../src/connectors/codex.js';
+import { dedupeSessions } from '../src/connectors/dedupe.js';
 import { makeSessionsFileConnector } from '../src/connectors/sessionsFile.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 import type { AgentSessionEvent } from '../src/events.js';
@@ -121,5 +122,27 @@ describe('who started a session: sessions files', () => {
     ]));
     const out = await makeSessionsFileConnector([file]).collect(ctx('/nonexistent'));
     expect(byId(out)).toEqual({ y: 'you', a: 'agent', h: 'auto', bad: undefined, none: undefined });
+  });
+});
+
+describe('who started a session: two copies of one session', () => {
+  const base: AgentSessionEvent = {
+    kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId: 'x',
+    startedAt: '2026-01-01T00:00:00Z', endedAt: '2026-01-01T01:00:00Z', outputTokens: 1, model: null, project: null,
+  };
+  // The second copy ends later, so it is the one kept: its launch must still lose to the first copy's.
+  const kept = (a: AgentSessionEvent['launch'], b: AgentSessionEvent['launch']) =>
+    dedupeSessions([{ ...base, ...(a ? { launch: a } : {}) }, { ...base, source: 'agentsview', endedAt: '2026-01-01T02:00:00Z', ...(b ? { launch: b } : {}) }])[0]!.launch;
+
+  it('a known launch beats unknown, either way round', () => {
+    expect(kept('agent', undefined)).toBe('agent');
+    expect(kept(undefined, 'you')).toBe('you');
+    expect(kept(undefined, undefined)).toBeUndefined();
+  });
+
+  it('agent or auto beats you, either way round', () => {
+    expect(kept('auto', 'you')).toBe('auto');
+    expect(kept('agent', 'you')).toBe('agent');
+    expect(kept('you', 'auto')).toBe('auto');
   });
 });

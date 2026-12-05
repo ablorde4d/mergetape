@@ -13,13 +13,19 @@ function completeness(a: AgentSessionEvent, b: AgentSessionEvent): number {
   return (a.prompts ?? -1) - (b.prompts ?? -1);
 }
 
+/** The launch two copies of a session agree on: a known one beats unknown, and `agent` or `auto` beats `you`. */
+function mergedLaunch(kept: AgentSessionEvent, other: AgentSessionEvent): AgentSessionEvent['launch'] {
+  if (!kept.launch || (kept.launch === 'you' && other.launch && other.launch !== 'you')) return other.launch;
+  return kept.launch;
+}
+
 /**
  * One event per session of an agent (the same id under two agents is two sessions). Of two copies, the
  * most complete one is kept (latest end, then most prompts); on a tie, agentsview's, else the first seen.
  * When agentsview had the session, the kept copy takes agentsview's id, so lookups in its archive still
  * find it, and drops its own per-model counts, which agentsview's message scan already holds. A session
- * either copy marks as not top-level (a subagent, spawned or automated) stays so. A session found only
- * from a commit link (source `commit-link`) knows nothing a real record lacks: any other copy is kept as it is.
+ * either copy marks as not top-level (a subagent, spawned or automated) stays so. Who started it follows the
+ * same direction: a known launch beats unknown, `agent` or `auto` beats `you`. A session found only from a commit link (source `commit-link`) knows nothing a real record lacks: any other copy is kept as it is.
  */
 export function dedupeSessions(events: AgentSessionEvent[]): AgentSessionEvent[] {
   const byKey = new Map<string, AgentSessionEvent>();
@@ -44,6 +50,8 @@ export function dedupeSessions(events: AgentSessionEvent[]): AgentSessionEvent[]
       delete merged.modelUses;
     }
     if (seen.topLevel === false || e.topLevel === false) merged.topLevel = false;
+    const launch = mergedLaunch(winner, winner === e ? seen : e);
+    if (launch) merged.launch = launch;
     byKey.set(key, merged);
   }
   return [...byKey.values()];
