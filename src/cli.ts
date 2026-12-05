@@ -100,7 +100,7 @@ Usage: npx github:ablorde4d/mergetape [options]
   --out <dir>             Output folder (default: ./mergetape-<year>)
   --no-github             Don't call the GitHub API
   --no-agents             Don't read local agent session logs
-  --no-agentsview         Don't run agentsview; read Claude Code and Codex logs directly
+  --no-agentsview         Don't read agentsview at all; read local agent logs directly
   --codex-logs <dir>      Also read Codex logs copied from another machine (e.g. the Codex app on
                           your laptop: ~/.codex/sessions); repeatable
   --sessions-file <path>  Also count agent sessions listed in a JSON-lines file: a \`mergetape export\`
@@ -126,7 +126,7 @@ Usage: npx github:ablorde4d/mergetape export [options]
 
   --year <n>              Calendar year (default: this year)
   --out <file>            File to write (default: ./mergetape-sessions-<year>.jsonl)
-  --no-agentsview         Don't use agentsview; read Claude Code and Codex logs directly
+  --no-agentsview         Don't read agentsview at all; read local agent logs directly
   --codex-logs <dir>      Also read Codex logs copied from another machine; repeatable
   -h, --help              Show this help
 
@@ -561,24 +561,26 @@ async function runExport(argv: string[], env: Record<string, string | undefined>
   };
   try {
     io.stderr.write(`Reading ${year} agent sessions on this machine…\n`);
+    const agentsview = !v['no-agentsview'];
     const got = await readSessions(
-      { agents: true, agentsview: !v['no-agentsview'], codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)), sessionsFiles: [] },
+      { agents: true, agentsview, codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)), sessionsFiles: [] },
       ctx,
       deps,
     );
     caveats.push(...got.caveats);
     const sessions = got.events;
     // One scan of the archive for every session's commit commands: slow on a big archive, so say so.
-    if (sessions.length) io.stderr.write(`Looking for the git commits ${plural(sessions.length, 'session')} ran (this can take a minute)…\n`);
-    const subjects = sessions.length
-      ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, sessions.map((s) => s.sessionId))) ?? new Map<string, Set<string>>())
+    const toScan = agentsview ? sessions.map((s) => s.sessionId) : [];
+    if (toScan.length) io.stderr.write(`Looking for the git commits ${plural(toScan.length, 'session')} ran (this can take a minute)…\n`);
+    const subjects = toScan.length
+      ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, toScan)) ?? new Map<string, Set<string>>())
       : new Map<string, Set<string>>();
     const machine = randomBytes(4).toString('hex');
-    const shas = sessions.length
-      ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, sessions.map((s) => s.sessionId))) ?? new Map<string, Set<string>>())
+    const shas = toScan.length
+      ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, toScan)) ?? new Map<string, Set<string>>())
       : new Map<string, Set<string>>();
     // Sessions from the archive carry no models: read them per session, so the file keeps the model debuts.
-    const bare = sessions.filter((s) => !s.modelUses?.length).map((s) => s.sessionId);
+    const bare = agentsview ? sessions.filter((s) => !s.modelUses?.length).map((s) => s.sessionId) : [];
     const models = bare.length ? ((await (deps.sessionModelUses ?? readSessionModelUses)(ctx.home, bare)) ?? new Map<string, ModelUse[]>()) : new Map<string, ModelUse[]>();
     const lines = sessions.map(
       (s) => `${JSON.stringify(toExportRecord(s, subjects.get(s.sessionId) ?? [], machine, shas.get(s.sessionId) ?? [], models.get(s.sessionId) ?? []))}\n`,
@@ -805,7 +807,7 @@ export async function main(
 
     // 4. Numbers, then the privacy filter, then everything that renders.
     const signed = attribute(commits, prs, identity, opts.extraAgents);
-    const searched = sessionsToSearch(signed, sessions);
+    const searched = opts.agents && opts.agentsview ? sessionsToSearch(signed, sessions) : [];
     const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
     const shas = searched.length ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, searched)) ?? new Map()) : new Map();
     const branches = new Map(squash.expansion.branches);
