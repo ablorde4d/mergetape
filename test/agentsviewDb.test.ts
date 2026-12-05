@@ -20,6 +20,7 @@ type Row = {
   deleted_at?: string | null;
   first_message?: string | null;
   git_branch?: string | null;
+  relationship_type?: string | null;
 };
 
 function homeWithDb(rows: Row[], columns: readonly string[] = REQUIRED_COLUMNS): string {
@@ -45,7 +46,7 @@ const ctx = (home: string, year = 2026): ConnectorContext => ({
 });
 
 describe('readAgentsviewDb', () => {
-  it('returns the sessions agentsview export would: top-level, not automated, not deleted, more than one prompt, in the year', async () => {
+  it('returns your own sessions as top-level: no parent, not automated, not deleted, in the year, one prompt included', async () => {
     const home = homeWithDb([
       { id: 'keep', started_at: '2026-03-01T10:00:00Z', ended_at: '2026-03-01T11:00:00Z' },
       { id: 'child', started_at: '2026-03-01T10:00:00Z', parent_session_id: 'keep' },
@@ -57,10 +58,10 @@ describe('readAgentsviewDb', () => {
       { id: 'codex-keep', agent: 'codex', started_at: '2026-12-31T23:00:00Z' },
     ]);
     const rows = await readAgentsviewDb(home, 2026);
-    expect(rows!.filter((r) => r.top_level === 1).map((r) => r.id).sort()).toEqual(['codex-keep', 'keep']);
+    expect(rows!.filter((r) => r.top_level === 1).map((r) => r.id).sort()).toEqual(['codex-keep', 'keep', 'one-shot']);
   });
 
-  it('also returns subagent, automated and one-shot sessions, marked as not top-level; never deleted ones', async () => {
+  it('also returns subagent and automated sessions, marked as not top-level; never deleted ones', async () => {
     const home = homeWithDb([
       { id: 'keep', started_at: '2026-03-01T10:00:00Z' },
       { id: 'child', started_at: '2026-03-01T10:00:00Z', parent_session_id: 'keep' },
@@ -70,8 +71,21 @@ describe('readAgentsviewDb', () => {
       { id: 'old-child', started_at: '2025-03-01T10:00:00Z', parent_session_id: 'x' },
     ]);
     const rows = (await readAgentsviewDb(home, 2026))!;
-    expect(rows.map((r) => [r.id, r.top_level]).sort()).toEqual([['automated', 0], ['child', 0], ['keep', 1], ['one-shot', 0]]);
+    expect(rows.map((r) => [r.id, r.top_level]).sort()).toEqual([['automated', 0], ['child', 0], ['keep', 1], ['one-shot', 1]]);
     expect(rows.find((r) => r.id === 'keep')).toMatchObject({ user_message_count: 3, first_message: 'plan the EX-7 work', git_branch: 'ada/EX-7-settings' });
+  });
+
+  it('marks sessions agentsview calls subagents as not top-level, and still reads archives without that column', async () => {
+    const home = homeWithDb(
+      [
+        { id: 'keep', started_at: '2026-03-01T10:00:00Z', relationship_type: null },
+        { id: 'sub', started_at: '2026-03-01T10:00:00Z', relationship_type: 'subagent' },
+      ],
+      [...REQUIRED_COLUMNS, 'relationship_type'],
+    );
+    expect((await readAgentsviewDb(home, 2026))!.map((r) => [r.id, r.top_level]).sort()).toEqual([['keep', 1], ['sub', 0]]);
+    const old = homeWithDb([{ id: 'keep', started_at: '2026-03-01T10:00:00Z' }]);
+    expect((await readAgentsviewDb(old, 2026))!.map((r) => [r.id, r.top_level])).toEqual([['keep', 1]]);
   });
 
   it('is null when the archive does not exist', async () => {

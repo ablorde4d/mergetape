@@ -43,17 +43,17 @@ export const REQUIRED_COLUMNS = [
 ] as const;
 
 /**
- * Top-level sessions match what `agentsview export sessions` returns by default: no parent, not
- * automated, and more than one prompt from you (agentsview calls single-prompt sessions "one-shot"
- * and leaves them out). The others (subagents, automated and one-shot sessions) come back too,
- * marked, for the "including subagents" figures. Deleted sessions never do.
+ * Top-level sessions are your own: no parent, not automated, and not one agentsview marks as a subagent
+ * (`relationship_type`, read when the archive has that column). One-prompt sessions are yours too, as in
+ * every other reader. The others (subagents and automated sessions) come back too, marked, for the
+ * "including subagents" figures. Deleted sessions never do.
  */
-export const SESSIONS_SQL = `
+export const sessionsSql = (relationship: boolean) => `
   SELECT id, agent, started_at, ended_at, total_output_tokens, project,
     parent_session_id, is_automated, user_message_count, first_message, git_branch,
     CASE WHEN parent_session_id IS NULL
-          AND COALESCE(is_automated, 0) = 0
-          AND COALESCE(user_message_count, 0) > 1 THEN 1 ELSE 0 END AS top_level
+          AND COALESCE(is_automated, 0) = 0${relationship ? `
+          AND COALESCE(relationship_type, '') <> 'subagent'` : ''} THEN 1 ELSE 0 END AS top_level
   FROM sessions
   WHERE started_at >= ? AND started_at < ?
     AND deleted_at IS NULL`;
@@ -98,7 +98,7 @@ export const readAgentsviewDb: AgentsviewDbReader = async (home, year) => {
       (db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((c) => c.name),
     );
     if (!REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
-    return db.prepare(SESSIONS_SQL).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
+    return db.prepare(sessionsSql(cols.has('relationship_type'))).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
   } catch {
     return null;
   } finally {

@@ -54,6 +54,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     const acc = new Map<string, Acc>();
     const prompts = new Map<string, Prompts>();
     const shas = new Map<string, Set<string>>();
+    const sidechains = new Set<string>();
     let skipped = 0;
     let unreadable = 0;
     for (const file of files) {
@@ -61,7 +62,10 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         file,
         (row) => {
           const ts = str(row.timestamp);
-          const id = str(row.sessionId) ?? basename(file, '.jsonl');
+          // A subagent's sidechain carries its parent's session id: it is a session of its own, a subagent's.
+          const side = row.isSidechain === true;
+          const id = side ? `agent-${str(row.agentId) ?? basename(file, '.jsonl').replace(/^agent-/, '')}` : (str(row.sessionId) ?? basename(file, '.jsonl'));
+          if (side) sidechains.add(id);
           if (!ts) return;
           if (row.type === 'user') {
             const commit = obj(obj(obj(row.toolUseResult)?.gitOperation)?.commit);
@@ -136,6 +140,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         prompts: prompts.get(id)?.count ?? 0,
         firstMessage: prompts.get(id)?.first ?? null,
         gitBranch: prompts.get(id)?.branch ?? null,
+        ...(sidechains.has(id) ? { topLevel: false } : {}),
         ...(shas.get(id)?.size ? { commitShas: [...shas.get(id)!] } : {}),
       });
     }

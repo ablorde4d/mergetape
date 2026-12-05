@@ -76,6 +76,37 @@ describe('claudeCodeConnector', () => {
   });
 });
 
+describe('Claude Code sessions in detail', () => {
+  const home = (files: Record<string, object[]>) => {
+    const h = mkdtempSync(join(tmpdir(), 'mergetape-cc-'));
+    const dir = join(h, '.claude', 'projects', 'p');
+    mkdirSync(dir, { recursive: true });
+    for (const [name, rows] of Object.entries(files)) writeFileSync(join(dir, name), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+    return h;
+  };
+  const prompt = (ts: string, content: string, extra: object = {}) => ({ type: 'user', timestamp: ts, sessionId: 's', message: { role: 'user', content }, ...extra });
+  const reply = (ts: string, extra: object = {}, msg: object = {}) => ({
+    type: 'assistant', timestamp: ts, sessionId: 's', message: { model: 'claude-opus-5-5', usage: { output_tokens: 10 }, ...msg }, ...extra,
+  });
+
+  it("reads a subagent's sidechain as its own session, not as part of yours", async () => {
+    const h = home({
+      's.jsonl': [prompt('2026-03-02T10:00:00.000Z', 'Add a settings page'), reply('2026-03-02T10:01:00.000Z'), reply('2026-03-02T10:30:00.000Z')],
+      'agent-a1.jsonl': [
+        prompt('2026-03-02T10:05:00.000Z', 'Find the settings code', { isSidechain: true, agentId: 'a1' }),
+        reply('2026-03-02T10:06:00.000Z', { isSidechain: true, agentId: 'a1' }),
+        reply('2026-03-02T11:40:00.000Z', { isSidechain: true, agentId: 'a1' }),
+      ],
+    });
+    const out = await sessions(claudeCodeConnector.collect(ctx(h, [])));
+    const own = out.find((x) => x.sessionId === 's')!;
+    expect(own).toMatchObject({ endedAt: '2026-03-02T10:30:00.000Z', outputTokens: 20, prompts: 1 });
+    expect(own.topLevel).not.toBe(false);
+    const sub = out.find((x) => x.sessionId !== 's')!;
+    expect(sub).toMatchObject({ topLevel: false, endedAt: '2026-03-02T11:40:00.000Z', outputTokens: 20 });
+  });
+});
+
 describe('codexConnector', () => {
   it('reads session meta, the last token count and the last timestamp', async () => {
     const caveats: string[] = [];
@@ -127,7 +158,7 @@ describe('agentsviewConnector', () => {
     ]);
   });
 
-  it('marks subagent, automated and one-shot sessions as not top-level, as the database path does', async () => {
+  it('marks subagent and automated sessions as not top-level, as the database path does; one-prompt sessions are yours', async () => {
     const at = { started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z', user_message_count: 3 };
     const rows = [
       { id: 'top', agent: 'claude', ...at },
@@ -137,11 +168,12 @@ describe('agentsviewConnector', () => {
       { id: 'oneshot', agent: 'claude', ...at, user_message_count: 1 },
       { id: 'nocount', agent: 'claude', ...at, user_message_count: null },
       { id: 'plain', agent: 'codex', ...at, ended_at: null, parent_session_id: null, is_automated: false },
+      { id: 'sub', agent: 'codex', ...at, relationship_type: 'subagent' },
     ];
     const text = rows.map((r) => JSON.stringify(r)).join('\n');
     const out = await sessions(agentsviewConnector(async () => text).collect(ctx(HOME, [])));
     expect(out.map((s) => [s.sessionId, s.topLevel])).toEqual([
-      ['top', true], ['child', false], ['bot', false], ['bot1', false], ['oneshot', false], ['nocount', false], ['plain', true],
+      ['top', true], ['child', false], ['bot', false], ['bot1', false], ['oneshot', true], ['nocount', true], ['plain', true], ['sub', false],
     ]);
   });
 

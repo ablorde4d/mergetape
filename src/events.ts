@@ -55,7 +55,7 @@ export type AgentSessionEvent = {
   modelUses?: { model: string; first: string; uses: number }[];
   project: string | null;
   /**
-   * False for subagent, automated and one-shot sessions. They count only toward the "including
+   * False for subagent, spawned and automated sessions. They count only toward the "including
    * subagents" figures; every other session number uses top-level sessions. Missing means true, and
    * that the source can't tell subagents apart (the direct Claude Code and Codex readers).
    */

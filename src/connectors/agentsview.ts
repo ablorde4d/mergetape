@@ -125,12 +125,11 @@ export function agentsviewConnector(
           continue;
         }
         if (startedAt.slice(0, 4) !== year) continue;
-        // The database path's rule (SESSIONS_SQL): subagent, automated and one-shot sessions (one prompt
-        // or none reported) aren't time you spent with an agent; they count only toward the "including
-        // subagents" figures.
+        // The database path's rule (sessionsSql): subagent and automated sessions aren't sessions you
+        // started; they count only toward the "including subagents" figures.
         const prompts = num(row.user_message_count);
         const automated = row.is_automated === true || num(row.is_automated) === 1;
-        const topLevel = !str(row.parent_session_id) && !automated && prompts !== null && prompts > 1;
+        const topLevel = !str(row.parent_session_id) && !automated && row.relationship_type !== 'subagent';
         // Rows without these fields leave them unknown (absent), so band roles and the magnum opus
         // skip them rather than read every session as having no prompt and no branch.
         const known = 'first_message' in row && 'git_branch' in row;
