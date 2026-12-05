@@ -243,6 +243,23 @@ describe('dedupeSessions', () => {
     expect(out.find((s) => s.agent === 'Codex')!.source).toBe('agentsview');
   });
 
+  it('keeps sessions of different agents that share an id', () => {
+    const out = dedupeSessions([base, { ...base, agent: 'Codex', source: 'codex' }]);
+    expect(out.map((s) => s.agent).sort()).toEqual(['Claude', 'Codex']);
+  });
+
+  it('keeps the most complete copy: the latest end, then the most prompts, whatever the file order', () => {
+    const early = { ...base, source: 'agentsview' as const, sessionId: 'claude:x', endedAt: '2026-01-01T01:00:00Z', prompts: 5 };
+    const later = { ...base, endedAt: '2026-01-01T03:00:00Z', prompts: 4 };
+    const [kept] = dedupeSessions([early, later]);
+    expect(kept).toMatchObject({ endedAt: '2026-01-01T03:00:00Z', prompts: 4 });
+    // agentsview's id is kept, so its commit lookups still find the session.
+    expect(kept!.sessionId).toBe('claude:x');
+    const fewer = { ...base, endedAt: '2026-01-01T03:00:00Z', prompts: 2 };
+    expect(dedupeSessions([fewer, later])[0]!.prompts).toBe(4);
+    expect(dedupeSessions([{ ...base, endedAt: null }, later])[0]!.endedAt).toBe('2026-01-01T03:00:00Z');
+  });
+
   it('keeps the first copy when agentsview did not see it', () => {
     const out = dedupeSessions([base, { ...base, source: 'codex', outputTokens: 9 }]);
     expect(out).toEqual([base]);
