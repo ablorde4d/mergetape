@@ -254,8 +254,8 @@ Sharing level: minimal
 Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
 Caveats:
   - 57 commits with no agent signature credited from agent sessions and branches
-Wrote mergetape-2026/index.html and 20 PNG cards in mergetape-2026/cards
-Wrote mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Reels
+Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
+Wrote ./mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Reels
 ```
 
 | Flag | What it does | Default |
