@@ -92,7 +92,8 @@ add Linear").
    "Have a Linear or Jira CSV export for ticket stats (adds 3 cards and names your magnum opus)? Skip by
    default."
 6. **Music genre:** "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It
-   picks the artist on your musician card." Never choose a genre for them; skip `--genre` if they don't care.
+   picks both the sleeve art/colours for the deck and the artist on your musician card." Never choose a
+   genre for them; skip `--genre` if they don't care.
 
 If they say yes to another laptop or server, have them run this there and copy the file back here:
 `npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl` (`<machine>` is any

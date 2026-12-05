@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCards } from '../src/cards.js';
-import { ARTISTS, GENRES, parseGenres } from '../src/genres.js';
+import { archetypeFor, ARTISTS, GENRES, parseGenres } from '../src/genres.js';
 import { MUSICIANS } from '../src/musicians.js';
 import { filterStats } from '../src/share.js';
 import { sensitiveStats } from './fixtures/stats.js';
@@ -15,9 +15,29 @@ describe('genres', () => {
     expect(() => parseGenres(['polka'])).toThrow(/Unknown genre "polka": use any of mixed, hiphop/);
   });
 
-  it('has an artist for every archetype in every genre', () => {
+  it('has a distinct artist for every archetype in every genre', () => {
     const ids = MUSICIANS.filter((m) => m.id !== 'fallback').map((m) => m.id).sort();
-    for (const g of GENRES.filter((x) => x !== 'mixed')) expect(Object.keys(ARTISTS[g as Exclude<typeof g, 'mixed'>]).sort()).toEqual(ids);
+    for (const g of GENRES.filter((x) => x !== 'mixed')) {
+      const map = ARTISTS[g as Exclude<typeof g, 'mixed'>];
+      expect(Object.keys(map).sort()).toEqual(ids);
+      const artists = Object.values(map);
+      expect(new Set(artists).size).toBe(artists.length);
+    }
+  });
+
+  it('tailors genre-specific archetype names so Lil Wayne in hip-hop is not called Three-Chord Punk', () => {
+    expect(archetypeFor('punk', 'hiphop')).toBe('The Double-Time MC');
+    expect(archetypeFor('punk', 'jazz')).toBe('The Bebop Sprinter');
+    expect(archetypeFor('punk', 'rock')).toBe('The Three-Chord Punk');
+    expect(archetypeFor('punk', 'mixed')).toBe('The Three-Chord Punk');
+    const stats = filterStats(
+      { ...sensitiveStats(), musician: { id: 'punk', runnerUp: 'conductor' }, musicianScores: [{ id: 'punk', score: 2.4 }, { id: 'conductor', score: 2.1 }] },
+      'minimal',
+      { showSpend: false },
+    );
+    const hiphop = buildCards(stats, { displayName: 'Ada', drop: [], cards: 'all', genre: 'hiphop' }).find((c) => c.id === 'musician')!;
+    expect(hiphop.big).toBe('Lil Wayne');
+    expect(hiphop.lines![0]!.text).toBe('The Double-Time MC');
   });
 
   it("names the musician card's artists from the first genre", () => {

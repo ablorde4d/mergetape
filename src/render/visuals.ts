@@ -182,41 +182,51 @@ const oneLine = (text: string, size: number, color: string) =>
 const fillWidth = (value: number, p: number) => `${Math.round(Math.max(0, Math.min(1, value)) * Math.min(1, Math.max(0, p)) * 1000) / 10}%`;
 
 function metaMeters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox, p: number, t: Theme): Node {
-  const rowH = Math.min(box.text * 7.5, box.height / Math.max(2, v.rows.length));
+  const titleSize = Math.round(box.text * 0.8);
+  const titleH = v.title ? Math.round(titleSize * 1.2 + 12) : 0;
+  const rowH = Math.min(box.text * 7.5, (box.height - titleH) / Math.max(2, v.rows.length));
   const text = Math.round(Math.min(box.text * 1.2, rowH / 4));
   const small = Math.round(text * 0.8);
   const barH = Math.max(6, Math.round(text * 0.55));
-  return col({ width: '100%' }, v.rows.map((r) =>
-    col({ width: '100%', height: rowH, justifyContent: 'center' }, [
-      row({ width: '100%', alignItems: 'baseline', marginBottom: 6 }, [
-        oneLine(r.label, text, t.ink),
-        ...(r.note ? [label(r.note, text, t.ink, { flexShrink: 0, marginLeft: text })] : []),
+  return col({ width: '100%' }, [
+    ...(v.title ? [label(v.title, titleSize, t.brown, { letterSpacing: 2, marginBottom: 10 })] : []),
+    ...v.rows.map((r) =>
+      col({ width: '100%', height: rowH, justifyContent: 'center' }, [
+        row({ width: '100%', alignItems: 'baseline', marginBottom: 6 }, [
+          oneLine(r.label, text, t.ink),
+          ...(r.note ? [label(r.note, text, t.ink, { flexShrink: 0, marginLeft: text })] : []),
+        ]),
+        row({ width: '100%', height: barH, backgroundColor: t.shades[0] }, [
+          animated('fill', el('div', { display: 'flex', width: fillWidth(r.value, p), height: barH, backgroundColor: t.shades[3] })),
+        ]),
+        ...(r.meta ? [row({ width: '100%', marginTop: 6 }, [oneLine(r.meta, small, t.brown)])] : []),
       ]),
-      row({ width: '100%', height: barH, backgroundColor: t.shades[0] }, [
-        animated('fill', el('div', { display: 'flex', width: fillWidth(r.value, p), height: barH, backgroundColor: t.shades[3] })),
-      ]),
-      ...(r.meta ? [row({ width: '100%', marginTop: 6 }, [oneLine(r.meta, small, t.brown)])] : []),
-    ]),
-  ));
+    ),
+  ]);
 }
 
 /** Label, a track with its fill, and a note per row. */
 function meters(v: Extract<Visual, { kind: 'meters' }>, box: VisualBox, p: number, t: Theme): Node {
   if (v.rows.some((r) => r.meta)) return metaMeters(v, box, p, t);
-  const rowH = Math.min(box.text * 6, box.height / Math.max(2, v.rows.length));
+  const titleSize = Math.round(box.text * 0.8);
+  const titleH = v.title ? Math.round(titleSize * 1.2 + 12) : 0;
+  const rowH = Math.min(box.text * 6, (box.height - titleH) / Math.max(2, v.rows.length));
   const barH = Math.max(10, Math.round(rowH * 0.36));
   const text = Math.round(Math.min(box.text * 1.2, rowH / 3));
-  return col({ width: '100%' }, v.rows.map((r) =>
-    col({ width: '100%', height: rowH, justifyContent: 'center' }, [
-      row({ width: '100%', justifyContent: 'space-between', marginBottom: 10 }, [
-        label(r.label, text, t.ink),
-        ...(r.note ? [label(r.note, text, t.brown)] : []),
+  return col({ width: '100%' }, [
+    ...(v.title ? [label(v.title, titleSize, t.brown, { letterSpacing: 2, marginBottom: 10 })] : []),
+    ...v.rows.map((r) =>
+      col({ width: '100%', height: rowH, justifyContent: 'center' }, [
+        row({ width: '100%', justifyContent: 'space-between', marginBottom: 10 }, [
+          label(r.label, text, t.ink),
+          ...(r.note ? [label(r.note, text, t.brown)] : []),
+        ]),
+        row({ width: '100%', height: barH, backgroundColor: t.shades[0] }, [
+          animated('fill', el('div', { display: 'flex', width: fillWidth(r.value, p), height: barH, backgroundColor: t.shades[3] })),
+        ]),
       ]),
-      row({ width: '100%', height: barH, backgroundColor: t.shades[0] }, [
-        animated('fill', el('div', { display: 'flex', width: fillWidth(r.value, p), height: barH, backgroundColor: t.shades[3] })),
-      ]),
-    ]),
-  ));
+    ),
+  ]);
 }
 
 /** A ruled box of label · value pairs, like the credits on a sleeve. */

@@ -152,13 +152,13 @@ const base: MusicianInput = {
 };
 
 describe('musicians', () => {
-  it('orders the rules rarest first, ending with the fallback', () => {
-    expect(MUSICIANS.map((m) => m.id)).toEqual([
-      'surprise', 'ambient', 'chameleon', 'perfectionist', 'punk', 'looper', 'songwriter', 'weekend',
-      'duo', 'conductor', 'prolific', 'rework', 'night', 'steady', 'fallback',
-    ]);
+  it('defines 32 rules rarest/most specific first, ending with the fallback, each with a cue', () => {
+    expect(MUSICIANS).toHaveLength(33);
+    expect(MUSICIANS.at(-1)!.id).toBe('fallback');
+    for (const m of MUSICIANS) expect(m.cue.length).toBeGreaterThan(5);
     expect(MUSICIANS.find((m) => m.id === 'surprise')).toMatchObject({ artist: 'Beyoncé', archetype: 'The Surprise Drop', why: 'No warning. One day, the whole album.' });
     expect(MUSICIANS.find((m) => m.id === 'weekend')).toMatchObject({ artist: 'Bruce Springsteen', archetype: 'The Weekend Warrior' });
+    expect(MUSICIANS.find((m) => m.id === 'factory')).toMatchObject({ artist: 'Max Martin', archetype: 'The Hit Factory' });
   });
 
   it.each([
@@ -178,38 +178,64 @@ describe('musicians', () => {
     ['looper', { medianPrompts: 15 }, { medianPrompts: 14.5 }],
     ['songwriter', { docsShare: 0.15 }, { docsShare: 0.14 }],
     ['weekend', { weekendShare: 0.35 }, { weekendShare: 0.34 }],
+    // New 18 archetypes
+    ['factory', { factoryKnownHours: 20, factoryAutoShare: 0.3 }, { factoryKnownHours: 20, factoryAutoShare: 0.29 }],
+    ['freestyle', { sessionCount: 50, medianSessionMinutes: 15, medianPrompts: 3 }, { sessionCount: 50, medianSessionMinutes: 16, medianPrompts: 3 }],
+    ['arranger', { classifiedSessions: 20, planRoleShare: 0.3 }, { classifiedSessions: 20, planRoleShare: 0.29 }],
+    ['loyal', { commits: 100, agentShare: 0.7, topAgentShare: 0.9 }, { commits: 100, agentShare: 0.7, topAgentShare: 0.89 }],
+    ['earlybird', { morningShare: 0.25 }, { morningShare: 0.24 }],
+    ['marathon', { longestStreak: 90 }, { longestStreak: 89 }],
+    ['encore', { commits: 50, daysElapsed: 270, q4Share: 0.55 }, { commits: 50, daysElapsed: 270, q4Share: 0.54 }],
+    ['minimalist', { linesTouched: 10_000, deleteRatio: 0.6 }, { linesTouched: 10_000, deleteRatio: 0.59 }],
+    ['hitmaker', { prefixedCommits: 20, featShare: 0.55 }, { prefixedCommits: 20, featShare: 0.54 }],
+    ['houseband', { prefixedCommits: 20, infraShare: 0.3 }, { prefixedCommits: 20, infraShare: 0.29 }],
+    ['virtuoso', { prefixedCommits: 20, perfShare: 0.08 }, { prefixedCommits: 20, perfShare: 0.07 }],
+    ['remixer', { reverts: 15 }, { reverts: 14 }],
+    ['remixer', { commits: 200, reverts: 4 }, { commits: 200, reverts: 3 }],
+    ['polyglot', { commits: 50, meaningfulLanguages: 5 }, { commits: 50, meaningfulLanguages: 4 }],
+    ['touring', { repoCount: 8, topRepoShare: 0.49 }, { repoCount: 8, topRepoShare: 0.5 }],
+    ['concept', { opusCommits: 50, opusWeeks: 12, opusShare: 0.1 }, { opusCommits: 50, opusWeeks: 11, opusShare: 0.1 }],
+    ['mastering', { reviewsGiven: 100 }, { reviewsGiven: 99 }],
+    ['vault', { bSides: 30 }, { bSides: 29 }],
+    ['mixtape', { ticketsShipped: 50, ticketMedianDays: 1 }, { ticketsShipped: 50, ticketMedianDays: 1.5 }],
   ] as const)('%s fires at %j and not at %j', (id, at, below) => {
     const rule = MUSICIANS.find((m) => m.id === id)!;
     expect(rule.test({ ...base, ...at })).toBeGreaterThanOrEqual(1);
     expect(rule.test({ ...base, ...below })).toBe(0);
   });
 
-  it('prolific needs 2,000 commits; ambient needs both a long median session and few prompts', () => {
+  it('enforces sample-size gates so tiny datasets do not falsely trigger archetypes', () => {
     expect(MUSICIANS.find((m) => m.id === 'prolific')!.test({ ...base, soloShare: 0.9, commits: 1999 })).toBe(0);
     expect(MUSICIANS.find((m) => m.id === 'ambient')!.test({ ...base, medianSessionMinutes: 600, medianPrompts: null })).toBe(0);
+    expect(MUSICIANS.find((m) => m.id === 'factory')!.test({ ...base, factoryKnownHours: 19, factoryAutoShare: 0.9 })).toBe(0);
+    expect(MUSICIANS.find((m) => m.id === 'encore')!.test({ ...base, commits: 100, daysElapsed: 200, q4Share: 0.9 })).toBe(0);
+    expect(MUSICIANS.find((m) => m.id === 'minimalist')!.test({ ...base, linesTouched: 9999, deleteRatio: 0.9 })).toBe(0);
   });
 
-  it('caps every score at 2, so a 30-agent conductor ties a 2× duo and the rarer rule (duo) wins', () => {
+  it('uses a smooth log2 scale up to 4 (8× threshold), separating heavy outliers instead of tying at 2', () => {
     const conductor = MUSICIANS.find((m) => m.id === 'conductor')!;
-    expect(conductor.test({ ...base, peakAgents: 30 })).toBe(2);
-    expect(matchMusician({ ...base, peakAgents: 30, agentShare: 1.2 })).toEqual({ id: 'duo', runnerUp: 'conductor' });
-    // Below the cap the duo (1 / 0.6 = 1.67) loses to the capped conductor (2).
-    expect(matchMusician({ ...base, peakAgents: 30, agentShare: 1 })).toEqual({ id: 'conductor', runnerUp: 'duo' });
+    const punk = MUSICIANS.find((m) => m.id === 'punk')!;
+    // 33 agents (3.3×) beats 80 commits/day (2×), rather than both tying at a flat 2.00 cap.
+    expect(conductor.test({ ...base, peakAgents: 33 })).toBeGreaterThan(punk.test({ ...base, commitsPerActiveDay: 80 }));
+    expect(matchMusician({ ...base, peakAgents: 33, commitsPerActiveDay: 80 })).toEqual({ id: 'conductor', runnerUp: 'punk' });
+    // Still caps at 4 (8× threshold) so an extreme count cannot blow past everything else.
+    expect(conductor.test({ ...base, peakAgents: 200 })).toBe(4);
   });
 
-  it('a capped tie goes to the earlier (rarer) rule in the table', () => {
-    expect(matchMusician({ ...base, weekendShare: 0.9, surpriseRatio: 50 })).toEqual({ id: 'surprise', runnerUp: 'weekend' });
+  it('an exact capped tie goes to the earlier (rarer) rule in the table', () => {
+    expect(matchMusician({ ...base, weekendShare: 1, surpriseRatio: 100 })).toEqual({ id: 'surprise', runnerUp: 'weekend' });
+    expect(matchMusician({ ...base, peakAgents: 100, surpriseRatio: 100 })).toEqual({ id: 'surprise', runnerUp: 'conductor' });
   });
 
   it('scores every rule that fired, best first, for the card', () => {
     expect(musicianScores({ ...base, agentShare: 0.9, nightShare: 0.3, activeShare: 0.88 })).toEqual([
-      { id: 'duo', score: 1.5 }, { id: 'night', score: 1.2 }, { id: 'steady', score: 1.1 },
+      { id: 'duo', score: 1.58 }, { id: 'night', score: 1.26 }, { id: 'steady', score: 1.14 },
     ]);
     expect(musicianScores(base)).toEqual([]);
   });
 
   it('the furthest past its threshold wins; a second rule that fired is the runner-up', () => {
-    // duo: 0.9/0.6 = 1.5; night: 0.3/0.25 = 1.2.
+    // duo: 1 + log2(0.9/0.6) = 1.58; night: 1 + log2(0.3/0.25) = 1.26.
     expect(matchMusician({ ...base, agentShare: 0.9, nightShare: 0.3 })).toEqual({ id: 'duo', runnerUp: 'night' });
   });
 

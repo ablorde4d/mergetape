@@ -122,21 +122,23 @@ square for feeds and a 1080×1920 vertical image for stories.
 
 ## Which musician are you?
 
-Fourteen archetypes, matched by a fixed rule table: no AI model, just your numbers. Run 10 or more agents at
-once and you're **The Conductor**. Land a quarter of your commits between midnight and 5 AM? **The Night
-Shift**. Average 40 or more commits per active day and you're **The Three-Chord Punk**. Pick a genre with
-`--genre` so the artist means something to you, or pass `--no-artists` for archetypes only. Artists are
-named for fun, with no images or logos; nothing here implies that any artist knows of or endorses
-mergetape.
+Thirty-two archetypes, matched by a fixed rule table: no AI model, just your numbers. Run 10 or more agents
+at once and you're **The Conductor**. Hold an unbroken 90-day streak? **The Marathon Runner**. Let agents
+and schedules run 30% of your hours without you typing a word? **The Hit Factory**. Pick a genre with
+`--genre` to match both the **sleeve theme** (colours, backdrop and corner emblem — cassette tape for
+`hiphop`, electric guitar for `rock`, Blue Note sax for `jazz`, velvet studio mic for `rnb`, violin & staff
+for `classical`, synth oscilloscope for `electronic`) and the **artists** on your musician card, or pass
+`--no-artists` for archetypes only. Artists are named for fun, with no images or logos; nothing here implies
+that any artist knows of or endorses mergetape.
 
-| `--genre` | The Conductor | The Night Shift | The Three-Chord Punk |
-|---|---|---|---|
-| `hiphop` | Dr. Dre | Kid Cudi | Lil Wayne |
-| `rnb` | Quincy Jones | The Weeknd | Chris Brown |
-| `jazz` | Duke Ellington | Thelonious Monk | Charlie Parker |
-| `classical` | Leonard Bernstein | Chopin | Mozart |
-| `rock` | George Martin | Arctic Monkeys | Ramones |
-| `electronic` | Jean-Michel Jarre | Burial | The Prodigy |
+| `--genre` | Sleeve theme | The Conductor | The Marathon Runner | The Hit Factory |
+|---|---|---|---|---|
+| `hiphop` | Dark 90s mixtape · cassette | Dr. Dre | Nipsey Hussle | Metro Boomin |
+| `rnb` | Late-night velvet · studio mic | Quincy Jones | James Brown | Berry Gordy |
+| `jazz` | Blue Note cobalt · sax | Duke Ellington | Keith Jarrett | Rudy Van Gelder |
+| `classical` | Concert parchment · violin | Leonard Bernstein | Beethoven | Vivaldi |
+| `rock` | Dark gig-poster · electric guitar | George Martin | Tom Petty | Trent Reznor |
+| `electronic` | Obsidian synth · oscilloscope | Jean-Michel Jarre | Carl Cox | Skrillex |
 
 ## Every agent gets a credit
 
@@ -274,7 +276,7 @@ Wrote ./mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Ree
 | `--drop <id,id>` | Leave cards out of that set | none |
 | `--opus-title "<text>"` | Your own name for the magnum-opus card, shown at `minimal` and `standard`; at `full` the ticket's real name from `--tickets` leads when there is one | |
 | `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
-| `--genre <name>` | Name your musician match from a genre you know: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock`, `electronic` | a mix |
+| `--genre <name>` | Pick the sleeve theme (colours, backdrop, emblem) and musician match from a genre: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock` (or `punk`), `electronic` | a mix |
 | `--show-spend` | Add the studio-bill card: your agents' tokens at API list prices. Off unless you ask, at every level | |
 | `--no-video` | Don't make the MP4. It is made whenever `ffmpeg` is installed; set `MERGETAPE_FFMPEG` to use a specific `ffmpeg` | |
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
@@ -542,27 +544,47 @@ do, duplicate, declined, invalid, obsolete or rejected isn't counted as shipped.
 
 ### The musician you're most like
 
-An ordered rule table in [`src/musicians.ts`](src/musicians.ts). Each rule scores how far past its
-threshold you are (value ÷ threshold, capped at 2, so no unbounded number can dominate); the highest
-wins, a tie at the same score goes to the rarer rule (earlier in the table), and the next rule that
-fired shows as "with a touch of …". Every input is a count, share or duration.
+An ordered rule table of 32 archetypes in [`src/musicians.ts`](src/musicians.ts) (with 32 distinct artists
+per genre in [`src/genres.ts`](src/genres.ts), plus genre-fitting archetype names where needed). Each rule
+scores how far past its threshold you are on a smooth log₂ curve (`1 + log₂(value ÷ threshold)`, capped at 4
+for 8× threshold, plus a small +0.25 bonus for two-condition rules); the highest wins, an exact tie goes to
+the earlier (rarer) rule, and the next two styles your year also matched appear as explained **runners-up**
+(with their relative `% match` and why each fired). Every input is a count, share or duration.
 
-| Order | Artist | Archetype | When |
+| Order | Default artist | Archetype | When |
 |---|---|---|---|
 | 1 | Beyoncé | The Surprise Drop | biggest day ≥ 10 × your average commits per active day |
-| 2 | Brian Eno | The Ambient Producer | median top-level session ≥ 180 min and median prompts per session ≤ 6 |
-| 3 | David Bowie | The Chameleon | ≥ 8 distinct recognised models in co-author lines, or ≥ 3 agents with ≥ 10 sessions each |
-| 4 | Steely Dan | The Perfectionist | `test` is ≥ 25% of your prefixed commits |
-| 5 | Ramones | The Three-Chord Punk | ≥ 40 commits per active day on average |
-| 6 | Ed Sheeran | The Loop Pedal | median prompts per top-level session ≥ 15 |
-| 7 | Bob Dylan | The Songwriter | `docs` is ≥ 15% of your prefixed commits |
-| 8 | Bruce Springsteen | The Weekend Warrior | ≥ 35% of your commits on a Saturday or Sunday |
-| 9 | Daft Punk | The Human-Robot Duo | ≥ 60% of your commits made with or by your agents |
-| 10 | Quincy Jones | The Conductor | ≥ 10 agents at once |
-| 11 | Prince | The One-Person Band | ≥ 2,000 commits, ≥ 70% of them solo |
-| 12 | Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits or more |
-| 13 | The Weeknd | The Night Shift | a quarter of your commits between midnight and 5 AM |
-| 14 | Dolly Parton | The Steady Hand | commits on ≥ 80% of the days so far |
+| 2 | Brian Eno | The Ambient Producer | median top-level session ≥ 180 min and median prompts ≤ 6 |
+| 3 | The Notorious B.I.G. | The One-Take | ≥ 50 sessions, median ≤ 15 min and ≤ 3 prompts |
+| 4 | Max Martin | The Hit Factory | ≥ 20 known-launcher agent hours, ≥ 30% spawned or automated |
+| 5 | Paganini | The Virtuoso | `perf` is ≥ 8% of your prefixed commits (≥ 20 prefixed) |
+| 6 | Rick Rubin | The Minimalist | ≥ 10,000 lines touched and deleted ÷ written ≥ 0.60 |
+| 7 | Pink Floyd | The Concept Album | magnum opus spans ≥ 12 weeks, ≥ 50 commits and ≥ 10% of your commits |
+| 8 | Gucci Mane | The Mixtape Machine | ≥ 50 tickets shipped with median ≤ 1 day to done |
+| 9 | David Bowie | The Chameleon | ≥ 8 distinct recognised models in co-author lines, or ≥ 3 agents with ≥ 10 sessions each |
+| 10 | Hans Zimmer | The Arranger | `plan` is ≥ 30% of classified first prompts (≥ 20 classified sessions) |
+| 11 | Stevie Wonder | The Multi-Instrumentalist | ≥ 50 commits and ≥ 5 languages each holding ≥ 5% share |
+| 12 | Grateful Dead | The Touring Act | ≥ 8 repos and no single repo holds half your commits |
+| 13 | Steely Dan | The Perfectionist | `test` is ≥ 25% of your prefixed commits |
+| 14 | Ramones | The Three-Chord Punk *(genre-tuned)* | ≥ 40 commits per active day on average |
+| 15 | B.B. King | The Marathon Runner | longest unbroken streak ≥ 90 days |
+| 16 | Queen | The Encore | ≥ 50 commits, at least Q4, and ≥ 55% of commits in Oct–Dec |
+| 17 | Ed Sheeran | The Loop Pedal | median prompts per top-level session ≥ 15 |
+| 18 | Bob Dylan | The Songwriter | `docs` is ≥ 15% of your prefixed commits |
+| 19 | Radiohead | The Vault Keeper | ≥ 30 unmerged closed pull requests |
+| 20 | Questlove | The Mastering Engineer | ≥ 100 pull requests reviewed |
+| 21 | DJ Premier | The Remixer | ≥ 15 reverts, or ≥ 2% revert rate over ≥ 200 commits |
+| 22 | The Roots | The House Band | `chore` + `ci` + `build` ≥ 30% of prefixed commits (≥ 20 prefixed) |
+| 23 | The Beatles | The Hit Machine | `feat` ≥ 55% of prefixed commits (≥ 20 prefixed) |
+| 24 | Outkast | The Loyal Collaborator | ≥ 100 commits, ≥ 70% with agents, ≥ 90% with one agent |
+| 25 | Bill Withers | The Early Bird | ≥ 25% of own commits between 5 AM and 9 AM |
+| 26 | Bruce Springsteen | The Weekend Warrior | ≥ 35% of your commits on a Saturday or Sunday |
+| 27 | Daft Punk | The Human-Robot Duo | ≥ 60% of your commits made with or by your agents |
+| 28 | Quincy Jones | The Conductor | ≥ 10 agents at once |
+| 29 | Prince | The One-Person Band | ≥ 2,000 commits, ≥ 70% of them solo |
+| 30 | Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits or more |
+| 31 | The Weeknd | The Night Shift | a quarter of your commits between midnight and 5 AM |
+| 32 | Dolly Parton | The Steady Hand | commits on ≥ 80% of the days so far |
 | — | — | The Session Musician | everyone else |
 
 New rules and better lines are welcome.

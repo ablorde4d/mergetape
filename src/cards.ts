@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { ROLE_CLASSES, type RoleClass } from './deckStats.js';
-import { ARTISTS, type Genre } from './genres.js';
+import { archetypeFor, ARTISTS, type Genre } from './genres.js';
 import { MAKERS, makerOf } from './models.js';
 import { MUSICIANS } from './musicians.js';
+import { themeFor } from './render/theme.js';
 import type { Shareable } from './share.js';
 
 /** Every card, in story order. Side A is you, side B the band; the back cover closes the record. */
@@ -54,7 +55,7 @@ export type Visual =
   | { kind: 'split'; unit: 'hours' | 'count' | 'plain-hours'; parts: { label: string; value: number; faded?: boolean; tone?: number }[]; footnote?: string }
   | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[]; footnote?: string }
   /** `note` sits right of the label; `meta`, when given, goes in small text under the bar and the label is cut to one line. */
-  | { kind: 'meters'; rows: { label: string; value: number; note?: string; meta?: string }[] }
+  | { kind: 'meters'; title?: string; rows: { label: string; value: number; note?: string; meta?: string }[] }
   | { kind: 'notes'; title: string; rows: { label: string; value: string }[]; footnote?: string }
   | {
       kind: 'timeline';
@@ -258,11 +259,12 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
 
   if (s.longestStreak) {
     const st = s.longestStreak;
+    const darkSleeve = themeFor(opts.genre).darkOverride === null;
     out.push({
       id: 'streak', label: 'LONGEST STREAK', command: `$ git log --author=me ${since} --format=%ad --date=short | uniq`,
       big: plural(st.days, 'day'), caption: `${shortDate(st.start)} → ${shortDate(st.end)} · ${fmt(s.activeDays)} active days in all`,
       ...(s.weeklyGrid.length ? { grid: s.weeklyGrid } : {}),
-      footer: 'one square a day, darker is busier', track: `Longest streak: ${plural(st.days, 'day')}`,
+      footer: `one square a day, ${darkSleeve ? 'brighter' : 'darker'} is busier`, track: `Longest streak: ${plural(st.days, 'day')}`,
     });
   }
 
@@ -521,11 +523,12 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     });
   }
 
+  const genre = opts.genre ?? 'mixed';
   const who = (id: string | null) => {
     const m = MUSICIANS.find((x) => x.id === id);
     if (!m) return null;
-    const artist = !opts.genre || opts.genre === 'mixed' ? m.artist : (ARTISTS[opts.genre][m.id] ?? m.artist);
-    return opts.artists === false || !artist ? m.archetype : artist;
+    const artist = genre === 'mixed' ? m.artist : (ARTISTS[genre][m.id] ?? m.artist);
+    return opts.artists === false || !artist ? archetypeFor(m.id, genre) : artist;
   };
   const winner = MUSICIANS.find((m) => m.id === s.musician.id);
   if (winner && c.total > 0) {
@@ -535,9 +538,27 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'musician', label: "THE MUSICIAN YOU'RE MOST LIKE", command: '$ mergetape --match musician',
       big: who(winner.id)!, caption: winner.why,
-      lines: [{ accent: 'archetype', text: winner.archetype }, ...(runnerUp ? [{ accent: 'with a touch of', text: runnerUp }] : [])],
+      lines: [
+        { accent: 'archetype', text: archetypeFor(winner.id, genre) },
+        ...(runnerUp ? [{ accent: 'with a touch of', text: runnerUp }] : []),
+      ],
       ...(runnersUp.length && best > 0
-        ? { visual: { kind: 'meters' as const, rows: runnersUp.map((x) => ({ label: who(x.id)!, value: x.score / best, note: `${x.score.toFixed(2)}×` })) } }
+        ? {
+            visual: {
+              kind: 'meters' as const,
+              title: 'RUNNERS-UP · OTHER STYLES YOUR YEAR MATCHED',
+              rows: runnersUp.map((x) => {
+                const m = MUSICIANS.find((u) => u.id === x.id)!;
+                const arch = archetypeFor(x.id, genre);
+                return {
+                  label: who(x.id)!,
+                  value: x.score / best,
+                  note: `${Math.round((x.score / best) * 100)}% match`,
+                  meta: opts.artists === false ? m.cue : `${arch} · ${m.cue}`,
+                };
+              }),
+            },
+          }
         : {}),
       footer: 'names only; no artist endorses mergetape', track: `Most like: ${who(winner.id)}`,
     });
