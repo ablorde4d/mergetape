@@ -122,6 +122,7 @@ function split(v: Extract<Visual, { kind: 'split' }>, box: VisualBox, p: number)
       label(`${x.faded ? '○' : '●'} ${amount(x.value)} ${x.label}`, box.text, tint(x) ?? (i === 0 ? THEME.ink : THEME.brown)),
     )),
     ...(ticks.length ? [label('red ticks: each full year of round-the-clock work', Math.round(box.text * 0.85), THEME.brown, { marginTop: 6 })] : []),
+    ...(v.footnote ? [label(v.footnote, Math.round(box.text * 0.85), THEME.ink, { marginTop: 14, flexWrap: 'wrap' })] : []),
   ]);
 }
 

@@ -51,7 +51,7 @@ export type Visual =
    * `hours` labels parts in years of round-the-clock work with a tick per year; `count` labels plain
    * counts; `plain-hours` labels plain hours ("1,234 h").
    */
-  | { kind: 'split'; unit: 'hours' | 'count' | 'plain-hours'; parts: { label: string; value: number; faded?: boolean; tone?: number }[] }
+  | { kind: 'split'; unit: 'hours' | 'count' | 'plain-hours'; parts: { label: string; value: number; faded?: boolean; tone?: number }[]; footnote?: string }
   | { kind: 'stacked'; legend: string[]; rows: { label: string; accent?: string; note?: string; parts: number[] }[]; footnote?: string }
   /** `note` sits right of the label; `meta`, when given, goes in small text under the bar and the label is cut to one line. */
   | { kind: 'meters'; rows: { label: string; value: number; note?: string; meta?: string }[] }
@@ -444,9 +444,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'factory', label: 'THE FACTORY', command: '$ agentsview sessions | group --launched-by',
       big: sharePct(f.agent.hours + f.auto.hours, total), caption: 'of your agent hours ran without you typing a word',
-      // Two rows: on one, a year's numbers don't fit the card's width.
-      lines: [{ text: `${plural(f.typedPrompts, 'prompt')} you typed` }, { text: `${fmt(f.agentPrompts)} sent by your agents and automations` }],
-      visual: { kind: 'split', unit: 'plain-hours', parts },
+      // Under the bar in small type, where the whole sentence fits on one line.
+      visual: { kind: 'split', unit: 'plain-hours', parts, footnote: `${plural(f.typedPrompts, 'prompt')} you typed · ${fmt(f.agentPrompts)} sent by your agents and automations` },
       footer: "unknown = the source doesn't say who started it",
     });
   }

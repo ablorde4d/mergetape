@@ -11,6 +11,7 @@ import { dedupeSessions } from '../src/connectors/dedupe.js';
 import { makeSessionsFileConnector } from '../src/connectors/sessionsFile.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 import type { AgentSessionEvent } from '../src/events.js';
+import { visualNode } from '../src/render/visuals.js';
 import { filterStats } from '../src/share.js';
 import { computeStats } from '../src/stats.js';
 import { archive, DELEGATION, HEARTBEAT } from './helpers/agentsviewArchive.js';
@@ -108,9 +109,11 @@ describe('who started a session: agentsview', () => {
       { id: 'hook', agent: 'claude', started_at: '2026-03-01T10:00:00Z', is_automated: 1, first_message: 'review', git_branch: null },
       { id: 'no-fields', agent: 'claude', started_at: '2026-03-01T10:00:00Z' },
       { id: 'blank', agent: 'claude', started_at: '2026-03-01T10:00:00Z', first_message: '', git_branch: null },
+      // agentsview's Codex first message may be app-written, and the export path can't recount it.
+      { id: 'codex', agent: 'codex', started_at: '2026-03-01T10:00:00Z', first_message: '# AGENTS.md instructions', git_branch: null },
     ];
     const out = await agentsviewConnector(async () => lines(rows), async () => null).collect(ctx('/nonexistent'));
-    expect(byId(out)).toEqual({ mine: 'you', child: 'agent', sub: 'agent', hook: 'auto', 'no-fields': undefined, blank: undefined });
+    expect(byId(out)).toEqual({ mine: 'you', child: 'agent', sub: 'agent', hook: 'auto', 'no-fields': undefined, blank: undefined, codex: undefined });
   });
 });
 
@@ -191,7 +194,6 @@ describe('the factory: card', () => {
     // (3 + 2) of 23 hours.
     expect(card).toMatchObject({
       label: 'THE FACTORY', side: 'B', big: '22%', caption: 'of your agent hours ran without you typing a word',
-      lines: [{ text: '6 prompts you typed' }, { text: '3 sent by your agents and automations' }],
       footer: "unknown = the source doesn't say who started it",
     });
     expect(card.visual).toEqual({
@@ -199,9 +201,17 @@ describe('the factory: card', () => {
         { label: 'by you', value: 14, tone: 0 }, { label: 'spawned by your agents', value: 3, tone: 1 },
         { label: 'automatic (schedules and hooks)', value: 2, tone: 2 }, { label: 'unknown', value: 4, faded: true },
       ],
+      footnote: '6 prompts you typed · 3 sent by your agents and automations',
     });
     const shares = card.visual!.kind === 'split' ? card.visual!.parts.map((p) => (p.value / 23) * 100) : [];
     expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(100);
+  });
+
+  it('draws the legend in plain hours, while total agent hours stay in years', () => {
+    const text = (id: string) => JSON.stringify(visualNode(deck(mixed, 'full').find((c) => c.id === id)!.visual!, { width: 340, height: 260, text: 15 }));
+    expect(text('factory')).toContain('14 h by you');
+    expect(text('factory')).toContain('6 prompts you typed · 3 sent by your agents and automations');
+    expect(text('studio-time')).toMatch(/\d yr top-level/);
   });
 
   it('leaves out a part that is zero', () => {
