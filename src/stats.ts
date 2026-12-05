@@ -361,6 +361,7 @@ export function computeStats(input: {
     tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
     reviews: input.reviews ?? null,
     projects: projectStats(mine, {
+      withFiles,
       publicRepos: input.publicRepos,
       ticketProjects: new Map((input.tickets?.all ?? []).filter((t) => t.project).map((t) => [t.key, t.project!])),
     }),

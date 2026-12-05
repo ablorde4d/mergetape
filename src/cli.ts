@@ -799,8 +799,10 @@ export async function main(
     const shas = searched.length ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, searched)) ?? new Map()) : new Map();
     const branches = new Map(squash.expansion.branches);
     for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, ownNames())) branches.set(sha, agent);
-    const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
-    const attributed = credit.commits;
+    // The counters behind the caveat below count commits once: the expanded squash commits are credited apart.
+    const credit = creditFromSessions(countedCommits(signed), sessions, subjects, branches, shas);
+    const squashed = signed.filter((c) => c.squashedInto !== undefined);
+    const attributed = squashed.length ? [...credit.commits, ...creditFromSessions(squashed, sessions, subjects, branches, shas).commits] : credit.commits;
     // Lines stay with the squash commit: the commits inside it have no files here.
     const counted = fileCommits(attributed).filter((c) => c.owner === 'you').map((c) => c.sha);
     const named = credit.bySha + credit.byLink + credit.byBranch + credit.bySubject;

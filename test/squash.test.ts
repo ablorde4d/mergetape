@@ -137,6 +137,9 @@ describe('squash commits: replacement', () => {
     expect(stats.lines).not.toBeNull();
     expect(stats.topLanguages).toEqual(before.topLanguages);
     expect(stats.genre).toEqual(before.genre);
+    // One repo: the projects card shows folders, which come from the squash commit's files.
+    expect(stats.projects?.source).toBe('folders');
+    expect(stats.projects).toEqual(before.projects);
     expect(out).toMatch(/github: 1 squash-merged pull request → 3 commits/);
   });
 
@@ -220,7 +223,9 @@ describe('squash commits: agent credit', () => {
         ],
       },
     });
-    const { stats } = await run(repo, gh.fetch, ['--agents', '--no-agentsview', '--sessions-file', file]);
+    const { stats, out } = await run(repo, gh.fetch, ['--agents', '--no-agentsview', '--sessions-file', file]);
+    // The squash commit's body links the same session: it is not credited a second time.
+    expect(out).toMatch(/2 commits with no agent signature credited/);
     expect(stats.commits.total).toBe(2);
     expect(stats.agentCommits).toEqual([{ agent: 'Claude', commits: 1 }, { agent: 'Codex', commits: 1 }]);
     expect(stats.agentSessions?.byAgent.Claude).toBe(1);
