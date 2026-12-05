@@ -59,12 +59,13 @@ export async function repoKey(repo: string): Promise<string | null> {
  */
 export async function hasYourCommits(repo: string, year: number, who: string[]): Promise<boolean> {
   if (who.length === 0) return false;
+  // Author dates only, with no --since: that reads the committer date and stops git's walk at the first
+  // older commit, so one commit with a skewed clock would hide the repository.
   const r = await runGit(repo, [
-    'log', '--all', '-1', '--format=%H', '--fixed-strings', '--regexp-ignore-case',
-    // A day either side: --since and --until read the committer date in this machine's time zone.
-    `--since=${year - 1}-12-31`, `--until=${year + 1}-01-02`, ...who.map((w) => `--author=${w}`),
+    'log', '--all', '--format=%aI', '--fixed-strings', '--regexp-ignore-case', ...who.map((w) => `--author=${w}`),
   ]);
-  return r.code === 0 && r.stdout.trim() !== '';
+  const prefix = String(year);
+  return r.code === 0 && r.stdout.split('\n').some((authoredAt) => authoredAt.startsWith(prefix));
 }
 
 export type Discovered = { repos: string[]; scanned: number; withYours: number };

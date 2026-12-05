@@ -98,7 +98,12 @@ function parseRecord(repo: string, rec: string): CommitEvent | null {
 
 /**
  * Commits on the default branch whose author date, in the author's own time zone, falls in `year`.
- * One `git log` pass; merges are included (flagged) so later steps decide what to count.
+ * Two `git log` passes: every commit's author date with no diffs (cheap, even over a long history),
+ * then the file lists of the year's commits only. Merges are included (flagged) so later steps decide
+ * what to count.
+ *
+ * The committer date is never used: `--since` stops git's walk at the first commit older than the date
+ * (one skewed clock would hide everything beneath it), and a commit can land months after it was written.
  */
 export async function readCommits(
   repoPath: string,
@@ -121,20 +126,30 @@ export async function readCommits(
   }
 
   const branch = await defaultBranch(repoPath, repoName, caveat);
-  // --since/--until use the committer date, so the window is deliberately wider than the year;
-  // the exact cut is made below on the author's own calendar date.
-  const log = await runGit(repoPath, [
-    '-c', 'core.quotepath=off',
-    'log', branch,
-    // --name-only, not --numstat: a tree diff is ~40x faster than line counts (perf budget G5).
-    '--use-mailmap', '--name-only', '--no-renames', '--no-color',
-    `--since=${year - 1}-12-31T00:00:00Z`,
-    `--until=${year + 1}-01-31T23:59:59Z`,
-    `--format=${FORMAT}`,
-  ]);
+  const dates = await runGit(repoPath, ['log', branch, `--format=%H${US}%aI`]);
+  if (dates.code !== 0) throw new Error(`git log failed in ${repoPath}: ${dates.stderr.trim()}`);
+  const prefix = String(year);
+  const inYear: string[] = [];
+  for (const line of dates.stdout.split('\n')) {
+    const [sha, authoredAt] = line.split(US);
+    if (sha && authoredAt?.slice(0, 4) === prefix) inYear.push(sha);
+  }
+  // With no commit named on stdin, git log would fall back to HEAD.
+  if (inYear.length === 0) return [];
+
+  const log = await runGit(
+    repoPath,
+    [
+      '-c', 'core.quotepath=off',
+      'log', '--no-walk=unsorted', '--stdin',
+      // --name-only, not --numstat: a tree diff is ~40x faster than line counts (perf budget G5).
+      '--use-mailmap', '--name-only', '--no-renames', '--no-color',
+      `--format=${FORMAT}`,
+    ],
+    `${inYear.join('\n')}\n`,
+  );
   if (log.code !== 0) throw new Error(`git log failed in ${repoPath}: ${log.stderr.trim()}`);
 
-  const prefix = String(year);
   const events: CommitEvent[] = [];
   for (const rec of log.stdout.split(RS)) {
     if (!rec.trim()) continue;

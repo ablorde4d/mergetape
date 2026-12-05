@@ -73,6 +73,18 @@ describe('repository discovery', () => {
     expect((await discoverRepos([], [root], 2026, [])).repos).toEqual([]);
   });
 
+  it('finds a repo by the author date, past a commit with an old committer date', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const repo = join(root, 'skewed');
+    renameSync(await makeRepo([mine('2026-03-01T10:00:00+00:00')]), repo);
+    const env = (committed: string) => ({
+      GIT_AUTHOR_NAME: 'Bob Sample', GIT_AUTHOR_EMAIL: 'bob@example.com', GIT_AUTHOR_DATE: '2026-04-01T10:00:00+00:00',
+      GIT_COMMITTER_NAME: 'Bob Sample', GIT_COMMITTER_EMAIL: 'bob@example.com', GIT_COMMITTER_DATE: committed,
+    });
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', 'skewed clock'], env('2024-04-01T10:00:00+00:00'));
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([repo]);
+  });
+
   it('keeps every --repo path first, and drops a found checkout of the same repository', async () => {
     const root = await tree();
     const explicit = [join(root, 'work/x/app-clone'), join(root, 'bob')];

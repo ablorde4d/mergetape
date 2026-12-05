@@ -112,6 +112,39 @@ describe('readCommits', () => {
   });
 });
 
+describe('the year is cut on the author date alone', () => {
+  const env = (authored: string, committed: string) => ({
+    GIT_AUTHOR_NAME: 'Ada Example', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: authored,
+    GIT_COMMITTER_NAME: 'Ada Example', GIT_COMMITTER_EMAIL: 'ada@example.com', GIT_COMMITTER_DATE: committed,
+  });
+  const commit = (repo: string, msg: string, authored: string, committed = authored) =>
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', msg], env(authored, committed));
+  const subjects = async (repo: string, year: number) => (await readCommits(repo, year, noCaveat)).map((e) => e.subject).sort();
+
+  it('reads past a commit whose committer date is years old (a skewed clock, a date-keeping rebase)', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'one', '2026-02-01T10:00:00+00:00');
+    commit(repo, 'two', '2026-03-01T10:00:00+00:00');
+    commit(repo, 'three', '2026-04-01T10:00:00+00:00', '2024-04-01T10:00:00+00:00');
+    commit(repo, 'four', '2026-05-01T10:00:00+00:00');
+    expect(await subjects(repo, 2026)).toEqual(['four', 'one', 'three', 'two']);
+  });
+
+  it('counts a commit in the year it was written, however late it landed', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2025-11-01T10:00:00+00:00');
+    commit(repo, 'written in December, landed in March', '2025-12-15T10:00:00+00:00', '2026-03-10T10:00:00+00:00');
+    commit(repo, 'later', '2026-03-11T10:00:00+00:00');
+    expect(await subjects(repo, 2025)).toEqual(['base', 'written in December, landed in March']);
+    expect(await subjects(repo, 2026)).toEqual(['later']);
+  });
+
+  it('returns nothing, not the latest commit, for a year with no commits', async () => {
+    const repo = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'one', files: { a: '1' } }]);
+    expect(await readCommits(repo, 2024, noCaveat)).toEqual([]);
+  });
+});
+
 describe('default branch', () => {
   const env = (date: string) => ({
     GIT_AUTHOR_NAME: 'Ada Example', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: date,
