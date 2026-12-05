@@ -384,6 +384,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
+| `factory` | The factory | sessions | the share of your agent hours (every session, subagents included, each capped at 12 hours) in sessions you didn't start: a bar of hours by you, spawned by your agents, automatic (schedules and hooks) and unknown, and the prompts you typed against those your agents and automations sent (see below). Only with `--cards all` or by name | minimal |
 | `discography` | Models on your record | git, agent sessions | every model's first commit or session of the year, one dot each on the year, coloured and counted by maker (Claude, OpenAI, Google, open models, other), with the five newest listed. A model only sessions used needs 5 uses (messages or turns) if it is a named public model (Claude, OpenAI, Gemini, open models), 20 for any other name; one that signed a commit always counts. With agentsview, one extra read of its messages, made only when this card is shown | minimal |
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known (a session with no first prompt is left out): its typical (median) session length and prompts, and the share of first prompts that read as plan, build, fix, review or test. Agents with fewer get a line of their own ("also on the record: Antigravity (8 sessions)"). Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
@@ -393,6 +394,26 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
 Sessions are capped at 12 hours each, so a session resumed days later doesn't count as days.
+
+### Who started each session (`factory`)
+
+Each session is one of four kinds, taken only from what its source records; nothing is guessed:
+
+- **by you**: a top-level session whose source has the first prompt you typed, and no sign below.
+- **spawned by your agents**: Claude Code sidechains (subagents); agentsview sessions with a parent session
+  or marked as a subagent; Codex sessions handed off by another (`<codex_delegation>`), with a parent thread,
+  or that the Codex app marks as a subagent.
+- **automatic (schedules and hooks)**: agentsview sessions marked automated (such as code reviews a git hook
+  starts after each commit); Codex sessions whose first prompt starts `Automation:`, `codex exec` runs with
+  no parent, and sessions with only app-written messages (an automation's heartbeats). Codex logs and the
+  agentsview archive decide Codex sessions by the same rule.
+- **unknown**: the source doesn't say: sessions found from commit links, sessions with no typed first prompt
+  (Gemini CLI and Antigravity subagents, a Codex first message agentsview's export didn't let mergetape recount),
+  and sessions-file lines without `launchedBy`.
+
+A sessions file can say who started each session with `"launchedBy": "you"`, `"agent"` or `"auto"`; any
+other value counts as unknown. When two copies of a session disagree, a known kind beats unknown, and
+spawned or automatic beats "by you". The card is hidden when every session is unknown.
 
 ### Tickets (`--tickets`)
 
@@ -534,7 +555,7 @@ prints the details. A run with several levels prints one summary, at the stricte
 | Gemini CLI (optional) | `~/.gemini/tmp/<project>/chats/*.jsonl`, subagents included | sessions, hours, models, output tokens, prompts, `git commit` commands. Format from gemini-cli's source; not yet checked against a heavy user's files |
 | Antigravity (optional) | `conversation_summaries.db` in `~/.gemini/antigravity-cli`, `~/.gemini/antigravity`, or the data folder an app hosting it (T3 Code) gives it | sessions and hours, subagents apart, and each conversation's title and preview (for band roles, like a first prompt). Its transcripts are binary, so no commit matching yet |
 | Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys, commit-message hashes and short commit IDs (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
-| Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
+| Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line, optionally with `"launchedBy": "you"`, `"agent"` or `"auto"` (who started it, for the factory card) | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | Commit links (with agent logs on) | the `claude.ai/code/session_<id>` links in your own commits' messages (a cloud session adds `Claude-Session: https://claude.ai/code/session_<id>`); routine links are skipped | Claude cloud sessions no log holds: one per id, from its first linked commit to its last, with prompts and model unknown. An id a sessions file or another source already has (`session_<id>` and `cse_<id>` are the same id) keeps that record. Ids are used only to count; no id or link reaches a card or the summary, at any level |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
 | agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches (Codex prompts recounted from its stored user messages, leaving out app-written ones). The Claude Code and Codex logs are still read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted once, and one it doesn't hold is counted too |
