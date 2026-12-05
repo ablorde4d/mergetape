@@ -48,6 +48,17 @@ describe('summedHours', () => {
   });
 });
 
+describe('sessions running past the end of the year', () => {
+  it('count only their hours inside the year, and no model debut from the next year', () => {
+    const late = s('2026-12-31T22:00:00Z', '2027-01-01T04:00:00Z', {
+      modelUses: [{ model: 'claude-opus-5-5', first: '2026-12-31T22:00:00Z', uses: 30 }, { model: 'gpt-6.2-sol', first: '2027-01-01T01:00:00Z', uses: 30 }],
+    });
+    expect(summedHours([late])).toBe(2);
+    const st = computeStats({ year: 2026, commits: [], sessions: [late], caveats: [] });
+    expect(st.modelDebuts.map((d) => d.date)).toEqual(['2026-12-31']);
+  });
+});
+
 describe('promptStats', () => {
   it('sums prompts over sessions that report them, per day of the year so far', () => {
     expect(promptStats([s('2026-01-01T00:00:00Z', null, { prompts: 30 }), s('2026-01-02T00:00:00Z', null, { prompts: 10 }), s('2026-01-03T00:00:00Z', null)], 2026, new Date('2026-01-11T00:00:00Z'))).toEqual({ total: 40, perDay: 4 });

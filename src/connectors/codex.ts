@@ -85,6 +85,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
   async collect(ctx) {
     const files = await listCodexRollouts(ctx.home, ctx.year, dirs);
     const year = String(ctx.year);
+    const nextYear = String(ctx.year + 1);
     const out: AgentSessionEvent[] = [];
     let skipped = 0;
     let unreadable = 0;
@@ -110,6 +111,8 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
         const ts = str(row.timestamp);
         if (ts) last = ts;
         const payload = obj(row.payload);
+        // A session still open at New Year: what happens after midnight belongs to the next year.
+        const later = ts !== null && ts >= nextYear;
         if (row.type === 'session_meta' && payload) {
           // A subagent's log repeats its parent's session meta after its own: the first one is this session.
           const firstMeta = id === null;
@@ -126,7 +129,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
           // The same prompt can be logged twice, as an event and as a message: each is counted on its own and the larger count kept.
           const event = payload.type === 'user_message';
           const text = event ? str(payload.message) : userText(payload);
-          if (!text) return;
+          if (!text || later) return;
           const m = classifyUser(text);
           userRows++;
           if (m.kind === 'delegated') spawned = true;
@@ -135,7 +138,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
           if (event) first ??= m.text;
           else firstTyped ??= m.text;
           if (n === 1 && /^\s*Automation:/.test(m.text)) automated = true;
-        } else if (row.type === 'turn_context' && payload) {
+        } else if (row.type === 'turn_context' && payload && !later) {
           model = str(payload.model) ?? model;
           const m = str(payload.model);
           if (m && ts) {

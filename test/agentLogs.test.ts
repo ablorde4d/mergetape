@@ -104,6 +104,19 @@ describe('Claude Code sessions in detail', () => {
     expect(s!.modelUses).toEqual([{ model: 'claude-opus-5-5', first: '2026-03-02T10:01:00.000Z', uses: 3 }]);
   });
 
+  it("counts no prompts or model uses from the next year in a session that runs past New Year's Eve", async () => {
+    const h = home({
+      's.jsonl': [
+        prompt('2026-12-31T23:00:00.000Z', 'Wrap up the release'),
+        reply('2026-12-31T23:01:00.000Z'),
+        prompt('2027-01-01T00:30:00.000Z', 'Keep going'),
+        reply('2027-01-01T00:31:00.000Z', {}, { model: 'claude-sonnet-5-5' }),
+      ],
+    });
+    const [s] = await sessions(claudeCodeConnector.collect(ctx(h, [])));
+    expect(s).toMatchObject({ prompts: 1, model: 'claude-opus-5-5', modelUses: [{ model: 'claude-opus-5-5', first: '2026-12-31T23:01:00.000Z', uses: 1 }] });
+  });
+
   it("reads a subagent's sidechain as its own session, not as part of yours", async () => {
     const h = home({
       's.jsonl': [prompt('2026-03-02T10:00:00.000Z', 'Add a settings page'), reply('2026-03-02T10:01:00.000Z'), reply('2026-03-02T10:30:00.000Z')],
@@ -508,6 +521,20 @@ describe('Codex app sessions', () => {
     expect(by['rollout-events.jsonl']!.topLevel).not.toBe(false);
     expect(by['rollout-event-auto.jsonl']!.topLevel).toBe(false);
     expect(by['rollout-mixed.jsonl']).toMatchObject({ prompts: 1 });
+  });
+
+  it("counts no prompts or model turns from the next year in a session that runs past New Year's Eve", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-nye-'));
+    const at = (text: string, ts: string) => row('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] }, ts);
+    writeFileSync(join(dir, 'rollout-nye.jsonl'), [
+      row('session_meta', { id: 'nye', timestamp: '2026-12-31T23:00:00Z', cwd: '/w' }, '2026-12-31T23:00:00Z'),
+      row('turn_context', { model: 'gpt-6.1-sol' }, '2026-12-31T23:01:00Z'),
+      at('wrap up the release', '2026-12-31T23:01:00Z'),
+      row('turn_context', { model: 'gpt-6.2-sol' }, '2027-01-01T00:30:00Z'),
+      at('happy new year, keep going', '2027-01-01T00:30:00Z'),
+    ].join('\n') + '\n');
+    const [s] = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    expect(s).toMatchObject({ prompts: 1, model: 'gpt-6.1-sol', modelUses: [{ model: 'gpt-6.1-sol', first: '2026-12-31T23:01:00Z', uses: 1 }] });
   });
 
   it("keeps a subagent's own id and start when its log repeats the parent's session meta", async () => {

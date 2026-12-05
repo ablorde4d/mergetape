@@ -10,11 +10,16 @@ const HOUR = 3_600_000;
 
 export const isTopLevel = (s: AgentSessionEvent) => s.topLevel !== false;
 
-/** [start, end] in ms with the 12-hour cap; null for a session with no end or a bad timestamp. */
+/**
+ * [start, end] in ms with the 12-hour cap, cut at the end of the year it started in (UTC, as sessions
+ * are picked by year), so a session open on New Year's Eve adds none of the next year's time; null for a
+ * session with no end or a bad timestamp.
+ */
 export function span(s: AgentSessionEvent): [number, number] | null {
   if (!s.endedAt) return null;
   const start = Date.parse(s.startedAt);
-  const end = Math.min(Date.parse(s.endedAt), start + MAX_SESSION_HOURS * HOUR);
+  const yearEnd = Date.UTC(new Date(start).getUTCFullYear() + 1, 0, 1);
+  const end = Math.min(Date.parse(s.endedAt), start + MAX_SESSION_HOURS * HOUR, yearEnd);
   return Number.isFinite(start) && Number.isFinite(end) && end > start ? [start, end] : null;
 }
 

@@ -142,9 +142,14 @@ function activeHours(sessions: AgentSessionEvent[]): number {
   return Math.round(ms / 360_000) / 10;
 }
 
-/** Models the sessions used: every one a source lists, or the session's one model, once, at its start. */
-function sessionSightings(sessions: AgentSessionEvent[]): ModelSighting[] {
-  return sessions.flatMap((s) => s.modelUses ?? (s.model ? [{ model: s.model, first: s.startedAt, uses: 1 }] : []));
+/**
+ * Models the sessions used in the year: every one a source lists, or the session's one model, once, at
+ * its start. A model first used after New Year in a session still open then is not this year's debut.
+ */
+function sessionSightings(sessions: AgentSessionEvent[], year: number): ModelSighting[] {
+  return sessions
+    .flatMap((s) => s.modelUses ?? (s.model ? [{ model: s.model, first: s.startedAt, uses: 1 }] : []))
+    .filter((u) => u.first.startsWith(String(year)));
 }
 
 function sessionStats(sessions: AgentSessionEvent[]): YearStats['agentSessions'] {
@@ -318,7 +323,7 @@ export function computeStats(input: {
     remixes: mine.filter((c) => isRevert(c.subject)).length,
     openingClosing: openingClosing(mine),
     // Sessions are kept by their UTC year, so one from the first hours of 1 January UTC can fall on 31 December locally: it debuts on 1 January.
-    modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions), ...(input.modelUses ?? [])]).map((d) =>
+    modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions, input.year), ...(input.modelUses ?? [])]).map((d) =>
       d.date < `${input.year}-01-01` ? { ...d, date: `${input.year}-01-01` } : d,
     ),
     orchestra: topPeak ? { top: topPeak, all: allPeak } : null,

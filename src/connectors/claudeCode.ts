@@ -58,6 +58,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     const shas = new Map<string, Set<string>>();
     const sidechains = new Set<string>();
     const firsts = new Map<string, string>();
+    const nextYear = String(ctx.year + 1);
     let skipped = 0;
     let unreadable = 0;
     for (const file of files) {
@@ -78,7 +79,8 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
             const found = [...commitShasIn(toolResultText(row)), ...(str(commit?.sha) ? [str(commit?.sha)!] : [])];
             if (found.length) addShas(shas.get(id) ?? shas.set(id, new Set()).get(id)!, found);
             const text = promptText(row);
-            if (!text) return;
+            // A session still open at New Year: prompts after midnight belong to the next year.
+            if (!text || ts >= nextYear) return;
             const p = prompts.get(id) ?? { count: 0, first: null, firstAt: ts, branch: null };
             p.count++;
             if (p.first === null || ts < p.firstAt) {
@@ -108,7 +110,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
             if (msgId === null) a.tokens += out;
             else a.byMessage.set(msgId, Math.max(out, a.byMessage.get(msgId) ?? 0));
           } else if (msgId !== null && !repeat) a.byMessage.set(msgId, 0);
-          if (model && !model.startsWith('<') && !repeat) {
+          if (model && !model.startsWith('<') && !repeat && ts < nextYear) {
             const m = a.models.get(model);
             if (!m) a.models.set(model, { uses: 1, first: ts });
             else {
