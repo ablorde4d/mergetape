@@ -274,15 +274,26 @@ describe('card copy', () => {
     expect(byId(st).reviews).toBeUndefined();
   });
 
-  it('musician: the artist, and the two runners-up with their scores, or archetypes with --no-artists', () => {
+  it('musician: the artist, and explained runners-up with % match, or archetypes with --no-artists', () => {
     expect(c.musician).toMatchObject({ big: 'Daft Punk', caption: 'Humans and robots, making the record together.' });
     expect(c.musician!.lines).toEqual([{ accent: 'archetype', text: 'The Human-Robot Duo' }, { accent: 'with a touch of', text: 'Quincy Jones' }]);
     expect(c.musician!.visual).toEqual({
-      kind: 'meters', rows: [{ label: 'Quincy Jones', value: 1.1 / 1.25, note: '1.10×' }, { label: 'The Weeknd', value: 1.02 / 1.25, note: '1.02×' }],
+      kind: 'meters',
+      title: 'RUNNERS-UP · OTHER STYLES YOUR YEAR MATCHED',
+      rows: [
+        { label: 'Quincy Jones', value: 1.1 / 1.25, note: '88% match', meta: 'The Conductor · 10+ agents running at once' },
+        { label: 'The Weeknd', value: 1.02 / 1.25, note: '82% match', meta: 'The Night Shift · 25%+ commits after midnight' },
+      ],
     });
     const plain = byId(sensitiveStats(), 'full', { artists: false }).musician!;
     expect(plain.big).toBe('The Human-Robot Duo');
-    expect(plain.visual!.kind === 'meters' && plain.visual!.rows[0]!.label).toBe('The Conductor');
+    expect(plain.visual!.kind === 'meters' && plain.visual!.rows[0]).toMatchObject({
+      label: 'The Conductor',
+      meta: '10+ agents running at once',
+    });
+    // Dark sleeves flip the streak footer from "darker is busier" to "brighter is busier".
+    expect(byId(sensitiveStats(), 'minimal', { genre: 'mixed' }).streak!.footer).toBe('one square a day, darker is busier');
+    expect(byId(sensitiveStats(), 'minimal', { genre: 'hiphop' }).streak!.footer).toBe('one square a day, brighter is busier');
   });
 
   it('visuals: monthly bars, the week around the hit, the 24-hour clock, the orchestra, studio time, the opus weeks', () => {

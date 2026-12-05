@@ -285,11 +285,42 @@ export function computeStats(input: {
   const peakDay = biggestDay(mine);
   const perActiveDay = days.size ? total / days.size : 0;
   const prefixed = 100 - prefixPct('other');
+  const prefixedCommits = Math.round((withFiles.length * prefixed) / 100);
   const minutes = topSessions.map(span).filter((x): x is [number, number] => x !== null).map(([a, b]) => (b - a) / 60_000);
   const prompts = topSessions.map((s) => s.prompts).filter((p): p is number => typeof p === 'number');
   const perAgent = new Map<string, number>();
   for (const s of topSessions) bump(perAgent, s.agent);
   const weekend = mine.filter((c) => [0, 6].includes(new Date(`${localDate(c.authoredAt)}T00:00:00Z`).getUTCDay())).length;
+
+  const roles = bandRoles(input.sessions);
+  const opus = magnumOpus(mine, input.sessions);
+  const opusTicket = opus ? input.tickets?.all.find((t) => t.key === opus.key) : undefined;
+  if (opus && opusTicket?.title) opus.title = opusTicket.title;
+  if (opus && opusTicket?.project) opus.project = opusTicket.project;
+  if (opus && opusTicket && !opusTicket.completed) opus.open = true;
+
+  const factory = factoryStats(input.sessions);
+  const streak = streakOf([...days.keys()].sort());
+  const elapsed = daysElapsed(input.year, now);
+  const monthlyCounts = monthly(mine);
+  const hourlyCounts = hourly(mine);
+  const reverts = mine.filter((c) => isRevert(c.subject)).length;
+  const rankedAgents = ranked(agents);
+  const rankedRepos = ranked(repos);
+  const tStats = input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null;
+
+  const factoryKnownHours = factory ? factory.you.hours + factory.agent.hours + factory.auto.hours : 0;
+  const factoryAutoShare = factory && factoryKnownHours > 0 ? (factory.agent.hours + factory.auto.hours) / factoryKnownHours : 0;
+  const classifiedSessions = roles.reduce((n, r) => n + r.sessions, 0);
+  const planRoleShare = classifiedSessions > 0 ? roles.reduce((n, r) => n + (r.shares.plan / 100) * r.sessions, 0) / classifiedSessions : 0;
+  const agentCommitTotal = rankedAgents.reduce((n, [, c]) => n + c, 0);
+  const topAgentShare = agentCommitTotal > 0 ? rankedAgents[0]![1] / agentCommitTotal : 0;
+  const ownHourlyTotal = hourlyCounts.reduce((n, c) => n + c, 0);
+  const morningShare = ownHourlyTotal > 0 ? (hourlyCounts[5]! + hourlyCounts[6]! + hourlyCounts[7]! + hourlyCounts[8]!) / ownHourlyTotal : 0;
+  const q4Share = share((monthlyCounts[9] ?? 0) + (monthlyCounts[10] ?? 0) + (monthlyCounts[11] ?? 0));
+  const langTotal = [...languages.values()].reduce((n, c) => n + c, 0);
+  const meaningfulLanguages = langTotal > 0 ? [...languages.values()].filter((c) => c / langTotal >= 0.05).length : 0;
+
   const musicianInput: MusicianInput = {
     agentShare: share(commits.withAgents + commits.agentAuthored),
     peakAgents: topPeak?.peak ?? 0,
@@ -297,7 +328,7 @@ export function computeStats(input: {
     commits: total,
     reworkShare: (prefixPct('fix') + prefixPct('refactor') + prefixPct('revert')) / 100,
     nightShare: share(owl?.commits ?? 0),
-    activeShare: days.size / daysElapsed(input.year, now),
+    activeShare: days.size / elapsed,
     surpriseRatio: peakDay && perActiveDay ? peakDay.commits / perActiveDay : 0,
     medianSessionMinutes: median(minutes),
     medianPrompts: median(prompts),
@@ -307,40 +338,60 @@ export function computeStats(input: {
     docsShare: prefixed > 0 ? prefixPct('docs') / prefixed : 0,
     commitsPerActiveDay: perActiveDay,
     weekendShare: share(weekend),
+    factoryAutoShare,
+    factoryKnownHours,
+    sessionCount: topSessions.length,
+    planRoleShare,
+    classifiedSessions,
+    topAgentShare,
+    morningShare,
+    longestStreak: streak?.days ?? 0,
+    q4Share,
+    daysElapsed: elapsed,
+    deleteRatio: input.lines && input.lines.written > 0 ? input.lines.deleted / input.lines.written : null,
+    linesTouched: input.lines ? input.lines.written + input.lines.deleted : 0,
+    prefixedCommits,
+    featShare: prefixed > 0 ? prefixPct('feat') / prefixed : 0,
+    infraShare: prefixed > 0 ? (prefixPct('chore') + prefixPct('ci') + prefixPct('build')) / prefixed : 0,
+    perfShare: prefixed > 0 ? prefixPct('perf') / prefixed : 0,
+    reverts,
+    meaningfulLanguages,
+    repoCount: repoKeys.size,
+    topRepoShare: total > 0 && rankedRepos.length ? rankedRepos[0]![1] / total : 1,
+    opusWeeks: opus?.weeks ?? 0,
+    opusShare: share(opus?.commits ?? 0),
+    opusCommits: opus?.commits ?? 0,
+    reviewsGiven: input.reviews?.given ?? null,
+    bSides: input.bSides ?? null,
+    ticketsShipped: tStats?.completed ?? null,
+    ticketMedianDays: tStats?.medianDays ?? null,
   };
   const musician = matchMusician(musicianInput);
-
-  const roles = bandRoles(input.sessions);
-  const opus = magnumOpus(mine, input.sessions);
-  const opusTicket = opus ? input.tickets?.all.find((t) => t.key === opus.key) : undefined;
-  if (opus && opusTicket?.title) opus.title = opusTicket.title;
-  if (opus && opusTicket?.project) opus.project = opusTicket.project;
-  if (opus && opusTicket && !opusTicket.completed) opus.open = true;
 
   const busiest = [...months].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
 
   return {
     year: input.year,
     commits,
-    agentsCredited: ranked(agents).map(([a]) => a),
+    agentsCredited: rankedAgents.map(([a]) => a),
     topModels,
     activeDays: days.size,
-    longestStreak: streakOf([...days.keys()].sort()),
+    longestStreak: streak,
     busiestMonth: busiest ? { month: Number(busiest[0]), commits: busiest[1] } : null,
     latestNight,
     topLanguages: ranked(languages).slice(0, TOP).map(([language, n]) => ({ language, commits: n })),
     topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
-    repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
+    repos: rankedRepos.map(([name, n]) => ({ name, commits: n })),
     repoCount: repoKeys.size,
     agentSessions: sessionStats(topSessions),
     minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
-    daysElapsed: daysElapsed(input.year, now),
+    daysElapsed: elapsed,
     biggestDay: peakDay,
     goldenHour: goldenHour(mine),
     nightOwl: owl,
     weeklyGrid: weeklyGrid(input.year, days),
     genre,
-    remixes: mine.filter((c) => isRevert(c.subject)).length,
+    remixes: reverts,
     openingClosing: openingClosing(mine),
     // Sessions are kept by their UTC year, so one from the first hours of 1 January UTC can fall on 31 December locally: it debuts on 1 January.
     modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions, input.year), ...(input.modelUses ?? [])]).map((d) =>
@@ -350,7 +401,7 @@ export function computeStats(input: {
     studioTime: input.sessions.length
       ? { topHours: summedHours(topSessions), allHours: subagentsKnown ? summedHours(input.sessions) : null }
       : null,
-    factory: factoryStats(input.sessions),
+    factory,
     prompts: promptStats(topSessions, input.year, now),
     lines: input.lines ?? null,
     bSides: input.bSides ?? null,
@@ -358,7 +409,7 @@ export function computeStats(input: {
     bandRoles: roles,
     bandGuests: bandGuests(input.sessions, roles),
     magnumOpus: opus,
-    tickets: input.tickets ? ticketStats(input.tickets.mine, input.year, mine, input.sessions) : null,
+    tickets: tStats,
     reviews: input.reviews ?? null,
     projects: projectStats(mine, {
       withFiles,
@@ -367,10 +418,10 @@ export function computeStats(input: {
     }),
     musician,
     musicianScores: musicianScores(musicianInput),
-    monthly: monthly(mine),
-    hourly: hourly(mine),
+    monthly: monthlyCounts,
+    hourly: hourlyCounts,
     biggestWeek: peakDay ? weekAround(mine, peakDay.date) : [],
-    agentCommits: ranked(agents).map(([agent, n]) => ({ agent, commits: n })),
+    agentCommits: rankedAgents.map(([agent, n]) => ({ agent, commits: n })),
     caveats: caveatLines(input.caveats, 'full'),
   };
 }
