@@ -37,6 +37,31 @@ describe('creditFromSessions', () => {
     expect(r.commits[0]).toMatchObject({ agents: ['Codex'] });
   });
 
+  it('a commit command is evidence only near the commit: the same subject months later is not', () => {
+    const march = (id: string, agent: string, day: string) => session(id, agent, `2026-03-${day}T10:00:00Z`, `2026-03-${day}T11:00:00Z`, 'other');
+    const november = commit({ subject: 'Fix tests.', authoredAt: '2026-11-20T09:00:00Z' });
+    // Carried by the session itself (Codex logs, export files), or read from the archive per session.
+    const carried = { ...march('cx3', 'Codex', '01'), commitSubjects: [subjectKey('fix tests')] };
+    expect(creditFromSessions([november], [carried], new Map()).commits[0]).toMatchObject({ mode: 'solo', agents: [] });
+    expect(creditFromSessions([november], [march('cx3', 'Codex', '01')], ran('cx3', 'fix tests')).commits[0]).toMatchObject({ mode: 'solo', agents: [] });
+    // Two agents ran it in spring: still nothing to say about a commit in November with no session open.
+    const two = creditFromSessions([november], [carried, { ...march('cl3', 'Claude', '02'), commitSubjects: [subjectKey('fix: tests')] }], new Map());
+    expect(two.commits[0]).toMatchObject({ mode: 'solo', agents: [] });
+    expect(two.unclear).toBe(0);
+    // A signed commit is not also credited to an agent that ran the same words months before.
+    const signed = commit({ subject: 'Fix tests.', authoredAt: '2026-11-20T09:00:00Z', mode: 'with-agent', agents: ['Claude'] });
+    expect(creditFromSessions([signed], [carried], new Map())).toMatchObject({ alsoCredited: 0 });
+  });
+
+  it('a commit command still counts within a day of its session: another machine, a clock a few hours off', () => {
+    const ranIt = { ...session('cx4', 'Codex', '2026-05-01T08:00:00Z', '2026-05-01T09:00:00Z', 'elsewhere'), commitSubjects: [subjectKey('fix: Handle the empty list')] };
+    const at = (authoredAt: string) => creditFromSessions([commit({ authoredAt })], [ranIt], new Map()).commits[0]!.agents;
+    expect(at('2026-05-02T08:30:00Z')).toEqual(['Codex']);
+    expect(at('2026-04-30T09:00:00Z')).toEqual(['Codex']);
+    expect(at('2026-05-02T09:30:00Z')).toEqual([]);
+    expect(at('2026-04-30T07:30:00Z')).toEqual([]);
+  });
+
   it('leaves it unnamed when two agents ran the same commit subject', () => {
     const subjects = new Map([['cx', new Set([subjectKey('fix: Handle the empty list')])], ['cl', new Set([subjectKey('fix: Handle the empty list')])]]);
     expect(creditFromSessions([commit()], [codex, claude], subjects).commits[0]!.agents).toEqual([]);
