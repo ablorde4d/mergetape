@@ -217,6 +217,17 @@ describe('agentsviewConnector', () => {
     expect(b).not.toHaveProperty('gitBranch');
   });
 
+  it('never reads a cost field as a model, nor weighs models by it', async () => {
+    const at = { agent: 'codex', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' };
+    const rows = [
+      { id: 'a', ...at, model_usage: { 'gpt-5-codex': { output_tokens: 80 }, cost: 120.5 } },
+      { id: 'b', ...at, model_usage: { 'gpt-5-codex': { input_tokens: 10, cost: 500 }, 'gpt-6.1-sol': { input_tokens: 100, cost: 1 } } },
+      { id: 'c', ...at, model_usage: [{ model: 'gpt-5-codex', input_tokens: 10, cost: 500 }, { model: 'gpt-6.1-sol', input_tokens: 100, cost: 1 }] },
+    ];
+    const out = await sessions(agentsviewConnector(async () => rows.map((r) => JSON.stringify(r)).join('\n')).collect(ctx(HOME, [])));
+    expect(out.map((s) => s.model)).toEqual(['gpt-5-codex', 'gpt-6.1-sol', 'gpt-6.1-sol']);
+  });
+
   it('returns nothing and no caveat when agentsview is not installed', async () => {
     const caveats: string[] = [];
     expect(await agentsviewConnector(async () => null).collect(ctx(HOME, caveats))).toEqual([]);
