@@ -45,6 +45,17 @@ describe('sessionsFromCommitLinks', () => {
   });
 });
 
+describe('band roles with commit-link sessions', () => {
+  it('sessions with no known first prompt never make a band-role row, however many there are', () => {
+    const sessions = sessionsFromCommitLinks(
+      Array.from({ length: 12 }, (_, i) => commit({ sha: `s${i}`, authoredAt: `2026-05-${String(i + 1).padStart(2, '0')}T12:00:00Z`, claudeSessions: [`session_N${i}`] })),
+    );
+    const st = computeStats({ year: 2026, commits: [], sessions, caveats: [] });
+    expect(st.bandRoles).toEqual([]);
+    expect(st.bandGuests).toEqual([{ agent: 'Claude', sessions: 12 }]);
+  });
+});
+
 describe('dedupeSessions with commit-link sessions', () => {
   const file: AgentSessionEvent = {
     kind: 'agent_session', source: 'file', agent: 'Claude', sessionId: 'cse_X', startedAt: '2026-05-01T09:00:00Z',

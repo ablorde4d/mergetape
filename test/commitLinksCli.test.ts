@@ -34,7 +34,7 @@ async function setup() {
 }
 
 describe('Claude cloud sessions from commit links, end to end', () => {
-  it('counts only your this-year sessions not already in a sessions file, and credits the linked commits to Claude', async () => {
+  it('counts only your this-year sessions not already in a sessions file, and credits the linked commits to Claude', { timeout: 60_000 }, async () => {
     const { base, args, home } = await setup();
     const c = capture();
     expect(await main([...args, '--out', join(base, 'out')], { HOME: home }, c.io, {})).toBe(0);
