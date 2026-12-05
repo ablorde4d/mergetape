@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { useTimeZone } from './helpers/timeZone.js';
 import { canonicalModel, isKnownModelLabel, makerOf, mergeDebuts, MIN_KNOWN_MODEL_USES, MIN_MODEL_USES } from '../src/models.js';
 
 describe('canonicalModel', () => {
@@ -118,5 +119,16 @@ describe('mergeDebuts', () => {
 
   it('skips rows without a usable date', () => {
     expect(mergeDebuts([{ model: 'gpt-5.5', first: 'yesterday', uses: 100 }])).toEqual([]);
+  });
+});
+
+describe('mergeDebuts in the local time zone', () => {
+  useTimeZone('America/Chicago');
+
+  it('dates a debut by the local day: a session opened in the early UTC hours debuts the evening before', () => {
+    // 03:30 UTC on 3 March is 21:30 on 2 March in Chicago.
+    expect(mergeDebuts([{ model: 'claude-opus-5-5', first: '2026-03-03T03:30:00Z', uses: 9 }])).toEqual([{ model: 'Claude Opus 5.5', date: '2026-03-02' }]);
+    // A commit trailer's day is already local and is kept as written.
+    expect(mergeDebuts([{ model: 'Claude Opus 5', first: '2026-03-03', uses: 1, signed: true }])).toEqual([{ model: 'Claude Opus 5', date: '2026-03-03' }]);
   });
 });

@@ -4,8 +4,9 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../src/cards.js';
 import { main } from '../src/cli.js';
-import { discoverRepos, findRepos, remoteKey } from '../src/repos.js';
+import { discoverRepos, findRepos, hasYourCommits, remoteKey } from '../src/repos.js';
 import { fullClone, gitIn, makeRepo, type FixtureCommit } from './helpers/fixtureRepo.js';
+import { useTimeZone } from './helpers/timeZone.js';
 
 const ada = { author: 'Ada Example', email: 'ada@example.com' };
 const mine = (date: string, message = 'feat: x'): FixtureCommit => ({ ...ada, date, message, files: { [`${message.length}-${date}.txt`]: '1' } });
@@ -241,5 +242,15 @@ describe('mergetape --repos, end to end', () => {
     expect(await main(['--repos', root, '--year', '2026', '--email', 'nobody@example.com', '--name', 'Nobody', '--no-github', '--no-agents'], {}, none.io, { cwd: join(root, 'app') })).toBe(2);
     expect(none.err).toMatch(/No repository under the --repos folder has a commit of yours in 2026 \(7 repositories found\)/);
     expect(none.err).not.toContain(root);
+  });
+});
+
+describe('hasYourCommits in the local time zone', () => {
+  useTimeZone('America/Chicago');
+
+  it('finds a commit stamped 2027 in UTC that is New Year\'s Eve locally', async () => {
+    const repo = await makeRepo([mine('2027-01-01T03:00:00+00:00')]);
+    expect(await hasYourCommits(repo, 2026, ['ada@example.com'])).toBe(true);
+    expect(await hasYourCommits(repo, 2027, ['ada@example.com'])).toBe(false);
   });
 });

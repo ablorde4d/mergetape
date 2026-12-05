@@ -1,7 +1,7 @@
 import type { AttributedCommit } from './attribute.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import {
-  biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localTime, minutesPerCommit, monthly, nightOwl,
+  biggestDay, genreOf, goldenHour, hourly, isRevert, localDate, localHour, localTime, minutesPerCommit, monthly, nightOwl,
   openingClosing, trailerSightings, weekAround, weeklyGrid, type Moment, type Prefix,
 } from './commitStats.js';
 import type { AgentSessionEvent } from './events.js';
@@ -224,8 +224,8 @@ export function computeStats(input: {
     bump(repos, c.repo);
     repoKeys.add(c.repoKey ?? c.repo);
 
-    // Agent-authored commits carry the agent's clock (usually UTC), not yours, so they can't say how late you worked.
-    const hour = Number(c.authoredAt.slice(11, 13));
+    // Agent-authored commits were written by the agent, so they can't say how late you worked.
+    const hour = localHour(c.authoredAt);
     if (c.mode !== 'agent-authored' && hour >= 0 && hour < 5) {
       const t = localTime(c.authoredAt);
       if (!latestNight || t > latestNight.localTime) latestNight = { localTime: t, date, repo: c.repo, sha: c.sha };
@@ -317,7 +317,10 @@ export function computeStats(input: {
     genre,
     remixes: mine.filter((c) => isRevert(c.subject)).length,
     openingClosing: openingClosing(mine),
-    modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions), ...(input.modelUses ?? [])]),
+    // Sessions are kept by their UTC year, so one from the first hours of 1 January UTC can fall on 31 December locally: it debuts on 1 January.
+    modelDebuts: mergeDebuts([...trailerSightings(mine), ...sessionSightings(input.sessions), ...(input.modelUses ?? [])]).map((d) =>
+      d.date < `${input.year}-01-01` ? { ...d, date: `${input.year}-01-01` } : d,
+    ),
     orchestra: topPeak ? { top: topPeak, all: allPeak } : null,
     studioTime: input.sessions.length
       ? { topHours: summedHours(topSessions), allHours: subagentsKnown ? summedHours(input.sessions) : null }

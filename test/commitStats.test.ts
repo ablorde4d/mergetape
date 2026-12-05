@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AttributedCommit } from '../src/attribute.js';
 import {
-  biggestDay, genreOf, goldenHour, isRevert, minutesPerCommit, nightOwl, openingClosing, prefixOf, trailerSightings, weeklyGrid,
+  biggestDay, genreOf, goldenHour, isRevert, minutesPerCommit, monthly, nightOwl, openingClosing, prefixOf, trailerSightings, weeklyGrid,
 } from '../src/commitStats.js';
 import { readCommits } from '../src/connectors/git.js';
 import { computeStats } from '../src/stats.js';
 import { makeRepo } from './helpers/fixtureRepo.js';
+import { useTimeZone } from './helpers/timeZone.js';
 
 let n = 0;
 function ac(authoredAt: string, over: Partial<AttributedCommit> = {}): AttributedCommit {
@@ -42,39 +43,58 @@ describe('prefixOf / isRevert', () => {
 });
 
 describe('commit-level stats', () => {
+  // Days and hours are the machine's own (America/Chicago here: -06:00, -05:00 from 8 March), whatever offset a commit was stamped with.
+  useTimeZone('America/Chicago');
   const commits = [
-    ac('2026-01-01T00:30:00-05:00', { subject: 'chore: first' }),
-    ac('2026-03-10T10:00:00+00:00', { subject: 'fix: a' }),
-    ac('2026-03-10T10:20:00+00:00', { subject: 'fix: b', ...agentAuthored }),
-    ac('2026-03-11T22:00:00+00:00', { subject: 'Revert "fix: a"' }),
-    ac('2026-03-11T03:00:00+09:00', { subject: 'feat: night', models: ['Claude Opus 5.5'], mode: 'with-agent', agents: ['Claude'] }),
-    ac('2026-04-01T02:00:00+00:00', { subject: 'revert: oops', ...agentAuthored }),
-    ac('2026-12-31T23:59:00+14:00', { subject: 'docs: last', models: ['Claude Opus 5'], mode: 'with-agent', agents: ['Claude'] }),
+    ac('2026-01-01T00:30:00-06:00', { subject: 'chore: first' }),
+    ac('2026-03-10T15:00:00+00:00', { subject: 'fix: a' }),
+    ac('2026-03-10T15:20:00+00:00', { subject: 'fix: b', ...agentAuthored }),
+    ac('2026-03-12T03:00:00+00:00', { subject: 'Revert "fix: a"' }),
+    ac('2026-03-11T03:00:00-05:00', { subject: 'feat: night', models: ['Claude Opus 5.5'], mode: 'with-agent', agents: ['Claude'] }),
+    ac('2026-04-01T07:00:00+00:00', { subject: 'revert: oops', ...agentAuthored }),
+    ac('2026-12-31T23:59:00-06:00', { subject: 'docs: last', models: ['Claude Opus 5'], mode: 'with-agent', agents: ['Claude'] }),
   ];
 
   it('biggest day by local date, ties to the earliest', () => {
     expect(biggestDay(commits)).toEqual({ date: '2026-03-10', commits: 2 });
-    expect(biggestDay([ac('2026-05-02T10:00:00Z'), ac('2026-05-01T10:00:00Z')])).toEqual({ date: '2026-05-01', commits: 1 });
+    expect(biggestDay([ac('2026-05-02T10:00:00-05:00'), ac('2026-05-01T10:00:00-05:00')])).toEqual({ date: '2026-05-01', commits: 1 });
     expect(biggestDay([])).toBeNull();
   });
 
-  it('golden hour counts own-authored commits only, ties to the earliest hour', () => {
+  it('puts a UTC-stamped commit from the early UTC hours on the previous local day', () => {
+    // 03:30 and 04:00 UTC on 3 March are 21:30 and 22:00 on 2 March in Chicago.
+    const day = [
+      ac('2026-03-03T03:30:00+00:00', agentAuthored),
+      ac('2026-03-03T04:00:00+00:00', agentAuthored),
+      ac('2026-03-03T10:00:00-06:00'),
+    ];
+    expect(biggestDay(day)).toEqual({ date: '2026-03-02', commits: 2 });
+    // 1 April 02:00 UTC is 31 March local: a March commit.
+    expect(monthly([ac('2026-04-01T02:00:00+00:00', agentAuthored)])[2]).toBe(1);
+    expect(trailerSightings([ac('2026-03-03T03:30:00+00:00', { models: ['Claude Opus 5'] })])[0]!.first).toBe('2026-03-02');
+  });
+
+  it('golden hour counts own-authored commits only, by the local hour, ties to the earliest hour', () => {
     expect(goldenHour(commits)).toEqual({ hour: 0, commits: 1 });
-    expect(goldenHour([ac('2026-05-01T10:00:00Z'), ac('2026-05-01T10:30:00Z'), ac('2026-05-01T09:00:00Z'), ac('2026-05-02T10:00:00Z', agentAuthored)])).toEqual({ hour: 10, commits: 2 });
+    // 15:00 UTC is 10:00 in Chicago in May, the same hour as the commit stamped 10:30 -05:00.
+    expect(goldenHour([ac('2026-05-01T15:00:00Z'), ac('2026-05-01T10:30:00-05:00'), ac('2026-05-01T14:00:00Z'), ac('2026-05-02T16:00:00Z', agentAuthored)])).toEqual({ hour: 10, commits: 2 });
     expect(goldenHour([ac('2026-05-01T10:00:00Z', agentAuthored)])).toBeNull();
   });
 
   it('night owl: own-authored commits at local hours 0–4, share of all counted commits', () => {
-    // 00:30 and 03:00 (local) count; the agent-authored 02:00 does not.
+    // 00:30 and 03:00 (local) count; the agent-authored 02:00 does not; the Revert at 03:00 UTC is 22:00 local.
     expect(nightOwl(commits)).toEqual({ commits: 2, pct: 29 });
+    // 07:30 UTC is 02:30 in Chicago.
+    expect(nightOwl([ac('2026-05-02T07:30:00Z')])).toEqual({ commits: 1, pct: 100 });
     expect(nightOwl([])).toBeNull();
   });
 
   it('first and last by instant, shown in local date and time', () => {
     const oc = openingClosing(commits)!;
     expect(oc.opening).toEqual({ date: '2026-01-01', time: '00:30', subject: 'chore: first' });
-    // +14:00 makes this 09:59 UTC on Dec 31, still the latest instant of the set.
     expect(oc.closing).toEqual({ date: '2026-12-31', time: '23:59', subject: 'docs: last' });
+    const utc = openingClosing([ac('2026-06-01T12:00:00-05:00'), ac('2027-01-01T03:00:00+00:00', { subject: 'chore: nye' })])!;
+    expect(utc.closing).toEqual({ date: '2026-12-31', time: '21:00', subject: 'chore: nye' });
     expect(openingClosing([])).toBeNull();
   });
 
@@ -134,22 +154,27 @@ describe('weeklyGrid', () => {
 });
 
 describe('computeStats wiring and git subjects', () => {
-  it('reads commit subjects from git, keeping year edges by local date', async () => {
+  useTimeZone('America/Chicago');
+
+  it('reads commit subjects from git, keeping year edges by the local date', async () => {
     const repo = await makeRepo([
-      { author: 'Ada Example', email: 'ada@example.com', date: '2025-12-31T23:30:00-05:00', message: 'fix: before the year in UTC terms\n\nbody', files: { a: '1' } },
-      { author: 'Ada Example', email: 'ada@example.com', date: '2026-01-01T00:10:00+01:00', message: 'feat: EX-1 opening', files: { b: '1' } },
-      { author: 'Ada Example', email: 'ada@example.com', date: '2026-12-31T23:50:00-08:00', message: 'Revert "feat: EX-1 opening"', files: { c: '1' } },
-      { author: 'Ada Example', email: 'ada@example.com', date: '2027-01-01T00:05:00+00:00', message: 'docs: next year', files: { d: '1' } },
+      // 03:00 UTC on 1 January is 21:00 on 31 December in Chicago: last year.
+      { author: 'Ada Example', email: 'ada@example.com', date: '2026-01-01T03:00:00+00:00', message: 'fix: before the year locally\n\nbody', files: { a: '1' } },
+      { author: 'Ada Example', email: 'ada@example.com', date: '2026-01-01T00:10:00-06:00', message: 'feat: EX-1 opening', files: { b: '1' } },
+      { author: 'Ada Example', email: 'ada@example.com', date: '2026-12-31T23:50:00-06:00', message: 'Revert "feat: EX-1 opening"', files: { c: '1' } },
+      // Stamped 2027 in UTC, still New Year's Eve locally.
+      { author: 'Ada Example', email: 'ada@example.com', date: '2027-01-01T03:00:00+00:00', message: 'chore: nye in UTC terms', files: { d: '1' } },
+      { author: 'Ada Example', email: 'ada@example.com', date: '2027-01-01T06:30:00+00:00', message: 'docs: next year', files: { e: '1' } },
     ]);
     const events = await readCommits(repo, 2026, () => {});
-    expect(events.map((e) => e.subject).sort()).toEqual(['Revert "feat: EX-1 opening"', 'feat: EX-1 opening']);
+    expect(events.map((e) => e.subject).sort()).toEqual(['Revert "feat: EX-1 opening"', 'chore: nye in UTC terms', 'feat: EX-1 opening']);
   });
 
   it('computeStats exposes the new fields', () => {
     const s = computeStats({
       year: 2026,
       now: new Date('2027-01-05T00:00:00Z'),
-      commits: [ac('2026-03-10T01:00:00Z', { subject: 'revert: x' }), ac('2026-03-10T11:00:00Z', { subject: 'fix: y' })],
+      commits: [ac('2026-03-10T01:00:00-05:00', { subject: 'revert: x' }), ac('2026-03-10T11:00:00-05:00', { subject: 'fix: y' })],
       sessions: [],
       caveats: [],
     });
@@ -169,20 +194,23 @@ describe('computeStats wiring and git subjects', () => {
       year: 2026,
       now: new Date('2027-01-05T00:00:00Z'),
       commits: [
-        ac('2026-01-01T03:00:00+01:00'),
+        ac('2026-01-01T03:00:00-06:00'),
         ac('2026-03-08T23:00:00-05:00', claude),
-        ac('2026-03-10T01:00:00Z', claude),
-        ac('2026-03-10T11:00:00Z', { mode: 'with-agent', agents: ['Claude', 'Codex'] }),
-        ac('2026-03-12T11:00:00Z'),
-        ac('2026-12-31T22:00:00Z', { mode: 'agent-authored', agents: ['Codex'] }),
+        // UTC stamps: 01:00 and 11:00 on 10 March in Chicago.
+        ac('2026-03-10T06:00:00Z', claude),
+        ac('2026-03-10T16:00:00Z', { mode: 'with-agent', agents: ['Claude', 'Codex'] }),
+        ac('2026-03-12T11:00:00-05:00'),
+        // 21:00 on 31 March locally: a March commit at hour 21.
+        ac('2026-04-01T02:00:00Z'),
+        ac('2026-12-31T22:00:00-06:00', { mode: 'agent-authored', agents: ['Codex'] }),
       ],
       sessions: [],
       caveats: [],
     });
-    expect(s.monthly).toEqual([1, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
-    // Own-authored commits by local hour; the agent-authored one carries the agent's clock.
+    expect(s.monthly).toEqual([1, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    // Own-authored commits by local hour; the agent-authored one doesn't count.
     expect(s.hourly).toHaveLength(24);
-    expect([s.hourly[1], s.hourly[3], s.hourly[11], s.hourly[23], s.hourly[22]]).toEqual([1, 1, 2, 1, 0]);
+    expect([s.hourly[1], s.hourly[3], s.hourly[11], s.hourly[21], s.hourly[23], s.hourly[22]]).toEqual([1, 1, 2, 1, 1, 0]);
     expect(s.biggestWeek).toEqual([
       { date: '2026-03-07', commits: 0 }, { date: '2026-03-08', commits: 1 }, { date: '2026-03-09', commits: 0 },
       { date: '2026-03-10', commits: 2 }, { date: '2026-03-11', commits: 0 }, { date: '2026-03-12', commits: 1 }, { date: '2026-03-13', commits: 0 },

@@ -380,7 +380,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |
 | `hours-with` | Hours with your agents | sessions | hours with at least one session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every session's duration added up, as years of round-the-clock work (hours ÷ 8,766) | minimal |
-| `discography` | Models on your record | git, agent sessions | every model's first commit or session of the year, one dot each on the year, coloured and counted by maker (Claude, OpenAI, Google, open models, other), with the five newest listed. Models only sessions used need 20 messages or turns; one that signed a commit always counts. With agentsview, one extra read of its messages, made only when this card is shown | minimal |
+| `discography` | Models on your record | git, agent sessions | every model's first commit or session of the year, one dot each on the year, coloured and counted by maker (Claude, OpenAI, Google, open models, other), with the five newest listed. A model only sessions used needs 5 uses (messages or turns) if it is a named public model (Claude, OpenAI, Gemini, open models), 20 for any other name; one that signed a commit always counts. With agentsview, one extra read of its messages, made only when this card is shown | minimal |
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known: its typical (median) session length and prompts, and the share of first prompts that read as plan, build, fix, review or test. Agents with fewer get a line of their own ("also on the record: Antigravity (8 sessions)"). Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave; prompt text never does | minimal (agents outside the built-in list from standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
@@ -478,6 +478,10 @@ from when). Prices are in [`src/pricing.json`](src/pricing.json), per million to
   OpenAI <https://developers.openai.com/api/docs/pricing> and Google <https://aistudio.google.com/docs/pricing>.
 - Models with a long-prompt rate are priced per request at the long rate once the prompt passes the
   model's own threshold.
+- Codex sessions are read from the same rollout files as the session cards, `.zst` included. A session
+  spread over several files (resumed or copied) counts once: repeated token counters are not added twice.
+  Each turn is priced at the model in force for that turn, at the long-prompt rate only when that turn's
+  prompt passes the threshold.
 - OpenAI and Google list no cache-write price, so cache writes for their models are priced at the input
   rate. Models not in the list count as unpriced: the card says "excludes N unpriced models". Prices are
   never guessed.
@@ -572,10 +576,17 @@ Nothing is written anywhere except the output folder. There is no telemetry.
    A signed commit whose ID another agent printed, or whose exact commit command another agent
    ran, credits that agent too. Who
    happened to be running at the time is never enough on its own.
-6. The year is cut on each commit's own author date and time zone, never on when it reached the branch:
-   a commit at 23:30 on 31 December in New York belongs to that year, and so does one written in December
-   and merged in March. Golden hour and after hours use the commit's own clock, and only commits you
-   wrote yourself (alone or with an agent co-author): an agent's own commits carry its clock, usually UTC.
+6. Days, months and hours are your local time: the time zone of the machine running mergetape (set
+   `TZ`, e.g. `TZ=America/Chicago`, to use another). Each commit's author date is read as an instant and
+   converted, so an agent or cloud commit stamped in UTC (+00:00) lands on the same day as your own: in
+   Chicago, a commit at 03:30 UTC on 3 March counts on 2 March. This applies to which year a commit
+   belongs to, the biggest day, the monthly chart, the streak, golden hour, after hours, the opening and
+   closing commits, model debut dates and session days alike. Agent sessions are still kept or left out
+   of the year by their UTC start; a model that debuts in one from the first hours of 1 January UTC is
+   placed on 1 January. A commit's year is its author date, never when it reached the branch: one
+   written in December and merged in March counts in December. Golden
+   hour and after hours count only commits you wrote yourself (alone or with an agent co-author), not an
+   agent's own commits.
 
 ### Caveats
 

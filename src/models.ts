@@ -1,3 +1,5 @@
+import { localDate } from './localTime.js';
+
 /** Who made a model, for the discography's colours and per-maker counts. */
 export const MAKERS = ['Claude', 'OpenAI', 'Google', 'open models', 'other'] as const;
 export type Maker = (typeof MAKERS)[number];
@@ -158,7 +160,7 @@ export function mergeDebuts(sightings: Iterable<ModelSighting>): { model: string
   for (const s of sightings) {
     // A trailer is a model name someone wrote on purpose, so it counts even without a version.
     const model = canonicalModel(s.model) ?? (s.signed ? s.model.trim() || null : null);
-    const date = s.first.slice(0, 10);
+    const date = localDate(s.first);
     if (!model || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
     const seen = by.get(model);
     if (!seen) by.set(model, { date, uses: s.uses, signed: !!s.signed });

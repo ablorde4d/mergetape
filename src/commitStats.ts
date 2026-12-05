@@ -17,11 +17,11 @@ export function prefixOf(subject: string): Prefix {
 /** A remix: git's own revert subject ("Revert …") or a conventional `revert:` commit. */
 export const isRevert = (subject: string): boolean => subject.startsWith('Revert ') || subject.startsWith('revert:');
 
-export const localDate = (iso: string) => iso.slice(0, 10);
-export const localTime = (iso: string) => iso.slice(11, 16);
-export const localHour = (iso: string) => Number(iso.slice(11, 13));
+import { localDate, localHour, localMonth, localTime } from './localTime.js';
 
-/** Agent-authored commits carry the agent's clock (usually UTC), not yours, so they say nothing about your hours. */
+export { localDate, localHour, localTime };
+
+/** Agent-authored commits were written by the agent, not you, so they say nothing about your hours. */
 const ownAuthored = (commits: AttributedCommit[]) => commits.filter((c) => c.mode !== 'agent-authored');
 
 const pct = (part: number, whole: number) => (whole === 0 ? 0 : Math.round((part / whole) * 100));
@@ -51,7 +51,7 @@ export function biggestDay(commits: AttributedCommit[]): { date: string; commits
 /** Counted commits per calendar month (local date), January first. */
 export function monthly(commits: AttributedCommit[]): number[] {
   const out = Array<number>(12).fill(0);
-  for (const c of commits) out[Number(localDate(c.authoredAt).slice(5, 7)) - 1]!++;
+  for (const c of commits) out[localMonth(c.authoredAt) - 1]!++;
   return out;
 }
 

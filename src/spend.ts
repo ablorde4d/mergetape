@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadSqlite } from './connectors/agentsviewDb.js';
+import { listCodexRollouts } from './connectors/codex.js';
 import { changedSince, listFiles, num, obj, readJsonl, str } from './connectors/jsonl.js';
 
 type Rates = { input: number; cacheWrite5m: number; cacheWrite1h: number; cacheRead: number; output: number };
@@ -262,29 +263,86 @@ export async function readUsageFromLogs(home: string, year: number): Promise<{ r
   }
   for (const r of messages.values()) add(acc, withLongPrompt(r));
 
-  const cxRoot = join(home, '.codex', 'sessions');
-  const cxListed: string[] = [];
-  for (const y of [year - 1, year, year + 1]) cxListed.push(...(await listFiles(join(cxRoot, String(y)), (n) => n.startsWith('rollout-') && n.endsWith('.jsonl'))));
-  for (const file of (await changedSince(cxListed, year)).files) {
+  // Codex: one rollout per session id, however many files it is spread over (see codexTurns).
+  const rollouts = new Map<string, CodexRollout>();
+  for (const file of await listCodexRollouts(home, year)) {
+    let id: string | null = null;
     let model = '';
-    let start: string | null = null;
-    let total: Record<string, unknown> | null = null;
+    const rollout: CodexRollout = { start: null, counts: [] };
     await readJsonl(file, (row) => {
       const ts = str(row.timestamp);
-      if (ts && start === null) start = ts;
+      if (ts && rollout.start === null) rollout.start = ts;
       const payload = obj(row.payload);
-      if (row.type === 'turn_context') model = str(payload?.model) ?? model;
-      else if (payload?.type === 'token_count') total = obj(obj(payload.info)?.total_token_usage) ?? total;
+      if (row.type === 'session_meta') id = str(payload?.id) ?? id;
+      else if (row.type === 'turn_context') model = str(payload?.model) ?? model;
+      else if (payload?.type === 'token_count') {
+        const info = obj(payload.info);
+        const total = obj(info?.total_token_usage);
+        const last = obj(info?.last_token_usage);
+        // The model in force for this turn: the latest turn context before it.
+        if (total) rollout.counts.push({ ts: ts ?? '', model, total: tokenTotals(total), prompt: last ? num(last.input_tokens) : null });
+      }
     }).catch(() => null);
-    const t = total as Record<string, unknown> | null;
-    const s = start as string | null;
-    if (!t || !s || s.slice(0, 4) !== prefix) continue;
-    seen(s);
-    // OpenAI reports cached tokens as part of input.
-    const cached = num(t.cached_input_tokens) ?? 0;
-    const input = Math.max(0, (num(t.input_tokens) ?? 0) - cached);
-    add(acc, { model, input, output: num(t.output_tokens) ?? 0, cacheWrite: 0, cacheWrite1h: 0, cacheRead: cached, longPrompt: false });
+    const key = id ?? `file:${file}`;
+    const seenRollout = rollouts.get(key);
+    if (!seenRollout) rollouts.set(key, rollout);
+    else {
+      if (rollout.start !== null && (seenRollout.start === null || rollout.start < seenRollout.start)) seenRollout.start = rollout.start;
+      seenRollout.counts.push(...rollout.counts);
+    }
+  }
+  for (const r of rollouts.values()) {
+    if (!r.start || r.start.slice(0, 4) !== prefix || r.counts.length === 0) continue;
+    seen(r.start);
+    for (const t of codexTurns(r.counts)) {
+      add(acc, {
+        model: t.model, input: Math.max(0, t.input - t.cached), output: t.output, cacheWrite: 0, cacheWrite1h: 0, cacheRead: t.cached,
+        longPrompt: isLongPrompt(t.model, t.prompt),
+      });
+    }
   }
 
   return { rows: sortRows(acc), from };
+}
+
+/** Codex's cumulative token counters at one point of a session. OpenAI reports cached tokens as part of input. */
+type TokenTotals = { input: number; cached: number; output: number };
+/** One `token_count` reading: the counters, the model in force, and the turn's own prompt size when logged. */
+type CodexCount = { ts: string; model: string; total: TokenTotals; prompt: number | null };
+type CodexRollout = { start: string | null; counts: CodexCount[] };
+
+/** The counters as Codex reports them: `input` includes the cached part. */
+const tokenTotals = (t: Record<string, unknown>): TokenTotals => ({
+  input: num(t.input_tokens) ?? 0, cached: num(t.cached_input_tokens) ?? 0, output: num(t.output_tokens) ?? 0,
+});
+
+/**
+ * A session's tokens turn by turn, from its cumulative counters gathered from every file that holds it.
+ * A resumed or copied rollout repeats earlier counters, so each distinct reading counts once; each turn
+ * is the step from the reading before it, in time order, with the model in force at that reading. A
+ * counter that falls has restarted (a new process continuing the session), so that reading counts from
+ * zero. `prompt` is the turn's prompt size (input, cached included) for the long-prompt rate: the
+ * logged last request's when Codex records it, else the step's own input.
+ */
+export function codexTurns(counts: CodexCount[]): (TokenTotals & { model: string; prompt: number })[] {
+  const distinct = new Map<string, CodexCount>();
+  for (const c of counts) {
+    const k = `${c.total.input}/${c.total.cached}/${c.total.output}`;
+    const d = distinct.get(k);
+    // The earliest copy wins, but one that knows its model beats one read before any turn context.
+    if (!d || (!d.model && c.model) || (c.ts < d.ts && !!c.model === !!d.model)) distinct.set(k, c);
+  }
+  const ordered = [...distinct.values()].sort(
+    (a, b) => a.ts.localeCompare(b.ts) || a.total.input + a.total.output - (b.total.input + b.total.output),
+  );
+  const turns: (TokenTotals & { model: string; prompt: number })[] = [];
+  let prev: TokenTotals = { input: 0, cached: 0, output: 0 };
+  for (const { model, total, prompt } of ordered) {
+    const fell = total.input < prev.input || total.cached < prev.cached || total.output < prev.output;
+    const base = fell ? { input: 0, cached: 0, output: 0 } : prev;
+    const step = { input: total.input - base.input, cached: total.cached - base.cached, output: total.output - base.output };
+    if (step.input || step.cached || step.output) turns.push({ ...step, model, prompt: prompt ?? step.input });
+    prev = total;
+  }
+  return turns;
 }

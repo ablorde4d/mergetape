@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { mapLimit } from './connectors/github.js';
 import { defaultBranch, gitHasLine, runGit } from './connectors/git.js';
+import { localYear } from './localTime.js';
 
 /** Folders never searched for repositories: dependencies and build output. Hidden folders are skipped too. */
 const SKIP = new Set(['node_modules', 'vendor', 'dist', 'build']);
@@ -84,7 +85,7 @@ export async function hasYourCommits(repo: string, year: number, who: string[]):
   return gitHasLine(
     repo,
     ['log', '--all', '--format=%aI', '--fixed-strings', '--regexp-ignore-case', ...who.map((w) => `--author=${w}`)],
-    (authoredAt) => authoredAt.startsWith(prefix),
+    (authoredAt) => localYear(authoredAt) === prefix,
   );
 }
 
