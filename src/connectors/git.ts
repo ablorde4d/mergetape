@@ -201,19 +201,27 @@ export async function readCommits(
 
 const PR_MERGE = /^Merge pull request #(\d+)\b(?: from [^/\s]+\/(\S+))?/;
 
+type PullRequestMerge = { pr: number; branch: string | null; commits: string[] };
+
 /**
- * Each "Merge pull request #N from owner/branch" merge on the default branch, with the commits it
- * brought in: those reachable from its second parent and not from its first. One `git log` pass; the
- * walk is in memory: mainline merges are processed oldest first, and each claims the side commits no
- * earlier merge (or the mainline itself) reached.
+ * Each "Merge pull request #N from owner/branch" merge reachable from the default branch, with the
+ * commits it brought in. One `git log` pass with no diffs and no date limit (`--since` would stop the
+ * walk at the first older commit, cutting every line beneath it short); the walk is in memory.
+ *
+ * History is read as lines: a line is a first-parent chain, the default branch first, then each merged
+ * branch as it stood when it was merged. A line's commits belong to the pull request whose merge brought
+ * the line in. The merges on a line are then followed, oldest first, into the lines they brought. So a
+ * commit belongs to the innermost pull request around it (a feature pull request merged into `develop`,
+ * not the release merge that later carried `develop` into `main`), a pull request found behind a plain
+ * "Merge branch 'main' of ..." pull-merge is still read, and a branch that merged `main` back in claims
+ * none of `main`'s commits, because those were on a line read earlier.
  */
-async function pullRequestMerges(repoPath: string, year: number): Promise<{ pr: number; branch: string | null; commits: string[] }[]> {
-  const out: { pr: number; branch: string | null; commits: string[] }[] = [];
+async function pullRequestMerges(repoPath: string): Promise<PullRequestMerge[]> {
+  const out: PullRequestMerge[] = [];
   const branch = await defaultBranch(repoPath, '', () => {});
   const tip = await runGit(repoPath, ['rev-parse', '-q', '--verify', `${branch}^{commit}`]);
   if (tip.code !== 0) return out;
-  // No --until: a commit written in December can be merged months later.
-  const log = await runGit(repoPath, ['log', branch, `--since=${year - 1}-12-01T00:00:00Z`, `--format=%H %P${US}%s`]);
+  const log = await runGit(repoPath, ['log', branch, `--format=%H %P${US}%s`]);
   if (log.code !== 0) return out;
 
   const parents = new Map<string, string[]>();
@@ -227,31 +235,33 @@ async function pullRequestMerges(repoPath: string, year: number): Promise<{ pr: 
     subject.set(sha, subj);
   }
 
-  const mainline: string[] = [];
-  for (let c: string | undefined = tip.stdout.trim(); c && parents.has(c); c = parents.get(c)![0]) mainline.push(c);
-  const claimed = new Set(mainline);
-  for (const merge of mainline.reverse()) {
-    const ps = parents.get(merge)!;
-    if (ps.length < 2) continue;
-    const brought: string[] = [];
-    const stack = ps.slice(1);
-    while (stack.length) {
-      const c = stack.pop()!;
-      if (claimed.has(c) || !parents.has(c)) continue;
+  const claimed = new Set<string>();
+  const lines: { tip: string; owner: PullRequestMerge | null }[] = [{ tip: tip.stdout.trim(), owner: null }];
+  while (lines.length) {
+    const line = lines.pop()!;
+    const chain: string[] = [];
+    for (let c: string | undefined = line.tip; c && parents.has(c) && !claimed.has(c); c = parents.get(c)![0]) {
       claimed.add(c);
-      brought.push(c);
-      stack.push(...parents.get(c)!);
+      chain.push(c);
     }
-    const m = PR_MERGE.exec(subject.get(merge) ?? '');
-    if (m) out.push({ pr: Number(m[1]), branch: m[2] ?? null, commits: brought });
+    if (line.owner) line.owner.commits.push(...chain);
+    // The stack pops last-in first: pushing the newest merge's side lines first leaves the oldest on top.
+    for (const c of chain) {
+      const ps = parents.get(c)!;
+      if (ps.length < 2) continue;
+      const m = PR_MERGE.exec(subject.get(c) ?? '');
+      const owner = m ? { pr: Number(m[1]), branch: m[2] ?? null, commits: [] } : line.owner;
+      if (m) out.push(owner!);
+      for (const side of ps.slice(1).reverse()) lines.push({ tip: side, owner });
+    }
   }
   return out;
 }
 
-/** Commit → pull request number, from GitHub's merge commits on the default branch, with no network. */
-export async function prNumbersFromMerges(repoPath: string, year: number): Promise<Map<string, number>> {
+/** Commit → pull request number, from GitHub's merge commits reachable from the default branch, with no network. */
+export async function prNumbersFromMerges(repoPath: string): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  for (const m of await pullRequestMerges(repoPath, year)) for (const c of m.commits) out.set(c, m.pr);
+  for (const m of await pullRequestMerges(repoPath)) for (const c of m.commits) out.set(c, m.pr);
   return out;
 }
 
@@ -265,9 +275,9 @@ const AGENT_BRANCHES: [RegExp, string][] = [
 ];
 
 /** Commit → agent, for commits merged from a branch an agent's cloud product created. */
-export async function agentBranchCommits(repoPath: string, year: number): Promise<Map<string, string>> {
+export async function agentBranchCommits(repoPath: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (const m of await pullRequestMerges(repoPath, year)) {
+  for (const m of await pullRequestMerges(repoPath)) {
     const agent = m.branch ? AGENT_BRANCHES.find(([re]) => re.test(m.branch!))?.[1] : undefined;
     if (agent) for (const c of m.commits) out.set(c, agent);
   }

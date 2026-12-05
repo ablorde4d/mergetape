@@ -177,7 +177,7 @@ async function lookupRepo(
   };
 
   // 1. Locally, from "Merge pull request #N" merge commits.
-  const local = await prNumbersFromMerges(req.repoPath, ctx.year);
+  const local = await prNumbersFromMerges(req.repoPath);
   const shasByNumber = new Map<number, string[]>();
   const remaining: string[] = [];
   for (const sha of req.shas) {

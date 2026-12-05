@@ -708,7 +708,7 @@ export async function main(
     const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
     const shas = searched.length ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, searched)) ?? new Map()) : new Map();
     const branches = new Map<string, string>();
-    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, opts.year)) branches.set(sha, agent);
+    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo)) branches.set(sha, agent);
     const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
     const attributed = credit.commits;
     const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);

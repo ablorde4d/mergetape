@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { NotAGitRepoError, prNumbersFromMerges, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
+import { agentBranchCommits, NotAGitRepoError, prNumbersFromMerges, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
 import { fullClone, gitIn, makeRepo, shallowClone } from './helpers/fixtureRepo.js';
 
 const ada = { author: 'Ada Example', email: 'ada@example.com' };
@@ -300,7 +300,7 @@ describe('prNumbersFromMerges', () => {
     ]);
     const events = await readCommits(repo, 2026, noCaveat);
     const sideOf = (file: string) => events.find((e) => !e.isMerge && e.files.some((f) => f.path === file))!.sha;
-    const map = await prNumbersFromMerges(repo, 2026);
+    const map = await prNumbersFromMerges(repo);
     expect(map.get(sideOf('b'))).toBe(12);
     expect(map.get(sideOf('e'))).toBe(13);
     expect(map.has(sideOf('d'))).toBe(false);
@@ -309,7 +309,93 @@ describe('prNumbersFromMerges', () => {
     expect(map.size).toBe(2);
   });
 
+  const env = (date: string, author = ada) => ({
+    GIT_AUTHOR_NAME: author.author, GIT_AUTHOR_EMAIL: author.email, GIT_AUTHOR_DATE: date,
+    GIT_COMMITTER_NAME: author.author, GIT_COMMITTER_EMAIL: author.email, GIT_COMMITTER_DATE: date,
+  });
+  const commit = (repo: string, msg: string, date: string, author = ada) => gitIn(repo, ['commit', '-q', '--allow-empty', '-m', msg], env(date, author));
+  const merge = (repo: string, branch: string, msg: string, date: string) => gitIn(repo, ['merge', '-q', '--no-ff', '-m', msg, branch], env(date));
+  const bySubject = async (repo: string) => {
+    const prs = await prNumbersFromMerges(repo);
+    const agents = await agentBranchCommits(repo);
+    const rows = gitIn(repo, ['log', '--no-merges', '--format=%H %s', 'main']).trim().split('\n').map((l) => [l.slice(0, 40), l.slice(41)] as const);
+    return Object.fromEntries(rows.map(([sha, subject]) => [subject, [prs.get(sha) ?? null, agents.get(sha) ?? null]]));
+  };
+
+  it('gives a commit to the innermost pull request that brought it, not the release merge around it', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'develop']);
+    gitIn(repo, ['checkout', '-q', '-b', 'codex/fix-a']);
+    commit(repo, 'teammate work', '2026-02-01T10:00:00+00:00', claude);
+    gitIn(repo, ['checkout', '-q', 'develop']);
+    merge(repo, 'codex/fix-a', 'Merge pull request #150 from acme/codex/fix-a', '2026-02-02T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'ada/thing']);
+    commit(repo, 'my work', '2026-02-03T10:00:00+00:00', claude);
+    gitIn(repo, ['checkout', '-q', 'develop']);
+    merge(repo, 'ada/thing', 'Merge pull request #151 from acme/ada/thing', '2026-02-04T10:00:00+00:00');
+    commit(repo, 'straight onto develop', '2026-02-05T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'develop', 'Merge pull request #200 from acme/develop', '2026-02-06T10:00:00+00:00');
+    expect(await bySubject(repo)).toEqual({
+      base: [null, null],
+      'teammate work': [150, 'Codex'],
+      'my work': [151, null],
+      'straight onto develop': [200, null],
+    });
+  });
+
+  it('finds pull request merges that a local pull-merge pushed onto the second-parent side', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'codex/fix-b']);
+    commit(repo, 'cloud agent work', '2026-02-01T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'codex/fix-b', 'Merge pull request #30 from acme/codex/fix-b', '2026-02-02T10:00:00+00:00');
+    gitIn(repo, ['branch', 'remote-main']);
+    gitIn(repo, ['reset', '-q', '--hard', 'HEAD~1']);
+    commit(repo, 'local commit before pulling', '2026-02-03T10:00:00+00:00');
+    merge(repo, 'remote-main', "Merge branch 'main' of github.com:acme/app", '2026-02-04T10:00:00+00:00');
+    expect(await bySubject(repo)).toEqual({
+      base: [null, null],
+      'cloud agent work': [30, 'Codex'],
+      'local commit before pulling': [null, null],
+    });
+  });
+
+  it("does not hand main's own commits to a pull request whose branch merged main back in", async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'ada/long']);
+    commit(repo, 'branch work 1', '2026-02-01T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    commit(repo, 'main moved on', '2026-02-02T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'ada/long']);
+    merge(repo, 'main', "Merge branch 'main' into ada/long", '2026-02-03T10:00:00+00:00');
+    commit(repo, 'branch work 2', '2026-02-04T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'ada/long', 'Merge pull request #40 from acme/ada/long', '2026-02-05T10:00:00+00:00');
+    expect(await bySubject(repo)).toEqual({
+      base: [null, null],
+      'main moved on': [null, null],
+      'branch work 1': [40, null],
+      'branch work 2': [40, null],
+    });
+  });
+
+  it('reads merges past a commit with an old committer date', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'ada/one']);
+    commit(repo, 'branch work', '2026-02-01T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'ada/one', 'Merge pull request #50 from acme/ada/one', '2026-02-02T10:00:00+00:00');
+    commit(repo, 'skewed clock', '2019-02-03T10:00:00+00:00');
+    commit(repo, 'after', '2026-02-04T10:00:00+00:00');
+    expect((await bySubject(repo))['branch work']).toEqual([50, null]);
+  });
+
   it('returns an empty map for a repo with no commits', async () => {
-    expect((await prNumbersFromMerges(await makeRepo([]), 2026)).size).toBe(0);
+    expect((await prNumbersFromMerges(await makeRepo([]))).size).toBe(0);
   });
 });
