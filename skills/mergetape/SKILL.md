@@ -122,7 +122,7 @@ Read the run's `Sources:` and `Caveats:` lines, then look at the minimal copy's 
 
 | What you see | Likely cause | Fix |
 |---|---|---|
-| Commit total far below what they expect | a missing email, a shallow clone, or squash merges | add `--email`; unshallow; say squash merges count one commit per pull request |
+| Commit total far below what they expect | a missing email, a shallow clone, or squash merges GitHub couldn't expand (a caveat says how many) | add `--email`; unshallow; for squash merges, connect GitHub (`gh auth login`) so their own are expanded; a teammate's squash commit, or one retitled without `(#N)`, still counts one commit per pull request |
 | Large "unattributed agent commits" line | no GitHub login available | `gh auth login`, or pass `--github-login` |
 | Claude Code hours cover only recent weeks | Claude Code deletes logs after 30 days | say so; agentsview keeps a full year |
 | Big `feat(an agent)` share | an agent that doesn't sign commits, with its logs elsewhere | `mergetape export` on the other machine, then `--sessions-file`; `--sessions-file` for cloud sessions too |
