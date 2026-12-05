@@ -68,10 +68,14 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
         if (ts) last = ts;
         const payload = obj(row.payload);
         if (row.type === 'session_meta' && payload) {
-          id = str(payload.id);
-          start = str(payload.timestamp) ?? ts;
-          cwd = str(payload.cwd);
-          branch = str(obj(payload.git)?.branch);
+          // A subagent's log repeats its parent's session meta after its own: the first one is this session.
+          const firstMeta = id === null;
+          id ??= str(payload.id);
+          if (firstMeta) {
+            start = str(payload.timestamp) ?? ts;
+            cwd = str(payload.cwd);
+            branch = str(obj(payload.git)?.branch);
+          }
           // The Codex app marks its subagents, and its "guardian" reviewer, with an object source; `codex exec` runs are scripted.
           const source = payload.source;
           if ((source && typeof source === 'object') || source === 'exec' || str(payload.parent_thread_id)) automated = true;

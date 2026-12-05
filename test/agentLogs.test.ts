@@ -438,6 +438,14 @@ describe('Codex app sessions', () => {
     expect(by['rollout-d.jsonl']!.topLevel).toBe(false);
   });
 
+  it("keeps a subagent's own id and start when its log repeats the parent's session meta", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mt-codex-meta-'));
+    const parentMeta = row('session_meta', { id: 'parent-1', timestamp: '2026-08-01T09:00:00Z', cwd: '/w' }, '2026-08-01T10:00:01Z');
+    write(dir, 'rollout-child.jsonl', { source: { subagent: { thread_spawn: { parent_thread_id: 'parent-1' } } } }, parentMeta, user('do part 1'));
+    const [s] = await sessions(makeCodexConnector(undefined, [dir]).collect(ctx('/nonexistent', [])));
+    expect(s).toMatchObject({ sessionId: 'rollout-child.jsonl', startedAt: '2026-08-01T10:00:00Z', topLevel: false });
+  });
+
   it('lists every model the turns used, with its first turn and turn count', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'mt-codex-models-'));
     const turn = (model: string, ts: string) => row('turn_context', { model }, ts);
