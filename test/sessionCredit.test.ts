@@ -134,3 +134,27 @@ describe('commitSubjectsIn', () => {
     expect(commitSubjectsIn(JSON.stringify({ command: 'git log --format=%H commit' }))).toEqual([]);
   });
 });
+
+describe('creditFromSessions with session links', () => {
+  it('a commit of yours linking a Claude session is with Claude', () => {
+    const r = creditFromSessions([commit({ claudeSessions: ['session_X'] })], [], new Map());
+    expect(r.commits[0]).toMatchObject({ mode: 'with-agent', agents: ['Claude'] });
+    expect(r.byLink).toBe(1);
+  });
+
+  it('a signature outranks the link', () => {
+    const r = creditFromSessions([commit({ claudeSessions: ['session_X'], mode: 'with-agent', agents: ['Codex'] })], [], new Map());
+    expect(r.commits[0]).toMatchObject({ mode: 'with-agent', agents: ['Codex'] });
+    expect(r.byLink).toBe(0);
+  });
+
+  it('commit-ID evidence outranks the link', () => {
+    const r = creditFromSessions([commit({ sha: 'a1b2c3d4e5', claudeSessions: ['session_X'] })], [{ ...codex, commitShas: ['a1b2c3d'] }], new Map());
+    expect(r.commits[0]).toMatchObject({ agents: ['Codex'] });
+  });
+
+  it('the link outranks a branch', () => {
+    const r = creditFromSessions([commit({ claudeSessions: ['session_X'] })], [], new Map(), new Map([['a1', 'Codex']]));
+    expect(r.commits[0]).toMatchObject({ agents: ['Claude'] });
+  });
+});

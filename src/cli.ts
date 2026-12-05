@@ -747,11 +747,11 @@ export async function main(
     const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
     const attributed = credit.commits;
     const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
-    const named = credit.bySha + credit.byBranch + credit.bySubject;
+    const named = credit.bySha + credit.byLink + credit.byBranch + credit.bySubject;
     if (named + credit.unclear + credit.alsoCredited > 0) {
       caveats.push({
         text: `${plural(named + credit.unclear, 'commit')} with no agent signature credited from agent sessions and branches`,
-        detail: `${fmt(credit.bySha)} matched by commit ID, ${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
+        detail: `${fmt(credit.bySha)} matched by commit ID, ${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byLink)} linked a Claude cloud session, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
       });
     }
     const diagnosis = diagnoseNoAgent({ commits: attributed, sessions, agentsRead: opts.agents });
