@@ -41,7 +41,7 @@ export type PullRequestEvent = {
   commitShas: string[];
 };
 
-export type AgentSessionSource = 'claude-code' | 'codex' | 'agentsview' | 'file' | 'antigravity' | 'gemini';
+export type AgentSessionSource = 'claude-code' | 'codex' | 'agentsview' | 'file' | 'antigravity' | 'gemini' | 'commit-link';
 
 export type AgentSessionEvent = {
   kind: 'agent_session';

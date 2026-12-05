@@ -14,6 +14,7 @@ const SOURCE_NAMES: Record<AgentSessionSource, string> = {
   gemini: 'Gemini CLI',
   antigravity: 'Antigravity',
   file: 'sessions files',
+  'commit-link': 'commit links',
 };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

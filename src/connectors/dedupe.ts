@@ -1,7 +1,10 @@
 import type { AgentSessionEvent } from '../events.js';
 
-/** agentsview prefixes some ids with the agent ("codex:<uuid>"); the connectors read bare ids. */
-const sessionKey = (id: string) => id.replace(/^[a-z][a-z0-9_-]*:/i, '');
+/**
+ * agentsview prefixes some ids with the agent ("codex:<uuid>"); the connectors read bare ids. A Claude
+ * cloud session is `session_<id>` in its link and may be `cse_<id>` elsewhere: the part after it is the id.
+ */
+const sessionKey = (id: string) => id.replace(/^[a-z][a-z0-9_-]*:/i, '').replace(/^(?:session|cse)_/i, '');
 
 /** Positive when `a` is the more complete snapshot of a session: it ends later, then it has more prompts. */
 function completeness(a: AgentSessionEvent, b: AgentSessionEvent): number {
@@ -15,7 +18,8 @@ function completeness(a: AgentSessionEvent, b: AgentSessionEvent): number {
  * most complete one is kept (latest end, then most prompts); on a tie, agentsview's, else the first seen.
  * When agentsview had the session, the kept copy takes agentsview's id, so lookups in its archive still
  * find it, and drops its own per-model counts, which agentsview's message scan already holds. A session
- * either copy marks as not top-level (a subagent, spawned or automated) stays so.
+ * either copy marks as not top-level (a subagent, spawned or automated) stays so. A session found only
+ * from a commit link (source `commit-link`) knows nothing a real record lacks: any other copy is kept as it is.
  */
 export function dedupeSessions(events: AgentSessionEvent[]): AgentSessionEvent[] {
   const byKey = new Map<string, AgentSessionEvent>();
@@ -23,6 +27,11 @@ export function dedupeSessions(events: AgentSessionEvent[]): AgentSessionEvent[]
     const key = `${e.agent}\u0000${sessionKey(e.sessionId)}`;
     const seen = byKey.get(key);
     if (!seen) {
+      byKey.set(key, e);
+      continue;
+    }
+    if (e.source === 'commit-link') continue;
+    if (seen.source === 'commit-link') {
       byKey.set(key, e);
       continue;
     }
