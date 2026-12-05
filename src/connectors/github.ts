@@ -141,15 +141,16 @@ const commitsQuery = (shas: string[]) =>
   `${REPO_VARS}\n${shas
     .map(
       (sha, i) =>
-        `  c${i}: object(oid: "${sha}") { ... on Commit { associatedPullRequests(first: 5) { nodes { number merged author { login } } } } }`,
+        `  c${i}: object(oid: "${sha}") { ... on Commit { associatedPullRequests(first: 5) { nodes { number merged author { __typename login } } } } }`,
     )
     .join('\n')}\n} }`;
 
 const authorsQuery = (numbers: number[]) =>
-  `${REPO_VARS}\n${numbers.map((n, i) => `  p${i}: pullRequest(number: ${n}) { number author { login } }`).join('\n')}\n} }`;
+  `${REPO_VARS}\n${numbers.map((n, i) => `  p${i}: pullRequest(number: ${n}) { number author { __typename login } }`).join('\n')}\n} }`;
 
-type PrNode = { number: number; merged?: boolean; author: { login: string } | null };
-type Found = { number: number; login: string };
+type PrNode = { number: number; merged?: boolean; author: { login: string; __typename?: string } | null };
+type Found = { number: number; login: string; isBot: boolean };
+const isBotAccount = (pr: PrNode) => pr.author?.__typename === 'Bot';
 
 async function lookupRepo(
   ctx: ConnectorContext,
@@ -195,7 +196,7 @@ async function lookupRepo(
         const nodes = ((repo[`c${i}`] as { associatedPullRequests?: { nodes?: PrNode[] } } | null)?.associatedPullRequests?.nodes ?? []).filter(Boolean);
         const pr = nodes.find((n) => n.merged) ?? nodes[0];
         if (!pr) return;
-        const f = found.get(pr.number) ?? { number: pr.number, login: pr.author?.login ?? '', shas: [] };
+        const f = found.get(pr.number) ?? { number: pr.number, login: pr.author?.login ?? '', isBot: isBotAccount(pr), shas: [] };
         f.shas.push(sha);
         found.set(pr.number, f);
       });
@@ -203,13 +204,13 @@ async function lookupRepo(
   );
 
   // 3. Authors only for the PR numbers found locally, batched.
-  const authors = new Map<number, string>();
+  const authors = new Map<number, { login: string; isBot: boolean }>();
   await mapLimit(chunks([...shasByNumber.keys()], BATCH), CONCURRENCY, (batch) =>
     guarded(async () => {
       const repo = (await call(authorsQuery(batch), vars)).data!.repository!;
       batch.forEach((n, i) => {
         const pr = repo[`p${i}`] as PrNode | null;
-        if (pr) authors.set(n, pr.author?.login ?? '');
+        if (pr) authors.set(n, { login: pr.author?.login ?? '', isBot: isBotAccount(pr) });
       });
     }),
   );
@@ -221,13 +222,13 @@ async function lookupRepo(
 
   const out: PullRequestEvent[] = [];
   for (const [number, shas] of shasByNumber) {
-    const login = authors.get(number);
-    if (login !== undefined) out.push({ kind: 'pr', repo: label, number, authorLogin: login, commitShas: shas });
+    const author = authors.get(number);
+    if (author) out.push({ kind: 'pr', repo: label, number, authorLogin: author.login, ...(author.isBot ? { authorIsBot: true } : {}), commitShas: shas });
   }
   for (const f of found.values()) {
     const prior = out.find((p) => p.number === f.number);
     if (prior) prior.commitShas.push(...f.shas);
-    else out.push({ kind: 'pr', repo: label, number: f.number, authorLogin: f.login, commitShas: f.shas });
+    else out.push({ kind: 'pr', repo: label, number: f.number, authorLogin: f.login, ...(f.isBot ? { authorIsBot: true } : {}), commitShas: f.shas });
   }
   return out.sort((a, b) => a.number - b.number);
 }

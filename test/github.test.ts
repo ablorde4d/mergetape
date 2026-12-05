@@ -34,7 +34,7 @@ describe('resolveToken', () => {
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
 
-type Pr = { number: number; login: string | null; merged?: boolean };
+type Pr = { number: number; login: string | null; merged?: boolean; type?: 'Bot' | 'User' };
 
 /**
  * A fake GitHub GraphQL endpoint: answers the commit → PR and PR → author queries from tables,
@@ -61,7 +61,7 @@ function fakeGithub(byCommit: Record<string, Pr[]>, byNumber: Record<number, Pr>
       for (const [alias, sha] of keys) {
         const prs = byCommit[sha];
         repository[alias] = prs
-          ? { associatedPullRequests: { nodes: prs.map((p) => ({ number: p.number, merged: p.merged ?? true, author: p.login === null ? null : { login: p.login } })) } }
+          ? { associatedPullRequests: { nodes: prs.map((p) => ({ number: p.number, merged: p.merged ?? true, author: p.login === null ? null : { login: p.login, ...(p.type ? { __typename: p.type } : {}) } })) } }
           : null;
       }
     } else {
@@ -69,7 +69,7 @@ function fakeGithub(byCommit: Record<string, Pr[]>, byNumber: Record<number, Pr>
       seen.push({ kind: 'authors', keys: keys.map((k) => String(k[1])), vars: variables });
       for (const [alias, n] of keys) {
         const p = byNumber[n];
-        repository[alias] = p ? { number: n, author: p.login === null ? null : { login: p.login } } : null;
+        repository[alias] = p ? { number: n, author: p.login === null ? null : { login: p.login, ...(p.type ? { __typename: p.type } : {}) } } : null;
       }
     }
     return json({ data: { repository } });
@@ -122,6 +122,24 @@ describe('githubConnector', () => {
     const [, init] = gh.impl.mock.calls[0]!;
     expect((init!.headers as Record<string, string>).Authorization).toBe('bearer t');
     expect(caveats).toEqual([]);
+  });
+
+  it("marks a pull request opened by an app's account, found either way; a person's, or an unknown kind, is left unmarked", async () => {
+    const repo = await repoWithRemote('git@github.com:example-org/example-app.git', [
+      { ...claude, date: '2026-03-02T09:00:00+00:00', message: 'Merge pull request #12 from example-org/agent-branch', files: { b: '1' }, merge: true },
+      { ...claude, date: '2026-03-03T09:00:00+00:00', message: 'feat: squashed in', files: { c: '1' } },
+      { ...claude, date: '2026-03-04T09:00:00+00:00', message: 'feat: by a person', files: { d: '1' } },
+    ]);
+    const shas = await agentShas(repo);
+    const bySubject = Object.fromEntries((await readCommits(repo, 2026, () => {})).map((c) => [c.subject, c.sha]));
+    const gh = fakeGithub(
+      { [bySubject['feat: squashed in']!]: [{ number: 31, login: 'some-agent-app', type: 'Bot' }], [bySubject['feat: by a person']!]: [{ number: 32, login: 'ada-example', type: 'User' }] },
+      { 12: { number: 12, login: 'some-agent-app', type: 'Bot' } },
+    );
+    const events = (await githubConnector([{ repoPath: repo, shas }], { fetch: gh.impl, runGh: noGh, sleep: noSleep }).collect(ctx(token, []))) as PullRequestEvent[];
+    expect(events.map((e) => [e.number, e.authorLogin, e.authorIsBot])).toEqual([[12, 'some-agent-app', true], [31, 'some-agent-app', true], [32, 'ada-example', undefined]]);
+    const queries = gh.impl.mock.calls.map(([, init]) => (JSON.parse(String(init!.body)) as { query: string }).query);
+    expect(queries.every((q) => q.includes('author { __typename login }'))).toBe(true);
   });
 
   it('finds a rebase-merged commit through its associated pull requests', async () => {

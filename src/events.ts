@@ -30,6 +30,8 @@ export type PullRequestEvent = {
   repo: string;
   number: number;
   authorLogin: string;
+  /** True when GitHub says the PR was opened by an app's account, not a person. Absent means unknown. */
+  authorIsBot?: boolean;
   /** Only the commits mergetape asked about, not every commit in the PR. */
   commitShas: string[];
 };

@@ -810,7 +810,7 @@ export async function main(
       const t = stats.tickets;
       lines.push(`${plural(t.completed, 'ticket')} shipped, ${fmt(t.withAgents)} with your agents${t.medianDays === null ? '' : `, ${t.medianDays} days median to done`}`);
     } else if (tickets) lines.push(`No tickets of yours completed in ${opts.year} in the tickets files; add --tracker-name if the tracker spells your name differently.`);
-    if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no pull request owner found)`);
+    if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no person found who opened their pull request)`);
     lines.push(`Sources: ${log.join(' · ')}`);
     const cardList = (ks: Card[]) => ks.map((k) => k.id).join(', ') || 'none';
     if (several) {
