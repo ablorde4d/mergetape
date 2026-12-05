@@ -1,5 +1,5 @@
 import { branchTickets, sessionRoles, type RoleClass } from './deckStats.js';
-import type { AgentSessionEvent } from './events.js';
+import type { AgentSessionEvent, Launch } from './events.js';
 import { MAX_SHAS_PER_SESSION, SHORT_SHA, subjectHash } from './sessionCredit.js';
 import { isTopLevel } from './sessionStats.js';
 
@@ -14,6 +14,8 @@ export type ExportRecord = {
   startedAt: string;
   endedAt: string | null;
   topLevel: boolean;
+  /** Who started the session ("you", "agent" or "auto"), as its source records it; absent when unknown. */
+  launchedBy?: Launch;
   prompts: number | null;
   model: string | null;
   /** The last part of the session's folder only. */
@@ -62,6 +64,7 @@ export function toExportRecord(
     startedAt: s.startedAt,
     endedAt: s.endedAt,
     topLevel: isTopLevel(s),
+    ...(s.launch ? { launchedBy: s.launch } : {}),
     prompts: typeof s.prompts === 'number' ? s.prompts : null,
     model: s.model,
     project: projectName(s.project),

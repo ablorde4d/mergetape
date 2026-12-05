@@ -2,7 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -479,6 +479,16 @@ async function clearTopLevel(out: string, year: number): Promise<void> {
 const INSTALL_FFMPEG = 'MP4 skipped: install ffmpeg (brew install ffmpeg / apt install ffmpeg)';
 
 /**
+ * A path as the terminal summary prints it: relative to the folder mergetape ran in when it is inside it, so a
+ * pasted summary carries no username or parent folder names. A path outside that folder is printed as given.
+ */
+export function displayPath(cwd: string, path: string): string {
+  const r = relative(cwd, path);
+  if (r === '') return '.';
+  return r === '..' || r.startsWith(`..${sep}`) || isAbsolute(r) ? path : `.${sep}${r}`;
+}
+
+/**
  * The MP4, after the page and PNGs, from the same cards. It never fails the run: no ffmpeg, or an
  * encode that fails, is one line in the summary. A run that makes no video removes the one an earlier
  * run left in the folder, as with card PNGs, so a folder never holds a video at another sharing level.
@@ -492,6 +502,7 @@ async function writeVideo(
   io: Io,
   deps: Deps,
   level: ShareLevel | null,
+  shown: (path: string) => string,
 ): Promise<string> {
   const file = join(out, `mergetape-${meta.year}.mp4`);
   const skip = async (line: string) => {
@@ -505,7 +516,7 @@ async function writeVideo(
   io.stderr.write(`Making the ${level ? `${level} ` : ''}MP4 from ${cards.length} ${cards.length === 1 ? 'card' : 'cards'} (this can take a minute)…\n`);
   try {
     const made = await renderVideo(cards, meta, file, ffmpeg, deps.video);
-    return `Wrote ${file} (${Math.round(made.seconds)} s, 1080×1920) for Stories and Reels`;
+    return `Wrote ${shown(file)} (${Math.round(made.seconds)} s, 1080×1920) for Stories and Reels`;
   } catch {
     return skip('MP4 skipped: ffmpeg could not encode it (run again with --no-video to skip it)');
   }
@@ -577,7 +588,7 @@ async function runExport(argv: string[], env: Record<string, string | undefined>
     const byAgent = new Map<string, number>();
     for (const s of sessions) byAgent.set(s.agent, (byAgent.get(s.agent) ?? 0) + 1);
     const summary = [
-      `Wrote ${plural(sessions.length, 'session')} from ${year} to ${out}`,
+      `Wrote ${plural(sessions.length, 'session')} from ${year} to ${displayPath(cwd, out)}`,
       ...(byAgent.size ? [`Agents: ${[...byAgent].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([a, n]) => `${a} ${fmt(n)}`).join(' · ')}`] : []),
       `Sources: ${got.log.join(' · ')}`,
     ];
@@ -856,7 +867,7 @@ export async function main(
       deps.onCards?.(cards, level);
       const out = several ? join(root, level) : root;
       await writeOutputs(out, cards, renderHtml(cards, meta));
-      const video = await writeVideo(out, cards, meta, opts.video, env, io, deps, several ? level : null);
+      const video = await writeVideo(out, cards, meta, opts.video, env, io, deps, several ? level : null, (p) => displayPath(cwd, p));
       decks.push({ level, out, cards, video });
     }
     const { cards, out } = decks[0]!;
@@ -904,10 +915,10 @@ export async function main(
     const notes = caveatLines(caveats, opts.share);
     if (notes.length) lines.push('Caveats:', ...notes.map((m) => `  - ${m}`));
     if (several) {
-      lines.push(`Wrote one folder per level, each with index.html and PNG cards in cards/: ${decks.map((d) => `${d.level} ${d.out}`).join(' · ')}`);
+      lines.push(`Wrote one folder per level, each with index.html and PNG cards in cards/: ${decks.map((d) => `${d.level} ${displayPath(cwd, d.out)}`).join(' · ')}`);
       lines.push(...new Set(decks.map((d) => d.video)));
     } else {
-      lines.push(`Wrote ${join(out, 'index.html')} and ${cards.length * 2} PNG cards in ${join(out, 'cards')}`);
+      lines.push(`Wrote ${displayPath(cwd, join(out, 'index.html'))} and ${cards.length * 2} PNG cards in ${displayPath(cwd, join(out, 'cards'))}`);
       lines.push(decks[0]!.video);
     }
     io.stdout.write(lines.join('\n') + '\n');
