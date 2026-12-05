@@ -31,13 +31,23 @@ git rev-parse --is-shallow-repository
 # Every identity that committed this year. People change laptops and emails; agents and bots show up too.
 git log --all --since="$(date +%Y)-01-01" --format='%an <%ae>' | sort | uniq -c | sort -rn | head -25
 # Which agent logs exist on this machine
-ls -d ~/.agentsview/sessions.db ~/.claude/projects ~/.codex/sessions ~/.gemini/tmp 2>/dev/null
-# The folder their checkouts live in
+ls -d ~/.agentsview/sessions.db ~/.claude/projects ~/.codex/sessions ~/.gemini/tmp ~/.gemini/antigravity-cli ~/.gemini/antigravity 2>/dev/null
+# The folder(s) their checkouts live in, and roughly how many git repos sit under them
 ls -d ~/code ~/src ~/dev ~/projects ~/repos ~/work 2>/dev/null
+# Whether ffmpeg is installed (for the MP4)
+command -v ffmpeg 2>/dev/null
 # GitHub repos they committed to this year (only if gh is logged in; say the line below first)
 gh search commits --author=<login> --committer-date=">=$(date +%Y)-01-01" --json repository --limit 1000 \
   --jq '.[].repository.fullName' | sort -u
 ```
+
+Also note silently before asking:
+- **Early in the year (January–February):** people usually want last year, not the few weeks of the new one.
+  Run the `git log` and `gh search` checks for last year too, and confirm which year they want in step 2.
+- **Issue trackers:** check whether you have a Linear, Jira or other tracker MCP server or CLI available
+  (don't query tickets yet — just note it so you can offer to pull them in step 2).
+- **Repo count:** count git repositories under any detected checkout folder (up to four levels down) so
+  step 2 can name concrete numbers rather than a guess.
 
 Prefer `--repos <folder>` (for example `--repos ~/code`) over listing repos by hand: the CLI reads every
 repository under it, four levels down, that has a commit of theirs this year, and counts each repository
@@ -56,28 +66,45 @@ no-reply address (`<id>+<login>@users.noreply.github.com`), old laptop hostnames
 (`name@Their-MacBook.local`). Leave out agents (`noreply@anthropic.com`, "Claude", "Codex", "Copilot") and
 bots; the CLI credits those itself.
 
-## 2. Ask once: exactly three questions, in one message
+## 2. Ask once: one short intake, with smart defaults
 
-1. "These look like you: [emails]. Any I missed or got wrong?" Only if discovery suggests gaps (GitHub
-   repos with their commits that aren't cloned here, or agent logs that look thin), append: "And do you
-   have commits on another laptop or in repos outside [scanned folder]?" and, for repos that aren't
-   cloned, "Shall I clone them into a folder you pick?"
-2. "Who's this for: posting publicly, sharing with your team, or just you?" Say in one line what each
-   adds: publicly is the safe default (`--share minimal`); team adds repo, folder and project names and
-   ticket keys (`--share minimal,standard`); just you also adds commit subjects and the magnum opus ticket
-   title (`--share minimal,full`).
-3. "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It picks the artist
-   on your musician card." Never choose a genre for them; skip `--genre` if they don't care.
+If your host supports structured multi-choice questions (for example Claude Code's question tool), use it
+for the fixed choices and keep free-text items brief. Otherwise send **one compact numbered message** with
+the default marked on every item, and tell them they can answer in a few words (e.g. "defaults, hip-hop,
+add Linear").
 
-If they say yes to another laptop, have them run this there and copy the file back here:
+1. **Emails & repo scope:** "These look like you: [emails]. Any I missed or got wrong? I found [N] repos
+   under [folder] — include **all of them** (default), just this repo, or add another folder?" If GitHub
+   discovery found repos with their commits that aren't cloned here, name the count and ask: "Shall I clone
+   them into a folder you pick?" (Never clone without a yes.) In January or February, also confirm the
+   year (last year vs. this year).
+2. **Other machines & cloud sessions:** "Did you also code with agents on another laptop/server or in cloud
+   sessions?" Ask this even when local logs look healthy — someone splitting work across a laptop and a
+   devbox won't look thin on one machine. Only show the `mergetape export` instructions below if they say yes.
+3. **Who it's for:** "Posting publicly (X, LinkedIn), sharing with your team, or just you?" Say in one line
+   what each adds: publicly is the safe default (`--share minimal`); team adds repo, folder and project
+   names and ticket keys (`--share minimal,standard`); just you also adds commit subjects and the magnum
+   opus ticket title (`--share minimal,full`).
+4. **Deck depth & studio bill:** "10-card highlight reel (default) or the full ~24-card deck (adds streaks,
+   lines, models, factory, albums, reviews)? And want the API studio-bill estimate (`--show-spend`)?"
+5. **Tickets:** If you have a tracker MCP server or CLI available: "Include ticket stats (adds 3 cards and
+   names your magnum opus)? I can pull from [Linear/Jira], read a CSV export, or skip (default)." Otherwise:
+   "Have a Linear or Jira CSV export for ticket stats (adds 3 cards and names your magnum opus)? Skip by
+   default."
+6. **Music genre:** "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It
+   picks the artist on your musician card." Never choose a genre for them; skip `--genre` if they don't care.
+
+If they say yes to another laptop or server, have them run this there and copy the file back here:
 `npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl` (`<machine>` is any
 short name for that laptop). The file holds no prompts, branch names, paths or commit messages. Don't
 open it yourself. If they can't run it there, copying `~/.codex/sessions` and
-`~/.codex/archived_sessions` and passing the folder with `--codex-logs` still works for Codex.
+`~/.codex/archived_sessions` and passing the folder with `--codex-logs` still works for Codex. For cloud
+sessions, Claude Code on the web links in commit messages are read automatically; any other cloud session
+list can be passed with `--sessions-file` (one `{"agent","id","startedAt","endedAt"}` per line).
 
-## 3. Tickets (optional, before the run)
+## 3. Tickets (if they said yes in step 2)
 
-Only if the user asked for ticket cards. With a Linear or Jira CSV export, pass it with `--tickets`. Without
+Only if the user said yes to tickets in step 2. With a Linear or Jira CSV export, pass it with `--tickets`. Without
 one, if you have a Linear, Jira or other tracker MCP server or CLI available, write
 `~/mergetape-<year>/tickets.jsonl` with the user's tickets completed this year, plus their open tickets
 (no `completedAt`) worked on this year, one per line:
@@ -98,9 +125,10 @@ file." The cards show no ticket titles below `--share full`.
 ## 4. Run
 
 ```bash
-npx github:ablorde4d/mergetape --repos <folder> [--repo <path>] --email <each extra email> \
-  [--github-login <login>] [--genre <genre>] [--sessions-file ~/mergetape-sessions-<machine>.jsonl] \
-  [--codex-logs <dir>] [--tickets <file>] --share <levels> --out <folder>
+npx github:ablorde4d/mergetape [--year <year>] --repos <folder> [--repo <path>] --email <each extra email> \
+  [--github-login <login>] [--cards all] [--show-spend] [--genre <genre>] \
+  [--sessions-file ~/mergetape-sessions-<machine>.jsonl] [--codex-logs <dir>] [--tickets <file>] \
+  --share <levels> --out <folder>
 ```
 
 - **Publicly:** `--share minimal --out ~/mergetape-<year>/public`. That is their version.
@@ -112,7 +140,8 @@ npx github:ablorde4d/mergetape --repos <folder> [--repo <path>] --email <each ex
 - Output goes outside the repo (`~/mergetape-<year>`), so nothing gets committed by accident.
 - If a repo is shallow, run `git fetch --unshallow` in it first.
 - The summary's `repos:` line says how many repositories under the folder had their commits.
-- Add `--cards all` only if they want every card, and `--show-spend` only if they ask about cost.
+- Add `--cards all` if they picked the full deck, `--show-spend` if they asked for the studio bill, and
+  `--year <year>` if they chose a different year.
 - Every run you read from includes `minimal` in `--share`; never run `--share standard` or `--share full`
   on its own. From a run with several levels, read only the summary and the `minimal/` folder.
 
@@ -161,6 +190,9 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
 - **For Stories, Reels or TikTok, offer the MP4.** `mergetape-<year>.mp4` in the minimal folder plays the
   whole deck in about 3.5 seconds a card. If the summary says "MP4 skipped: install ffmpeg", tell them the
   one install command it names and offer to rerun; don't install anything yourself.
+- **Tailor the handoff to their audience from step 2.** For "just you" (`minimal,full`), share the key
+  highlights and the folder path, and skip drafting a social post unless they ask. For public or team
+  sharing, draft the post below.
 - **Draft the post in their voice, in plain words.** Lead with one concrete number, add one honest
   observation about how they worked with their agents, and end with the link
   `github.com/ablorde4d/mergetape`. No hashtag walls, at most one emoji, and no claims the cards don't show.
