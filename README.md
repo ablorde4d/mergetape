@@ -49,7 +49,8 @@ three questions, runs the CLI, checks the cards for gaps and drafts a post for y
 
 - **Runs locally; nothing is uploaded.** No account, no telemetry, and nothing written outside the output
   folder. The only network calls are read-only GitHub API queries (to match agent-authored commits to your
-  pull requests, count unmerged pull requests, read merged-PR files on blob-less clones, and count
+  pull requests, learn your login when a commit carries a GitHub noreply address, count unmerged pull
+  requests, read merged-PR files on blob-less clones, and count
   reviews for the reviews card, and ask whether each repo is public for the albums card). Pass
   `--no-github` for none at all. Ticket cards come from a file you export from your tracker; mergetape
   never asks a tracker for anything.
@@ -262,9 +263,13 @@ npx github:ablorde4d/mergetape --repos ~/code
 ```
 
 It looks four folders down for git repositories, worktrees included, skipping `node_modules`, `vendor`,
-`dist`, `build` and hidden folders. It keeps those with a commit by one of your names or emails this year
-(on any branch) and reads each repository once: checkouts with the same `origin` remote, or worktrees of
-one repository, count as one. `--repo` paths are always read and can be mixed in. A commit found in two
+`dist`, `build` and hidden folders. It keeps those with a commit by one of your names, emails or GitHub
+logins this year (on any branch) and reads each repository once: checkouts with the same `origin` remote,
+or worktrees of one repository, count as one. Of several clones of one remote, the one whose default
+branch is furthest along is read, so a clone you never fetched again doesn't stand in for the repository.
+You are the same person in every repository: your git identity where you run mergetape, plus any
+`--email`, plus the name and email git is configured with in each repository read (a personal email set
+in one repo only, say). `--repo` paths are always read and can be mixed in. A commit found in two
 repositories still counts once. The summary prints one line, such as
 `repos: 12 with your commits in 1 folder (40 scanned)`, naming the folder only at `full`; the hero card
 adds "across 12 repos" at every level, while repository names stay at `standard` and up.
@@ -530,31 +535,46 @@ Nothing is written anywhere except the output folder. There is no telemetry.
 ## How commits are counted
 
 1. The default branch only: `origin/HEAD`, else `origin/main`, `origin/master`, a local `main` or
-   `master`, else your current branch (with a caveat). A commit found in two repos counts once. Merge
+   `master`, else your current branch (with a caveat). `origin/HEAD` is set when you clone and never
+   moves, so when `origin/main` or `origin/master` has left its branch behind (the remote renamed
+   `master` to `main`), that newer branch is read, with a caveat. A commit found in two repos counts
+   once, by its ID: the same change cherry-picked onto the branch a second time is a second commit. Merge
    commits and bots
    (`dependabot[bot]`, `renovate[bot]`, `github-actions` …) are left out.
-2. You are matched by email (your git email, plus any `--email`), and by name only when the commit email is
-   a GitHub noreply address. `.mailmap` is applied.
+2. You are matched by email (your git email, any `--email`, and the email git is configured with in each
+   repository read). A GitHub noreply address is yours when it carries your login (`--github-login`, the
+   login of your GitHub token, or the one in a noreply address of your own), and otherwise by name.
+   `.mailmap` is applied.
 3. A commit you wrote with an agent co-author (`Co-authored-by: Claude <noreply@anthropic.com>`) counts as
-   **with your agents**.
-4. A commit written by an agent itself counts as **by your agents** when it landed in a pull request you
-   opened. GitHub decides that, so it needs a token (`GITHUB_TOKEN`, `GH_TOKEN` or `gh auth login`). Without
-   one, or when no pull request contains the commit, it's reported as an *unattributed agent commit* and
-   left out of your total. mergetape only calls GitHub when it found agent-authored commits. It first
-   reads the pull request number from local "Merge pull request #N" merge commits, then asks GitHub for
-   the pull request of each remaining commit (which covers squash and rebase merges), 50 commits per
-   query, and fetches authors only for the pull requests it needs.
+   **with your agents**. The line is read wherever it sits in the message, not only in the last
+   paragraph, so a note after it or a squash-merge body that strings several messages together still
+   counts.
+4. A commit written by an agent itself counts as **by your agents** when it names you as co-author, or
+   landed in a pull request you opened. GitHub decides the second, so it needs a token (`GITHUB_TOKEN`,
+   `GH_TOKEN` or `gh auth login`). Without one, or when no pull request contains the commit, or when the
+   pull request was opened by an agent's own account and the commit doesn't name you, it's reported as an
+   *unattributed agent commit* and left out of your total. mergetape calls GitHub for this only when it
+   found agent-authored commits with no owner yet (and once for your login, when a commit under a GitHub
+   noreply address isn't matched to you). It first reads the pull request number from local "Merge pull
+   request #N" merge commits, giving each commit to the innermost pull request that brought it (a feature
+   pull request merged into `develop`, not the release that later carried `develop` into `main`), then
+   asks GitHub for the pull request of each remaining commit (which covers squash and rebase merges), 50
+   commits per query, and fetches authors only for the pull requests it needs.
 5. Many agents don't sign their commits (Codex often doesn't; some copy another agent's signature). A
    commit of yours with no agent signature is credited on evidence only. Strongest first: exactly one
    agent's session printed its commit ID (git's `[main 1a2b3c4] subject` line, in Codex, Claude Code or
    agentsview tool output; two agents claiming one ID count as no evidence); it was merged from an agent's
-   cloud branch (`codex/…`, `claude/…`, `copilot/…`); or exactly one agent's session ran `git commit` with
-   that subject. With an agent session open but no such evidence, it counts as **with an agent** without
-   a name. A signed commit whose ID another agent printed, or whose exact commit command another agent
+   cloud branch (`codex/…`, `claude/…`, `copilot/…`; not a branch that starts with your own login or first
+   name, such as `jules/fix-login` pushed by someone called Jules); or exactly one agent's session ran
+   `git commit` with that subject within a day of the commit (the same words months apart prove nothing).
+   With an agent session open but no such evidence, it counts as **with an agent** without a name:
+   a session in the commit's repository, or, when none was open there, one in any other project.
+   A signed commit whose ID another agent printed, or whose exact commit command another agent
    ran, credits that agent too. Who
    happened to be running at the time is never enough on its own.
-6. The year is cut on each commit's own date and time zone: a commit at 23:30 on 31 December in New York
-   belongs to that year. Golden hour and after hours use the commit's own clock, and only commits you
+6. The year is cut on each commit's own author date and time zone, never on when it reached the branch:
+   a commit at 23:30 on 31 December in New York belongs to that year, and so does one written in December
+   and merged in March. Golden hour and after hours use the commit's own clock, and only commits you
    wrote yourself (alone or with an agent co-author): an agent's own commits carry its clock, usually UTC.
 
 ### Caveats
@@ -589,10 +609,10 @@ Any agent or model gets credit; recognition lives in one table, [`src/agents.ts`
 
 | Agent | Recognised by | Verified on a real repo |
 |---|---|---|
-| Claude | `noreply@anthropic.com`, or a name starting "Claude"* | yes |
+| Claude | `noreply@anthropic.com`, or the name "Claude", "claude[bot]", "Claude Code" or a model name such as "Claude Opus 5.5"* | yes |
 | Copilot | `Copilot@users.noreply.github.com`, or the name "Copilot"* | yes |
-| Codex | `codex@openai.com`, `noreply@openai.com`, the names "Codex", "OpenAI Codex" or "… (Codex)" with any email, or a name starting "Codex"* | yes |
-| Gemini | `gemini@google.com`, `gemini-code-assist[bot]`, the names "Gemini", "Gemini CLI" or "… (Gemini)" with any email, or a name starting "Gemini"* | not yet |
+| Codex | `codex@openai.com`, `noreply@openai.com`, the names "Codex", "OpenAI Codex" or "… (Codex)" with any email, or the name "Codex CLI" or "Codex" with a version* | yes |
+| Gemini | `gemini@google.com`, `gemini-code-assist[bot]`, the names "Gemini", "Gemini CLI" or "… (Gemini)" with any email, or a model name such as "Gemini 4 Neon"* | not yet |
 | Antigravity | the name "Antigravity" or "… (Antigravity)" with any email, or a name starting "Antigravity"* | not yet |
 | Jules | `google-labs-jules[bot]` | not yet |
 | Cursor | `cursoragent@cursor.com`, or the name "Cursor Agent"* | not yet |
@@ -601,9 +621,10 @@ Any agent or model gets credit; recognition lives in one table, [`src/agents.ts`
 | Amp | `amp@ampcode.com`, or the name "Amp"* | not yet |
 | OpenCode | an `opencode@` address, or the name "opencode"* | not yet |
 
-\* A name alone only counts when the email is empty or a GitHub noreply address, so a person named
-"Claude Martin" with their own email is not an agent. Rules you add with `--agent` match name or email
-without that guard.
+\* A name alone only counts when the email is empty or a GitHub noreply address. For Claude, Codex and
+Gemini it must also be the agent's own name, its bot account, a product or a model name with a version:
+a person named "Claude Martin" is not an agent, under their own email or GitHub's private one. Rules you
+add with `--agent` match name or email without those guards.
 
 Model names come from the co-author line: `Claude Opus 5.5 (1M context)` counts as `Claude Opus 5.5`, and
 Aider's `aider (ollama/llama3.3)` counts as `llama3.3`, so open-source and self-hosted models show up too.
