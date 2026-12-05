@@ -31,3 +31,34 @@ export function dedupeSessions(events: AgentSessionEvent[]): AgentSessionEvent[]
   }
   return [...byKey.values()];
 }
+
+/** How close two start times must be for two copies of an agent's session with different ids to be the same session. */
+const SAME_START_MS = 60_000;
+
+/**
+ * Which of a direct reader's sessions an archive (agentsview) already holds: the same agent and id, or,
+ * when the ids differ, the same agent and a start within a minute. Coverage is decided per session, so
+ * sessions the archive doesn't hold are still counted. Returns the sessions to keep (those held by id stay,
+ * for dedupeSessions to keep the more complete copy) and how many the archive held.
+ */
+export function notInArchive(local: AgentSessionEvent[], archive: AgentSessionEvent[]): { keep: AgentSessionEvent[]; held: number } {
+  const ids = new Set(archive.map((s) => `${s.agent}\u0000${sessionKey(s.sessionId)}`));
+  const starts = new Map<string, number[]>();
+  for (const s of archive) {
+    const t = Date.parse(s.startedAt);
+    if (Number.isFinite(t)) (starts.get(s.agent) ?? starts.set(s.agent, []).get(s.agent)!).push(t);
+  }
+  const keep: AgentSessionEvent[] = [];
+  let held = 0;
+  for (const s of local) {
+    if (ids.has(`${s.agent}\u0000${sessionKey(s.sessionId)}`)) {
+      held++;
+      keep.push(s);
+      continue;
+    }
+    const t = Date.parse(s.startedAt);
+    if ((starts.get(s.agent) ?? []).some((a) => Math.abs(a - t) <= SAME_START_MS)) held++;
+    else keep.push(s);
+  }
+  return { keep, held };
+}

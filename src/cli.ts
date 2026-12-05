@@ -23,7 +23,7 @@ import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
 import { antigravityConnector } from './connectors/antigravity.js';
 import { geminiConnector } from './connectors/gemini.js';
 import { parseGenres, type Genre } from './genres.js';
-import { dedupeSessions } from './connectors/dedupe.js';
+import { dedupeSessions, notInArchive } from './connectors/dedupe.js';
 import { toExportRecord } from './export.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
 import { githubConnector, mapLimit } from './connectors/github.js';
@@ -312,22 +312,27 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext): Promise
 }
 
 /**
- * Agent sessions. agentsview's archive already holds Claude Code and Codex sessions, so when it has
- * any for the year the direct readers are skipped.
+ * Agent sessions. agentsview's archive already holds most Claude Code and Codex sessions, so the direct
+ * readers' copies of sessions it holds are dropped, session by session (see notInArchive): a session it
+ * doesn't hold, such as one from before it was installed, is still counted.
  */
 async function readSessions(opts: Pick<Options, 'agents' | 'agentsview' | 'codexLogs' | 'sessionsFiles'>, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
   if (!opts.agents) return gathered(['agent logs: off']);
   const parts: Gathered<AgentSessionEvent>[] = [];
   if (opts.agentsview) parts.push(await optional<AgentSessionEvent>(agentsviewConnector(deps.agentsview, deps.agentsviewDb), ctx));
   else parts.push(gathered(['agentsview: off']));
-  if (parts[0]!.events.length > 0) {
-    parts.push(gathered(['claude-code: covered by agentsview', 'codex: covered by agentsview']));
-  } else {
-    parts.push(await optional<AgentSessionEvent>(claudeCodeConnector, ctx));
-    parts.push(await optional<AgentSessionEvent>(codexConnector, ctx));
-    if (parts.slice(1).some((p) => p.events.length > 0)) {
-      parts[1]!.caveats.push({ text: "Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out" });
+  const archive = parts[0]!.events;
+  for (const connector of [claudeCodeConnector, codexConnector]) {
+    const part = await optional<AgentSessionEvent>(connector, ctx);
+    if (archive.length > 0 && part.events.length > 0) {
+      const { keep, held } = notInArchive(part.events, archive);
+      part.events = keep;
+      if (held > 0) part.log = part.log.map((l) => `${l}, ${fmt(held)} already in agentsview`);
     }
+    parts.push(part);
+  }
+  if (archive.length === 0 && parts.slice(1).some((p) => p.events.length > 0)) {
+    parts[1]!.caveats.push({ text: "Claude Code and Codex logs can't tell subagents apart: the figures with subagents are left out" });
   }
   // Antigravity (including the data folders apps like T3 Code give it) and Gemini CLI are read directly; duplicates of agentsview's copies are dropped below.
   parts.push(await optional<AgentSessionEvent>(antigravityConnector, ctx));

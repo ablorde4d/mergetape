@@ -217,7 +217,7 @@ mergetape 2026 · Ada Example
 
 1,284 commits: 812 with your agents, 70 by your agents, 402 with no agent on record
 Agent logs start: agentsview Jan 4; 3% of your commits with no agent on record predate them
-Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude-code: covered by agentsview · codex: covered by agentsview · lines: git (2.1 s)
+Sources: git: 3,910 commits in 1 repo · github: 41 · agentsview: 214 · claude-code: 40, 38 already in agentsview · codex: 12, 12 already in agentsview · lines: git (2.1 s)
 Sharing level: minimal
 Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
 Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
@@ -532,7 +532,7 @@ prints the details. A run with several levels prints one summary, at the stricte
 | Another machine (optional) | `--sessions-file <file>` with a file `mergetape export` wrote there | that machine's sessions, hours, prompts, role classes, branch ticket keys, commit-message hashes and short commit IDs (see [Sessions from another machine](#sessions-from-another-machine-mergetape-export)) |
 | Your own list (optional) | `--sessions-file <file>`: one `{"agent","id","startedAt","endedAt"}` per line | sessions no local log holds: cloud sessions (Claude Code on the web, Codex cloud), other accounts |
 | Tickets (optional) | `--tickets <file>`: a Linear or Jira CSV export, or a JSON-lines tickets file | your completed tickets: count, cycle time, bugs vs. features, and the magnum opus ticket's title and project |
-| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches; when it has sessions for the year, the Claude Code and Codex logs aren't read separately |
+| agentsview (optional) | its archive at `~/.agentsview/sessions.db`, read-only (Node 22.5+); otherwise `agentsview export sessions`, which can take minutes. With `--show-spend`, its usage cache too; with the discography shown, each model's first message and message count for the year | a full year of sessions from many agents, including subagents, prompts, first prompts and branches. The Claude Code and Codex logs are still read: a session agentsview holds (the same id, or the same agent and start time to the minute) is counted once, and one it doesn't hold is counted too |
 
 Nothing is written anywhere except the output folder. There is no telemetry.
 
