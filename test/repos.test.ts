@@ -126,6 +126,47 @@ describe('mergetape --repos, end to end', () => {
     expect(await run('full')).toContain(`repos: 3 with your commits in ${root} (7 scanned)`);
   });
 
+  it('knows you by one identity for finding and counting: yours, plus each repo\'s own configured email', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const place = (src: string, rel: string) => {
+      renameSync(src, join(root, rel));
+      return join(root, rel);
+    };
+    const as = (email: string, date: string, message: string): FixtureCommit => ({ author: 'Ada Example', email, date, message, files: { [`${message}.txt`]: '1' } });
+    const identity = (repo: string, name: string, email: string) => {
+      gitIn(repo, ['config', 'user.name', name]);
+      gitIn(repo, ['config', 'user.email', email]);
+    };
+    // Where mergetape is run from: stands in for the global git identity, the work one.
+    const home = await makeRepo([]);
+    identity(home, 'Ada Example', 'ada@work.example');
+    // Sorts first, and has its own identity: a personal email set in this repo only.
+    const oss = place(await makeRepo([1, 2, 3].map((d) => as('ada@personal.example', `2026-02-0${d}T10:00:00+00:00`, `oss ${d}`))), 'a-oss');
+    identity(oss, 'Ada Example', 'ada@personal.example');
+    const work = place(await makeRepo([1, 2, 3, 4, 5].map((d) => as('ada@work.example', `2026-03-0${d}T10:00:00+00:00`, `work ${d}`))), 'b-work');
+    identity(work, 'Ada Example', 'ada@work.example');
+    // A checkout an agent works in, configured as the agent: its identity must not become yours.
+    const claude = { author: 'Claude', email: 'noreply@anthropic.com', files: {} };
+    const agent = place(
+      await makeRepo([
+        as('ada@work.example', '2026-04-01T10:00:00+00:00', 'by hand'),
+        { ...claude, date: '2026-04-02T10:00:00+00:00', message: 'by the agent 1' },
+        { ...claude, date: '2026-04-03T10:00:00+00:00', message: 'by the agent 2' },
+      ]),
+      'c-agent',
+    );
+    identity(agent, 'Claude', 'noreply@anthropic.com');
+
+    const c = capture();
+    const code = await main(
+      ['--repos', root, '--year', '2026', '--no-github', '--no-agents', '--no-video', '--out', join(mkdtempSync(join(tmpdir(), 'mt-repos-out-')), 'o')],
+      {}, c.io, { cwd: home },
+    );
+    expect(code).toBe(0);
+    expect(c.out).toContain('9 commits: 0 with your agents, 0 by your agents, 9 with no agent on record');
+    expect(c.out).toContain('2 unattributed agent commits');
+  });
+
   it('a single repo keeps the old footer, and a folder with nothing of yours is a usage error', async () => {
     const root = await tree();
     let cards: Card[] = [];

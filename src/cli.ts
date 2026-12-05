@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { parseAgentFlag, type AgentRule } from './agents.js';
+import { agentOf, isBot, parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
 import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type CardId, type CardSelection } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
@@ -26,7 +26,7 @@ import { parseGenres, type Genre } from './genres.js';
 import { dedupeSessions } from './connectors/dedupe.js';
 import { toExportRecord } from './export.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
-import { githubConnector } from './connectors/github.js';
+import { githubConnector, mapLimit } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
 import { githubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
@@ -565,12 +565,13 @@ export async function main(
   try {
     // 0. --repos: find the repositories with a commit of yours this year. Who you are comes from git
     // config, read here from the first --repo or the current folder (global config outside a repo).
+    // One identity serves both steps, so a repository found as yours is also counted as yours.
+    const at = opts.repos[0] ?? cwd;
+    const gitName = await gitConfig(at, 'user.name');
+    const gitEmail = await gitConfig(at, 'user.email');
     let discovered: Awaited<ReturnType<typeof discoverRepos>> | null = null;
     if (opts.reposDirs.length) {
-      const at = opts.repos[0] ?? cwd;
-      const who = [...new Set([opts.name, await gitConfig(at, 'user.name'), ...opts.emails, await gitConfig(at, 'user.email')])].filter(
-        (x): x is string => !!x,
-      );
+      const who = [...new Set([opts.name, gitName, ...opts.emails, gitEmail])].filter((x): x is string => !!x);
       discovered = await discoverRepos(opts.repos, opts.reposDirs, opts.year, who);
       if (discovered.repos.length === 0) {
         io.stderr.write(
@@ -594,12 +595,16 @@ export async function main(
       }
     }
 
-    const first = opts.repos[0]!;
-    const gitName = await gitConfig(first, 'user.name');
-    const gitEmail = await gitConfig(first, 'user.email');
+    // Each repository read adds the identity git is configured with there (a personal email set in one
+    // repo only, say). A checkout configured as an agent or a bot adds nothing: its commits are not yours.
+    const configured = await mapLimit(opts.repos, 4, async (repo) => ({
+      name: (await gitConfig(repo, 'user.name')) ?? '',
+      email: (await gitConfig(repo, 'user.email')) ?? '',
+    }));
+    const own = configured.filter((c) => agentOf(c.name, c.email, opts.extraAgents) === null && !isBot(c.name, c.email, opts.extraAgents));
     const identity: Identity = {
-      names: [...new Set([opts.name, gitName].filter((x): x is string => !!x))],
-      emails: [...new Set([...opts.emails, ...(gitEmail ? [gitEmail] : [])])],
+      names: [...new Set([opts.name, gitName, ...own.map((c) => c.name)].filter((x): x is string => !!x))],
+      emails: [...new Set([...opts.emails, gitEmail, ...own.map((c) => c.email)].filter((x): x is string => !!x))],
       githubLogins: [...opts.githubLogins],
     };
     if (identity.emails.length === 0 && identity.names.length === 0) {
