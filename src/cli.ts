@@ -12,9 +12,11 @@ import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type Car
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
 import {
-  readCommitMessages, readModelUses, type AgentsviewDbReader, type CommitMessageReader, type ModelUse, type ModelUsesReader,
+  readCommitMessages, readCommitShas, readModelUses, type AgentsviewDbReader, type CommitMessageReader, type CommitShaReader, type ModelUse,
+  type ModelUsesReader,
 } from './connectors/agentsviewDb.js';
 import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
+import { diagnoseNoAgent } from './noAgent.js';
 import { claudeCodeConnector } from './connectors/claudeCode.js';
 import { codexConnector, makeCodexConnector } from './connectors/codex.js';
 import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
@@ -49,6 +51,8 @@ export type Deps = {
   agentsviewDb?: AgentsviewDbReader;
   /** Reads the git commit commands agents ran in agentsview's archive; injectable for the same reason. */
   commitMessages?: CommitMessageReader;
+  /** Reads the commit IDs git printed in agentsview's stored tool results; injectable for the same reason. */
+  commitShas?: CommitShaReader;
   /** Reads per-model message counts from agentsview's archive; injectable for the same reason. */
   modelUses?: ModelUsesReader;
   /** Reads agentsview's token usage cache; injectable for the same reason. */
@@ -124,8 +128,8 @@ Then, on the other machine: mergetape --sessions-file <file>
 
 One JSON line per session. It holds no prompt text, branch names, folder paths, hostnames or commit
 messages: only times, agent and model names, prompt counts, the last part of each project folder, the
-plan/build/fix/review/test classes of each first prompt, ticket keys found in branch names, and hashes
-of the commit messages each session ran. Read it before you send it anywhere.
+plan/build/fix/review/test classes of each first prompt, ticket keys found in branch names, hashes of
+the commit messages each session ran, and the short commit IDs your agents' git commands printed. Read it before you send it anywhere.
 `;
 
 function parseYear(raw: string | undefined): number {
@@ -508,7 +512,10 @@ async function runExport(argv: string[], env: Record<string, string | undefined>
       ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, sessions.map((s) => s.sessionId))) ?? new Map<string, Set<string>>())
       : new Map<string, Set<string>>();
     const machine = randomBytes(4).toString('hex');
-    const lines = sessions.map((s) => `${JSON.stringify(toExportRecord(s, subjects.get(s.sessionId) ?? [], machine))}\n`);
+    const shas = sessions.length
+      ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, sessions.map((s) => s.sessionId))) ?? new Map<string, Set<string>>())
+      : new Map<string, Set<string>>();
+    const lines = sessions.map((s) => `${JSON.stringify(toExportRecord(s, subjects.get(s.sessionId) ?? [], machine, shas.get(s.sessionId) ?? []))}\n`);
     await mkdir(dirname(out), { recursive: true });
     await writeFile(out, lines.join(''));
     const byAgent = new Map<string, number>();
@@ -699,18 +706,21 @@ export async function main(
     const signed = attribute(commits, prs, identity, opts.extraAgents);
     const searched = sessionsToSearch(signed, sessions);
     const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
+    const shas = searched.length ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, searched)) ?? new Map()) : new Map();
     const branches = new Map<string, string>();
     for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, opts.year)) branches.set(sha, agent);
-    const credit = creditFromSessions(signed, sessions, subjects, branches);
+    const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
     const attributed = credit.commits;
     const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
-    const named = credit.byBranch + credit.bySubject;
+    const named = credit.bySha + credit.byBranch + credit.bySubject;
     if (named + credit.unclear + credit.alsoCredited > 0) {
       caveats.push({
         text: `${plural(named + credit.unclear, 'commit')} with no agent signature credited from agent sessions and branches`,
-        detail: `${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
+        detail: `${fmt(credit.bySha)} matched by commit ID, ${fmt(credit.bySubject)} matched an agent's own git commit command, ${fmt(credit.byBranch)} came from an agent's cloud branch, ${fmt(credit.unclear)} had an agent session open but no sign of which agent (credited to "an agent"); ${fmt(credit.alsoCredited)} signed commits also credited to the agent that ran them`,
       });
     }
+    const diagnosis = diagnoseNoAgent({ commits: attributed, sessions, agentsRead: opts.agents });
+    caveats.push(...diagnosis.caveats);
 
     const stats = computeStats({
       year: opts.year,
@@ -760,8 +770,9 @@ export async function main(
       );
     } else {
       lines.push(
-        `${fmt(c.total)} commits: ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents, ${fmt(c.solo)} with no agent found`,
+        `${fmt(c.total)} commits: ${fmt(c.withAgents)} with your agents, ${fmt(c.agentAuthored)} by your agents, ${fmt(c.solo)} with no agent on record`,
       );
+      if (diagnosis.summary) lines.push(diagnosis.summary);
     }
     const contributors = full && stats.lines ? linesContributors(loc.src, counted) : null;
     if (contributors) {

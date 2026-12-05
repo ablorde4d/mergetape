@@ -1,6 +1,6 @@
 import { branchTickets, sessionRoles, type RoleClass } from './deckStats.js';
 import type { AgentSessionEvent } from './events.js';
-import { subjectHash } from './sessionCredit.js';
+import { MAX_SHAS_PER_SESSION, SHORT_SHA, subjectHash } from './sessionCredit.js';
 import { isTopLevel } from './sessionStats.js';
 
 /**
@@ -23,6 +23,8 @@ export type ExportRecord = {
   /** Ticket keys in the session's branch; absent when the source can't say what it was. */
   ticketKeys?: string[];
   commitSubjectHashes: string[];
+  /** The short commit IDs your agents' git commands printed ("[main 1a2b3c4]"): hex only. */
+  commitShas: string[];
   /** A random id per export run, so files from two machines can be told apart. */
   machine: string;
 };
@@ -36,9 +38,10 @@ export function projectName(project: string | null): string | null {
 /**
  * The export chokepoint (gate G0): every field is picked here by name, never spread from the
  * session, so a field added to sessions later stays on this machine until it is added here.
- * `subjects`: the commit subject keys the session ran (from the agentsview archive).
+ * `subjects`: the commit subject keys the session ran, and `shas` the commit IDs its tool results printed
+ * (both from the agentsview archive).
  */
-export function toExportRecord(s: AgentSessionEvent, subjects: Iterable<string>, machine: string): ExportRecord {
+export function toExportRecord(s: AgentSessionEvent, subjects: Iterable<string>, machine: string, shas: Iterable<string> = []): ExportRecord {
   const hashes = new Set<string>(s.commitSubjectHashes ?? []);
   for (const k of s.commitSubjects ?? []) hashes.add(subjectHash(k));
   for (const k of subjects) hashes.add(subjectHash(k));
@@ -56,6 +59,7 @@ export function toExportRecord(s: AgentSessionEvent, subjects: Iterable<string>,
     ...(role === null ? {} : { role }),
     ...(tickets === null ? {} : { ticketKeys: tickets }),
     commitSubjectHashes: [...hashes].sort(),
+    commitShas: [...new Set([...(s.commitShas ?? []), ...shas])].filter((h) => SHORT_SHA.test(h)).sort().slice(0, MAX_SHAS_PER_SESSION),
     machine,
   };
 }

@@ -66,6 +66,11 @@ export type AgentSessionEvent = {
    */
   commitSubjects?: string[];
   /**
+   * Short commit IDs from the "[branch 1a2b3c4] subject" lines git printed in the session's tool output
+   * (Codex and Claude Code logs, export files). Used only to credit commits; never leaves attribution.
+   */
+  commitShas?: string[];
+  /**
    * Precomputed where the session ran, for sessions read from a `mergetape export` file: hashes of the
    * commit subject keys it ran (see subjectHash), the role classes of its first prompt, and the ticket
    * keys in its branch. Absent means unknown; an empty list means none.

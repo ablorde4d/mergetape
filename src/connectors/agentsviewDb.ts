@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { commitSubjectsIn } from '../sessionCredit.js';
+import { addShas, commitShasIn, commitSubjectsIn } from '../sessionCredit.js';
 
 /** One session row as read from agentsview's archive. */
 export type AgentsviewDbRow = {
@@ -128,6 +128,47 @@ export const readCommitMessages: CommitMessageReader = async (home, sessionIds) 
         .all(...chunk) as { session_id: string; input_json: string | null }[];
       for (const r of rows) {
         for (const k of commitSubjectsIn(r.input_json ?? '')) (out.get(r.session_id) ?? out.set(r.session_id, new Set()).get(r.session_id)!).add(k);
+      }
+    }
+    return out;
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+};
+
+/** Reads, per session, the short commit IDs git printed in its tool results; null when it can't. */
+export type CommitShaReader = (home: string, sessionIds: string[]) => Promise<Map<string, Set<string>> | null>;
+
+/**
+ * One grouped read of the commit lines in the given sessions' tool results. Only results of tool calls
+ * that mention a commit are scanned; a version of agentsview without stored results fails the query and
+ * reads as null.
+ */
+export const readCommitShas: CommitShaReader = async (home, sessionIds) => {
+  const path = join(home, '.agentsview', 'sessions.db');
+  if (sessionIds.length === 0 || !existsSync(path)) return null;
+  const sqlite = await loadSqlite();
+  if (!sqlite) return null;
+  let db;
+  try {
+    db = new sqlite.DatabaseSync(path, { readOnly: true });
+  } catch {
+    return null;
+  }
+  try {
+    const out = new Map<string, Set<string>>();
+    for (let i = 0; i < sessionIds.length; i += 500) {
+      const chunk = sessionIds.slice(i, i + 500);
+      const rows = db
+        .prepare(
+          `SELECT session_id, result_content FROM tool_calls WHERE session_id IN (${chunk.map(() => '?').join(',')}) AND input_json LIKE '%commit%' AND result_content LIKE '%]%'`,
+        )
+        .all(...chunk) as { session_id: string; result_content: string | null }[];
+      for (const r of rows) {
+        const found = commitShasIn(r.result_content ?? '');
+        if (found.length) addShas(out.get(r.session_id) ?? out.set(r.session_id, new Set()).get(r.session_id)!, found);
       }
     }
     return out;

@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
-import { commitSubjectsIn } from '../sessionCredit.js';
+import { addShas, commitShasIn, commitSubjectsIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
 
@@ -12,6 +12,10 @@ const userText = (payload: Record<string, unknown>): string | null => {
   if (!Array.isArray(content)) return null;
   return content.map((c) => str(obj(c)?.text) ?? '').join('') || null;
 };
+
+/** A tool output's text: a string, or a list of text parts (custom tool calls). */
+const outputText = (v: unknown): string =>
+  typeof v === 'string' ? v : Array.isArray(v) ? v.map((p) => (typeof p === 'string' ? p : str(obj(p)?.text) ?? '')).join('\n') : '';
 
 const isRollout = (n: string) => n.startsWith('rollout-') && (n.endsWith('.jsonl') || n.endsWith('.jsonl.zst'));
 
@@ -50,6 +54,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
       let firstTyped: string | null = null;
       let automated = false;
       const subjects = new Set<string>();
+      const shas = new Set<string>();
       const r = await read(file, (row) => {
         const ts = str(row.timestamp);
         if (ts) last = ts;
@@ -80,6 +85,11 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
             if (!seen) models.set(m, { uses: 1, first: ts });
             else seen.uses++;
           }
+        } else if (payload?.type === 'item_completed' && obj(payload.item)?.type === 'CommandExecution') {
+          // The app's (and newer CLI's) record of a finished command, with everything it printed.
+          addShas(shas, commitShasIn(str(obj(payload.item)?.aggregated_output) ?? ''));
+        } else if (payload?.type === 'function_call_output' || payload?.type === 'custom_tool_call_output') {
+          addShas(shas, commitShasIn(outputText(payload.output)));
         } else if (/call$/.test(str(payload?.type) ?? '')) {
           const call = JSON.stringify(payload);
           if (call.includes('commit')) for (const k of commitSubjectsIn(call)) subjects.add(k);
@@ -111,6 +121,7 @@ export const makeCodexConnector = (read: typeof readJsonl = readJsonl, dirs: str
         ...(automated ? { topLevel: false } : {}),
         gitBranch: branch,
         ...(subjects.size ? { commitSubjects: [...subjects] } : {}),
+        ...(shas.size ? { commitShas: [...shas] } : {}),
       });
     }
     if (unreadable > 0) ctx.caveat(`Codex logs: ${plural(unreadable, 'file')} could not be read`);

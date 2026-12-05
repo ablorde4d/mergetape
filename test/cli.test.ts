@@ -123,8 +123,48 @@ describe('main', () => {
       { ...deps, fetch: fetchImpl as typeof fetch, runGh: async () => null },
     );
     expect(code).toBe(0);
-    expect(c.out).toMatch(/^2 commits: 0 with your agents, 1 by your agents, 1 with no agent found/m);
+    expect(c.out).toMatch(/^2 commits: 0 with your agents, 1 by your agents, 1 with no agent on record/m);
     expect(queries.some((q) => q.includes('associatedPullRequests'))).toBe(true);
+  });
+
+  describe('commits with no agent on record', () => {
+    // Ada's three commits: Mar 1 unsigned, Mar 2 signed by Claude, Mar 3 unsigned.
+    const run = async (args: string[], env: Record<string, string>, more: Deps = {}) => {
+      const repo = await fixture();
+      const c = capture();
+      const code = await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-video', '--out', outDir(), ...args], env, c.io, { ...deps, ...more });
+      expect(code).toBe(0);
+      return { out: c.out, repo };
+    };
+    const lateRow = { id: 'av-late', agent: 'claude', started_at: '2026-03-02T10:00:00Z', ended_at: '2026-03-02T11:00:00Z' };
+
+    it('agentsview logs that start late: a summary line and a caveat at minimal, with dates and shares only', async () => {
+      const { out, repo } = await run([], { HOME }, { agentsview: async () => JSON.stringify(lateRow) });
+      expect(out).toMatch(/^3 commits: 1 with your agents, 0 by your agents, 2 with no agent on record$/m);
+      expect(out).toMatch(/^Agent logs start: agentsview Mar 2; 50% of your commits with no agent on record predate them$/m);
+      expect(out).toMatch(/^ {2}- 50% of commits with no agent on record predate your earliest agent log \(Mar 2\)\. Older agent logs were removed or are on another machine/m);
+      expect(out).not.toMatch(/cleanupPeriodDays/);
+      expect(out).not.toContain(repo.split('/').pop()!);
+      expect(out).not.toContain('ada@example.com');
+    });
+
+    it('Claude Code logs read directly: the hint names its 30-day retention', async () => {
+      const home = mkdtempSync(join(tmpdir(), 'mergetape-home-'));
+      const dir = join(home, '.claude', 'projects', '-work-example-app');
+      mkdirSync(dir, { recursive: true });
+      const row = (ts: string) => JSON.stringify({ type: 'assistant', timestamp: ts, sessionId: 'cc-1', cwd: '/work/example-app', message: { model: 'claude-opus-5-5' } });
+      writeFileSync(join(dir, 'cc-1.jsonl'), `${row('2026-03-02T10:00:00Z')}\n${row('2026-03-02T11:00:00Z')}\n`);
+      const { out } = await run([], { HOME: home });
+      expect(out).toMatch(/Agent logs start: Claude Code Mar 2;/);
+      expect(out).toMatch(/Claude Code keeps 30 days of logs by default; agentsview or Claude Code's `cleanupPeriodDays` setting keep a full year/);
+    });
+
+    it('--no-agents: says agent sessions were not read', async () => {
+      const { out } = await run(['--no-agents'], {});
+      expect(out).toContain('  - Agent sessions were not read (--no-agents), so agent work without a co-author line could not be credited');
+      expect(out).not.toMatch(/Agent logs start/);
+      expect(out).not.toMatch(/of your commits have no agent on record/);
+    });
   });
 
   it('skips the Claude Code and Codex readers when agentsview has sessions for the year', async () => {

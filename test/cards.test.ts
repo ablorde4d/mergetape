@@ -62,9 +62,20 @@ describe('card copy', () => {
       kind: 'notes', title: 'LINER NOTES',
       rows: [{ label: 'feat(claude)', value: '66%' }, { label: 'feat(codex)', value: '8%' }, { label: 'feat(canary-agent)', value: '<1%' },
         { label: 'feat(an agent)', value: '3%' },
-        { label: 'no agent found', value: '25%' },
+        { label: 'no agent on record', value: '25%' },
       ],
+      footnote: 'no agent on record = no co-author line, agent branch or agent session at commit time',
     });
+  });
+
+  it('hero and credits say "no agent on record", and the note shows only with that row', () => {
+    expect(c.hero!.footer).toBe('11,586 with agents · 3,814 with no agent on record');
+    const s = sensitiveStats();
+    s.commits = { ...s.commits, solo: 0 };
+    const v = byId(s).credits!.visual as { rows: { label: string }[]; footnote?: string };
+    expect(v.rows.map((r) => r.label)).not.toContain('no agent on record');
+    expect(v.footnote).toBeUndefined();
+    expect(JSON.stringify(cards(sensitiveStats(), 'minimal', { cards: 'all' }))).not.toContain('no agent found');
   });
 
   it('biggest day, golden hour, night owl', () => {
