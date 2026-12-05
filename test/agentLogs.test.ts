@@ -49,6 +49,7 @@ describe('claudeCodeConnector', () => {
         project: '/work/example-app',
         prompts: 2,
         firstMessage: 'Add a settings page',
+        launch: 'you',
         gitBranch: 'ada/EX-3-settings',
       },
     ]);
@@ -153,6 +154,7 @@ describe('codexConnector', () => {
         project: '/work/example-app',
         prompts: 1,
         firstMessage: 'fix the EX-4 export bug',
+        launch: 'you',
         gitBranch: 'ada/EX-4-export',
       },
     ]);
@@ -466,6 +468,8 @@ describe('antigravityConnector', () => {
     expect(out.find((s) => s.sessionId === 'child')).toMatchObject({ topLevel: false, startedAt: '2026-12-03T04:30:00.000Z' });
     // An index without title and preview columns can't say what any conversation was about.
     expect(out.every((s) => !('firstMessage' in s))).toBe(true);
+    // Without a first prompt nothing says who started a conversation.
+    expect(out.every((s) => s.launch === undefined)).toBe(true);
   });
 
   it("uses each conversation's title and preview as its first prompt, so band roles can classify it", async () => {
@@ -490,6 +494,7 @@ describe('antigravityConnector', () => {
     expect(sessionRoles(by.c!)).toEqual(['review']);
     expect('firstMessage' in by.d!).toBe(false);
     expect(sessionRoles(by.d!)).toBeNull();
+    expect([by.a!.launch, by.d!.launch]).toEqual(['you', undefined]);
   });
 });
 
@@ -527,6 +532,8 @@ describe('geminiConnector', () => {
     // The rewritten message g1 counts once.
     expect(out[1]!.modelUses).toEqual([{ model: 'gemini-3-pro', first: '2026-06-01T09:02:00Z', uses: 1 }]);
     expect(out[2]).toMatchObject({ topLevel: false, project: 'app' });
+    // Who started it: yours with a typed first prompt; a subagent with no typed prompt stays unknown.
+    expect(out.map((s) => s.launch)).toEqual(['you', 'you', undefined]);
     expect(out[0]).toMatchObject({ endedAt: '2026-02-01T08:20:00Z', prompts: 1 });
   });
 });

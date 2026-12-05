@@ -11,8 +11,8 @@ const byId = (s: YearStats, level: Level = 'full', opts: Partial<CardOptions> = 
   Object.fromEntries(cards(s, level, { cards: 'all', ...opts }).map((c) => [c.id, c]));
 
 describe('the deck', () => {
-  it('has 26 cards and a back cover, ten of them by default', () => {
-    expect(CARD_IDS).toHaveLength(27);
+  it('has 27 cards and a back cover, ten of them by default', () => {
+    expect(CARD_IDS).toHaveLength(28);
     expect(DEFAULT_CARDS).toHaveLength(10);
     expect(DEFAULT_CARDS.every((id) => CARD_IDS.includes(id))).toBe(true);
   });
@@ -324,7 +324,7 @@ describe('card copy', () => {
       commits: { total: 0, solo: 0, withAgents: 0, agentAuthored: 0, unattributedAgent: 0, unnamedAgent: 0 },
       agentsCredited: [], topModels: [], activeDays: 0, longestStreak: null, busiestMonth: null, latestNight: null, topLanguages: [],
       topAreas: [], repos: [], agentSessions: null, minutesPerCommit: null, daysElapsed: 1, biggestDay: null, goldenHour: null, nightOwl: null,
-      weeklyGrid: [], genre: [], remixes: 0, openingClosing: null, modelDebuts: [], orchestra: null, studioTime: null, prompts: null,
+      weeklyGrid: [], genre: [], remixes: 0, openingClosing: null, modelDebuts: [], orchestra: null, studioTime: null, factory: null, prompts: null,
       lines: null, bSides: null, spend: null, bandRoles: [], bandGuests: [], magnumOpus: null, tickets: null, reviews: null, projects: null,
     };
     expect(cards(s, 'full', { cards: 'all', showSpend: true })).toEqual([]);

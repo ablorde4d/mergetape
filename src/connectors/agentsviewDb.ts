@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { addShas, commitShasIn, commitSubjectsIn } from '../sessionCredit.js';
-import { classifyUser } from './codex.js';
+import { classifyUser, codexLaunchSignal } from './codex.js';
 
 /** One session row as read from agentsview's archive. */
 export type AgentsviewDbRow = {
@@ -23,6 +23,10 @@ export type AgentsviewDbRow = {
    * stored messages, 'stored' when the archive had no readable messages and agentsview's counts stand.
    */
   prompt_source?: 'messages' | 'stored';
+  /** agentsview's own relationship label ('subagent', …), when the archive has that column. */
+  relationship_type?: string | null;
+  /** Codex sessions recounted from messages: who started it by the Codex reader's rule (codexLaunchSignal), if it says. */
+  codex_launch?: 'agent' | 'auto';
 };
 
 /** Reads a year of sessions; null means "can't read the archive directly, use the export command". */
@@ -56,7 +60,7 @@ export const REQUIRED_COLUMNS = [
  */
 export const sessionsSql = (relationship: boolean) => `
   SELECT id, agent, started_at, ended_at, total_output_tokens, project,
-    parent_session_id, is_automated, user_message_count, first_message, git_branch,
+    parent_session_id, is_automated, user_message_count, first_message, git_branch,${relationship ? ' relationship_type,' : ''}
     CASE WHEN parent_session_id IS NULL
           AND COALESCE(is_automated, 0) = 0${relationship ? `
           AND COALESCE(relationship_type, '') <> 'subagent'` : ''} THEN 1 ELSE 0 END AS top_level
@@ -137,6 +141,8 @@ function recountCodex(db: Db, rows: AgentsviewDbRow[], year: number): void {
     r.user_message_count = c.prompts;
     r.first_message = c.first;
     if (c.spawned || (c.rows > 0 && c.prompts === 0)) r.top_level = 0;
+    const launch = codexLaunchSignal({ delegated: c.spawned, firstPrompt: c.first, userRows: c.rows, typed: c.prompts });
+    if (launch) r.codex_launch = launch;
   }
 }
 

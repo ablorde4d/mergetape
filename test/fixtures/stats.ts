@@ -47,6 +47,10 @@ export function sensitiveStats(): YearStats {
   modelDebuts: [{ model: 'Claude Opus 5', date: '2026-02-01' }, { model: 'Claude Opus 5.5', date: '2026-09-01' }],
   orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } },
   studioTime: { topHours: 5400.2, allHours: 9100.7 },
+  factory: {
+    you: { sessions: 1200, hours: 5400.2 }, agent: { sessions: 3000, hours: 2500.5 }, auto: { sessions: 800, hours: 900 }, unknown: { sessions: 50, hours: 300 },
+    typedPrompts: 48000, agentPrompts: 9100,
+  },
   prompts: { total: 48000, perDay: 142 },
   lines: { written: 812345, deleted: 402311 },
   bSides: 23,

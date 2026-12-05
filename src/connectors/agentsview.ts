@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { agentDisplayName } from '../agents.js';
 import type { AgentSessionEvent } from '../events.js';
+import { launchField, launchOf } from '../launch.js';
 import { num, obj, plural, str } from './jsonl.js';
 import { readAgentsviewDb, type AgentsviewDbReader } from './agentsviewDb.js';
 import type { Connector } from './types.js';
@@ -73,6 +74,15 @@ function topModel(usage: unknown): string | null {
   return pairs[0]?.[0] ?? null;
 }
 
+/**
+ * Who started an agentsview session, from what its archive records: a parent or a subagent label
+ * (or a Codex handoff) means another agent; `is_automated` (or a Codex automation) means nobody.
+ */
+function archiveSignal(parent: boolean, subagent: boolean, automated: boolean, codex?: 'agent' | 'auto'): 'agent' | 'auto' | undefined {
+  if (parent || subagent || codex === 'agent') return 'agent';
+  return automated ? 'auto' : codex;
+}
+
 /** agentsview's session archive: the breadth source for a full year and for agents without a direct connector. */
 export function agentsviewConnector(
   run: AgentsviewRunner = runAgentsview,
@@ -99,6 +109,12 @@ export function agentsviewConnector(
           prompts: r.user_message_count,
           firstMessage: r.first_message,
           gitBranch: r.git_branch,
+          ...launchField(launchOf(
+            archiveSignal(!!r.parent_session_id, r.relationship_type === 'subagent', r.is_automated === 1, r.codex_launch),
+            r.top_level === 1,
+            // A Codex first message agentsview didn't let us recount may be app-written, not typed.
+            r.prompt_source === 'stored' ? null : r.first_message,
+          )),
         }));
       }
       const text = await run([
@@ -138,6 +154,7 @@ export function agentsviewConnector(
         const prompts = num(row.user_message_count);
         const automated = row.is_automated === true || num(row.is_automated) === 1;
         const topLevel = !str(row.parent_session_id) && !automated && row.relationship_type !== 'subagent';
+        const signal = archiveSignal(!!str(row.parent_session_id), row.relationship_type === 'subagent', automated);
         // Rows without these fields leave them unknown (absent), so band roles and the magnum opus
         // skip them rather than read every session as having no prompt and no branch.
         const known = 'first_message' in row && 'git_branch' in row;
@@ -155,6 +172,7 @@ export function agentsviewConnector(
           topLevel,
           prompts,
           ...(known ? { firstMessage: str(row.first_message), gitBranch: str(row.git_branch) } : {}),
+          ...launchField(launchOf(signal, topLevel, known && agent.toLowerCase() !== 'codex' ? str(row.first_message) : undefined)),
         });
       }
       if (skipped > 0) ctx.caveat(`agentsview: skipped ${plural(skipped, 'unreadable line')}`);

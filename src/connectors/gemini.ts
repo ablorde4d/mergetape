@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
+import { launchField, launchOf } from '../launch.js';
 import { commitSubjectsIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
@@ -107,6 +108,7 @@ export const makeGeminiConnector = (read: typeof readJsonl = readJsonl): Connect
           ? { modelUses: [...s.models].map(([model, m]) => ({ model, first: m.first ?? startedAt, uses: m.ids.size })) }
           : {}),
         project: s.directory ?? basename(chats), topLevel: !subagent, prompts: s.prompts.size, firstMessage: s.first,
+        ...launchField(launchOf(undefined, !subagent, s.first)),
         ...(s.subjects.size ? { commitSubjects: [...s.subjects] } : {}),
       });
     }

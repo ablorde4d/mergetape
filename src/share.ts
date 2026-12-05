@@ -3,7 +3,7 @@ import { canonicalModel } from './models.js';
 
 export { isKnownModelLabel };
 import type { ProjectRow } from './projects.js';
-import type { YearStats } from './stats.js';
+import type { LaunchKind, YearStats } from './stats.js';
 
 export const SHARE_LEVELS = ['minimal', 'standard', 'full'] as const;
 export type ShareLevel = (typeof SHARE_LEVELS)[number];
@@ -35,6 +35,7 @@ type MinimalStats = {
   modelDebuts: YearStats['modelDebuts'];
   orchestra: YearStats['orchestra'];
   studioTime: YearStats['studioTime'];
+  factory: YearStats['factory'];
   prompts: YearStats['prompts'];
   lines: YearStats['lines'];
   bSides: number | null;
@@ -94,6 +95,13 @@ function knownByAgent(byAgent: Record<string, number>): Record<string, number> {
     out[key] = (out[key] ?? 0) + n;
   }
   return out;
+}
+
+/** Who started your sessions: session counts, hours and prompt counts per kind, picked field by field. Safe at every level. */
+function factoryCounts(f: YearStats['factory']): YearStats['factory'] {
+  if (!f) return null;
+  const kind = (k: LaunchKind) => ({ sessions: f[k].sessions, hours: f[k].hours });
+  return { you: kind('you'), agent: kind('agent'), auto: kind('auto'), unknown: kind('unknown'), typedPrompts: f.typedPrompts, agentPrompts: f.agentPrompts };
 }
 
 export const ANOTHER_MODEL = 'another model';
@@ -168,6 +176,7 @@ export function filterStats(s: YearStats, level: ShareLevel, opts: { showSpend?:
     modelDebuts: minimalDebuts(s.modelDebuts),
     orchestra: copy(s.orchestra),
     studioTime: copy(s.studioTime),
+    factory: factoryCounts(s.factory),
     prompts: copy(s.prompts),
     lines: copy(s.lines),
     bSides: s.bSides,
