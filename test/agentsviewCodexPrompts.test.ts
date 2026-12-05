@@ -51,6 +51,11 @@ describe('Codex prompts from the agentsview archive', () => {
     expect(by.own).toMatchObject({ topLevel: true, prompts: 1, firstMessage: 'plan the export' });
   });
 
+  it('skips tool results agentsview files under the user role, as its own count does', async () => {
+    const home = archive([{ id: 'notified', users: ['split the work', { toolResult: 'Subagent finished: all tests pass' }, 'merge it'] }]);
+    expect((await viaArchive(home)).notified).toMatchObject({ prompts: 2, firstMessage: 'split the work', topLevel: true });
+  });
+
   it('leaves other agents’ sessions as agentsview stored them', async () => {
     const home = archive([
       { id: 'claude', agent: 'claude', users: [HEARTBEAT, AGENTS_MD], user_message_count: 7, first_message: '<heartbeat>stored</heartbeat>' },

@@ -8,7 +8,6 @@ import { main, type Deps } from '../src/cli.js';
 import { countAt } from '../src/render/countUp.js';
 import type { Shot } from '../src/render/video.js';
 import { subjectHash, subjectKey } from '../src/sessionCredit.js';
-import { archive } from './helpers/agentsviewArchive.js';
 import { makeRepo, type FixtureCommit } from './helpers/fixtureRepo.js';
 
 /**
@@ -290,6 +289,8 @@ describe('v0.2 leak test, end to end', () => {
 
 describe('Codex messages read from the agentsview archive', () => {
   it('never put any message text on a card, the page or the summary, at any sharing level', async () => {
+    // Loaded here, not at the top: node:sqlite needs Node 22.5+, and the rest of this file runs on Node 20.
+    const { archive } = await import('./helpers/agentsviewArchive.js');
     const { runLevels, base } = await setup();
     const canaries = ['canary-typed-prompt', 'canary-injected', 'canary-handoff', 'canary-voice', 'canary-heartbeat'];
     archive(

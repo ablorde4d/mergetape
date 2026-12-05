@@ -76,14 +76,17 @@ const LEADING = `ltrim(m.content, ' ' || char(9, 10, 11, 12, 13))`;
  * anything outside ASCII, where JavaScript's whitespace is wider than SQLite's) can be app-written, so
  * only that comes back whole; the rest is cut to what the first prompt's classification needs.
  * Driven from the year's sessions into agentsview's (session_id, …) indexes, never a scan of messages.
+ * Tool results agentsview files under the user role (subagent notifications) are left out, as its own
+ * count leaves them out, when the archive marks them (`source_subtype`).
  */
-export const CODEX_USER_MESSAGES_SQL = `
+export const codexUserMessagesSql = (subtype: boolean) => `
   SELECT m.session_id AS session_id,
     CASE WHEN substr(${LEADING}, 1, 1) IN ('<', '#') OR unicode(${LEADING}) > 127
       THEN m.content ELSE substr(m.content, 1, ${TYPED_TEXT}) END AS content
   FROM sessions s CROSS JOIN messages m ON m.session_id = s.id
   WHERE lower(s.agent) = 'codex' AND s.started_at >= ? AND s.started_at < ? AND s.deleted_at IS NULL
-    AND m.role = 'user' AND m.content <> ''
+    AND m.role = 'user' AND m.content <> ''${subtype ? `
+    AND COALESCE(m.source_subtype, '') <> 'tool_result'` : ''}
   ORDER BY m.session_id, m.ordinal`;
 
 type CodexCount = { rows: number; prompts: number; first: string | null; spawned: boolean };
@@ -119,7 +122,7 @@ function recountCodex(db: Db, rows: AgentsviewDbRow[], year: number): void {
   try {
     const cols = new Set((db.prepare('PRAGMA table_info(messages)').all() as { name: string }[]).map((c) => c.name));
     if (MESSAGE_COLUMNS.every((c) => cols.has(c))) {
-      counts = countCodexPrompts(db.prepare(CODEX_USER_MESSAGES_SQL).all(`${year}-01-01`, `${year + 1}-01-01`) as { session_id: string; content: string }[]);
+      counts = countCodexPrompts(db.prepare(codexUserMessagesSql(cols.has('source_subtype'))).all(`${year}-01-01`, `${year + 1}-01-01`) as { session_id: string; content: string }[]);
     }
   } catch {
     counts = null;

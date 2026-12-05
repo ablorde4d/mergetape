@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
-import { CODEX_USER_MESSAGES_SQL, readAgentsviewDb, REQUIRED_COLUMNS, sessionsSql } from '../src/connectors/agentsviewDb.js';
+import { codexUserMessagesSql, readAgentsviewDb, REQUIRED_COLUMNS, sessionsSql } from '../src/connectors/agentsviewDb.js';
 
 const SESSIONS = 58_000;
 const CODEX_IN_YEAR = 9_000;
@@ -34,7 +34,7 @@ function build(path: string): void {
   db.exec(`PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
     CREATE TABLE sessions (${REQUIRED_COLUMNS.map((c) => `${c} ${c.endsWith('_count') || c.startsWith('total') || c === 'is_automated' ? 'INTEGER' : 'TEXT'}`).join(', ')});
     CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT NOT NULL, ordinal INTEGER NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL,
-      thinking_text TEXT NOT NULL DEFAULT '', timestamp TEXT, model TEXT NOT NULL DEFAULT '');`);
+      thinking_text TEXT NOT NULL DEFAULT '', source_subtype TEXT NOT NULL DEFAULT '', timestamp TEXT, model TEXT NOT NULL DEFAULT '');`);
   const session = db.prepare(`INSERT INTO sessions (${REQUIRED_COLUMNS.join(', ')}) VALUES (${REQUIRED_COLUMNS.map(() => '?').join(', ')})`);
   const message = db.prepare('INSERT INTO messages (session_id, ordinal, role, content, timestamp, model) VALUES (?, ?, ?, ?, ?, ?)');
   db.exec('BEGIN');
@@ -85,10 +85,10 @@ it('recounts Codex prompts on a large archive within the budget', async () => {
   }
   const db = new DatabaseSync(path, { readOnly: true });
   const range = ['2026-01-01', '2027-01-01'];
-  const plan = db.prepare(`EXPLAIN QUERY PLAN ${CODEX_USER_MESSAGES_SQL}`).all(...range) as { detail: string }[];
+  const plan = db.prepare(`EXPLAIN QUERY PLAN ${codexUserMessagesSql(true)}`).all(...range) as { detail: string }[];
   const counts = db.prepare('SELECT (SELECT COUNT(*) FROM sessions) AS sessions, (SELECT COUNT(*) FROM messages) AS messages').all()[0];
   const baseline = await seconds(() => db.prepare(sessionsSql(false)).all(...range));
-  const query = await seconds(() => db.prepare(CODEX_USER_MESSAGES_SQL).all(...range));
+  const query = await seconds(() => db.prepare(codexUserMessagesSql(true)).all(...range));
   db.close();
   let rows = 0;
   const total = await seconds(async () => (rows = (await readAgentsviewDb(home, 2026))!.length));
