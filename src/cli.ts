@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { parseAgentFlag, type AgentRule } from './agents.js';
+import { agentOf, isBot, parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
 import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type CardId, type CardSelection } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
@@ -26,11 +26,11 @@ import { parseGenres, type Genre } from './genres.js';
 import { dedupeSessions } from './connectors/dedupe.js';
 import { toExportRecord } from './export.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
-import { githubConnector } from './connectors/github.js';
+import { githubConnector, mapLimit } from './connectors/github.js';
 import type { Connector, ConnectorContext } from './connectors/types.js';
 import type { AgentSessionEvent, CommitEvent, PullRequestEvent } from './events.js';
 import { githubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
-import type { Identity } from './identity.js';
+import { isGithubNoreply, isMe, noreplyLogin, type Identity } from './identity.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
 import { findFfmpeg, renderVideo, type VideoDeps } from './render/video.js';
@@ -565,12 +565,17 @@ export async function main(
   try {
     // 0. --repos: find the repositories with a commit of yours this year. Who you are comes from git
     // config, read here from the first --repo or the current folder (global config outside a repo).
+    // One identity serves both steps, so a repository found as yours is also counted as yours.
+    const at = opts.repos[0] ?? cwd;
+    const gitName = await gitConfig(at, 'user.name');
+    const gitEmail = await gitConfig(at, 'user.email');
     let discovered: Awaited<ReturnType<typeof discoverRepos>> | null = null;
     if (opts.reposDirs.length) {
-      const at = opts.repos[0] ?? cwd;
-      const who = [...new Set([opts.name, await gitConfig(at, 'user.name'), ...opts.emails, await gitConfig(at, 'user.email')])].filter(
-        (x): x is string => !!x,
-      );
+      // A commit made on github.com carries your login in a noreply address, often under your profile name.
+      const logins = [...opts.githubLogins, ...[...opts.emails, gitEmail ?? ''].map(noreplyLogin).filter((l): l is string => !!l)];
+      const who = [
+        ...new Set([opts.name, gitName, ...opts.emails, gitEmail, ...logins.flatMap((l) => [`+${l}@users.noreply.github.com`, `<${l}@users.noreply.github.com`])]),
+      ].filter((x): x is string => !!x);
       discovered = await discoverRepos(opts.repos, opts.reposDirs, opts.year, who);
       if (discovered.repos.length === 0) {
         io.stderr.write(
@@ -594,12 +599,16 @@ export async function main(
       }
     }
 
-    const first = opts.repos[0]!;
-    const gitName = await gitConfig(first, 'user.name');
-    const gitEmail = await gitConfig(first, 'user.email');
+    // Each repository read adds the identity git is configured with there (a personal email set in one
+    // repo only, say). A checkout configured as an agent or a bot adds nothing: its commits are not yours.
+    const configured = await mapLimit(opts.repos, 4, async (repo) => ({
+      name: (await gitConfig(repo, 'user.name')) ?? '',
+      email: (await gitConfig(repo, 'user.email')) ?? '',
+    }));
+    const own = configured.filter((c) => agentOf(c.name, c.email, opts.extraAgents) === null && !isBot(c.name, c.email, opts.extraAgents));
     const identity: Identity = {
-      names: [...new Set([opts.name, gitName].filter((x): x is string => !!x))],
-      emails: [...new Set([...opts.emails, ...(gitEmail ? [gitEmail] : [])])],
+      names: [...new Set([opts.name, gitName, ...own.map((c) => c.name)].filter((x): x is string => !!x))],
+      emails: [...new Set([...opts.emails, gitEmail, ...own.map((c) => c.email)].filter((x): x is string => !!x))],
       githubLogins: [...opts.githubLogins],
     };
     if (identity.emails.length === 0 && identity.names.length === 0) {
@@ -627,6 +636,16 @@ export async function main(
       log.push(`tickets: ${fmt(tickets.mine.length)} of ${fmt(read.tickets.length)} yours`);
     }
 
+    // Your GitHub login decides whether a commit under a GitHub noreply address is yours. It is looked up
+    // here, once, before anything is attributed, and only when such a commit exists that nothing matches
+    // yet: the count must not depend on which cards happen to call GitHub later.
+    const ghDeps = { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh };
+    const access = githubAccess(env, identity, ghDeps);
+    const unmatched = (c: CommitEvent) =>
+      !c.isMerge && isGithubNoreply(c.authorEmail) && !isMe(identity, c.authorName, c.authorEmail) &&
+      agentOf(c.authorName, c.authorEmail, opts.extraAgents) === null && !isBot(c.authorName, c.authorEmail, opts.extraAgents);
+    if (opts.github && identity.githubLogins.length === 0 && commits.some(unmatched)) await access();
+
     // 2. GitHub, only when some commit was written by an agent and has no owner yet.
     const lookups = new Map<string, string[]>();
     for (const c of attribute(commits, [], identity, opts.extraAgents)) {
@@ -643,8 +662,6 @@ export async function main(
 
     // 3. Local agent session logs, line counts and B-sides, read while GitHub answers. Results are
     // joined in a fixed order. Line counts are timed on their own: on a big repo they are the slow part.
-    const ghDeps = { fetch: deps.fetch, sleep: deps.sleep, runGh: deps.runGh };
-    const access = githubAccess(env, identity, ghDeps);
     const noGithub = async () => null;
     const candidates = new Map<string, string[]>();
     for (const c of attribute(commits, [], identity, opts.extraAgents)) {
@@ -708,7 +725,16 @@ export async function main(
     const subjects = searched.length ? ((await (deps.commitMessages ?? readCommitMessages)(ctx.home, searched)) ?? new Map()) : new Map();
     const shas = searched.length ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, searched)) ?? new Map()) : new Map();
     const branches = new Map<string, string>();
-    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, opts.year)) branches.set(sha, agent);
+    // What a branch of your own may start with: your logins, your first names, the name part of your emails.
+    const ownNames = [
+      ...identity.githubLogins,
+      ...identity.names.map((n) => n.trim().split(/\s+/)[0] ?? ''),
+      ...identity.emails.flatMap((e) => {
+        const local = noreplyLogin(e) ?? e.replace(/@.*$/, '');
+        return [local, local.split(/[._+-]/)[0] ?? ''];
+      }),
+    ].filter(Boolean);
+    for (const repo of opts.repos) for (const [sha, agent] of await agentBranchCommits(repo, ownNames)) branches.set(sha, agent);
     const credit = creditFromSessions(signed, sessions, subjects, branches, shas);
     const attributed = credit.commits;
     const counted = attributed.filter((c) => c.owner === 'you').map((c) => c.sha);
@@ -784,7 +810,7 @@ export async function main(
       const t = stats.tickets;
       lines.push(`${plural(t.completed, 'ticket')} shipped, ${fmt(t.withAgents)} with your agents${t.medianDays === null ? '' : `, ${t.medianDays} days median to done`}`);
     } else if (tickets) lines.push(`No tickets of yours completed in ${opts.year} in the tickets files; add --tracker-name if the tracker spells your name differently.`);
-    if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no pull request owner found)`);
+    if (c.unattributedAgent > 0) lines.push(`${fmt(c.unattributedAgent)} unattributed agent commits (no person found who opened their pull request)`);
     lines.push(`Sources: ${log.join(' · ')}`);
     const cardList = (ks: Card[]) => ks.map((k) => k.id).join(', ') || 'none';
     if (several) {

@@ -5,6 +5,13 @@ import type { AgentSessionEvent } from './events.js';
 /** A session open longer than this says nothing about who made a given commit. */
 const MAX_SESSION_MS = 7 * 24 * 3600_000;
 
+/**
+ * A `git commit` command is evidence for a commit written within this long of the session that ran it.
+ * Words alone repeat ("fix tests"), so the same subject months later proves nothing; a day covers a
+ * session on another machine, a clock a few hours off, and a commit amended after the session closed.
+ */
+const SUBJECT_SLACK_MS = 24 * 3600_000;
+
 /** Commit subjects compared loosely: case, punctuation and anything past 50 characters don't count. */
 export function subjectKey(subject: string): string {
   return subject.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 50);
@@ -114,9 +121,11 @@ export type SessionCredit = {
  * - Otherwise it stays solo.
  *
  * `subjectsBySession` holds commit subjects read per session (agentsview's archive, for the sessions
- * open at the time); sessions that carry `commitSubjects` (or, from an export file, their hashes)
- * themselves count whenever they ran. `shasBySession` holds the commit IDs read per session the same way
- * (agentsview's tool results); sessions that carry `commitShas` count whenever they ran.
+ * open at the time); sessions may also carry `commitSubjects` (or, from an export file, their hashes)
+ * themselves. Either way a subject counts only for a commit written within a day of that session: the
+ * same words repeat across a year. `shasBySession` holds the commit IDs read per session the same way
+ * (agentsview's tool results); an ID names one commit, so sessions that carry `commitShas` count
+ * whenever they ran.
  */
 export function creditFromSessions(
   commits: AttributedCommit[],
@@ -144,20 +153,27 @@ export function creditFromSessions(
     for (const [short, agents] of printed.get(sha.slice(0, 7)) ?? []) if (sha.startsWith(short)) for (const a of agents) out.add(a);
     return out;
   };
-  const ranAnywhere = new Map<string, Set<string>>();
-  const ran = (hash: string, agent: string) => (ranAnywhere.get(hash) ?? ranAnywhere.set(hash, new Set()).get(hash)!).add(agent);
+  // Each subject hash with the sessions that ran it: carried by the session, or read from the archive.
+  const ranIn = new Map<string, Set<string>>();
+  const ran = (hash: string, id: string) => (ranIn.get(hash) ?? ranIn.set(hash, new Set()).get(hash)!).add(id);
   for (const s of sessions) {
-    for (const k of s.commitSubjects ?? []) ran(subjectHash(k), s.agent);
-    for (const h of s.commitSubjectHashes ?? []) ran(h, s.agent);
+    for (const k of s.commitSubjects ?? []) ran(subjectHash(k), s.sessionId);
+    for (const h of s.commitSubjectHashes ?? []) ran(h, s.sessionId);
   }
-  const hashedBySession = new Map([...subjectsBySession].map(([id, keys]) => [id, new Set([...keys].map(subjectHash))]));
-  const ranBy = (key: string, open: Window[]): Set<string> => {
-    const hash = subjectHash(key);
-    const out = new Set(ranAnywhere.get(hash) ?? []);
-    if (key.length < 6) return out;
-    for (const w of open) if (hashedBySession.get(w.id)?.has(hash)) out.add(w.agent);
-    for (const [id, hashes] of hashedBySession) if (hashes.has(hash) && !open.some((w) => w.id === id)) out.add(agentOf.get(id) ?? '');
-    out.delete('');
+  for (const [id, keys] of subjectsBySession) for (const k of keys) if (k.length >= 6) ran(subjectHash(k), id);
+  const span = new Map(sessions.map((s) => [s.sessionId, [Date.parse(s.startedAt), Date.parse(s.endedAt ?? s.startedAt)] as const]));
+  const near = (id: string, t: number): boolean => {
+    const [start, end] = span.get(id) ?? [NaN, NaN];
+    return t >= start - SUBJECT_SLACK_MS && t <= Math.max(start, end) + SUBJECT_SLACK_MS;
+  };
+  /** The agents that ran `git commit` with this subject within a day of the commit. */
+  const ranBy = (c: AttributedCommit): Set<string> => {
+    const t = Date.parse(c.authoredAt);
+    const out = new Set<string>();
+    for (const id of ranIn.get(subjectHash(subjectKey(c.subject))) ?? []) {
+      const agent = agentOf.get(id);
+      if (agent && near(id, t)) out.add(agent);
+    }
     return out;
   };
 
@@ -180,7 +196,7 @@ export function creditFromSessions(
       return { ...c, mode: 'with-agent', agents: [idAgent] };
     }
     const open = openAt(c);
-    const said = ranBy(subjectKey(c.subject), open);
+    const said = ranBy(c);
     if (c.mode === 'with-agent') {
       const [only] = said;
       if (said.size === 1 && c.agents.length > 0 && !c.agents.includes(only!)) {

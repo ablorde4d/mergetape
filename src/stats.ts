@@ -208,6 +208,7 @@ export function computeStats(input: {
   const languages = new Map<string, number>();
   const areas = new Map<string, number>();
   const repos = new Map<string, number>();
+  const repoKeys = new Set<string>();
   let latestNight: YearStats['latestNight'] = null;
 
   for (const c of mine) {
@@ -221,6 +222,7 @@ export function computeStats(input: {
     bump(days, date);
     bump(months, date.slice(5, 7));
     bump(repos, c.repo);
+    repoKeys.add(c.repoKey ?? c.repo);
 
     // Agent-authored commits carry the agent's clock (usually UTC), not yours, so they can't say how late you worked.
     const hour = Number(c.authoredAt.slice(11, 13));
@@ -304,7 +306,7 @@ export function computeStats(input: {
     topLanguages: ranked(languages).slice(0, TOP).map(([language, n]) => ({ language, commits: n })),
     topAreas: ranked(areas).slice(0, TOP).map(([path, n]) => ({ path, commits: n })),
     repos: ranked(repos).map(([name, n]) => ({ name, commits: n })),
-    repoCount: repos.size,
+    repoCount: repoKeys.size,
     agentSessions: sessionStats(topSessions),
     minutesPerCommit: minutesPerCommit(input.year, mine.length, now),
     daysElapsed: daysElapsed(input.year, now),

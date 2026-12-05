@@ -31,21 +31,60 @@ export function runGit(cwd: string, args: string[], input?: string): Promise<Git
   });
 }
 
+/** Runs git and stops it at the first line of output that `match` accepts. True when there was one. */
+export function gitHasLine(cwd: string, args: string[], match: (line: string) => boolean): Promise<boolean> {
+  return new Promise((resolve) => {
+    const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    let rest = '';
+    let found = false;
+    child.stdout!.setEncoding('utf8');
+    child.stdout!.on('data', (chunk: string) => {
+      if (found) return;
+      const lines = (rest + chunk).split('\n');
+      rest = lines.pop() ?? '';
+      if (lines.some(match)) {
+        found = true;
+        child.kill();
+      }
+    });
+    child.on('error', () => resolve(false));
+    child.on('close', () => resolve(found || (rest !== '' && match(rest))));
+  });
+}
+
 const RS = '\x1e';
 const US = '\x1f';
-const GS = '\x1d';
-const FORMAT = `${RS}%H${US}%s${US}%aN${US}%aE${US}%aI${US}%P${US}%(trailers:key=Co-authored-by,valueonly,unfold,separator=%x1d)${US}`;
+const FORMAT = `${RS}%H${US}%s${US}%aN${US}%aE${US}%aI${US}%P${US}%b${US}`;
 
 const verify = async (repo: string, ref: string) => (await runGit(repo, ['rev-parse', '-q', '--verify', `${ref}^{commit}`])).code === 0;
+
+/** True when `ref` holds everything `base` does and more: `base` is one of its ancestors, and not the same commit. */
+async function strictlyAhead(repo: string, ref: string, base: string): Promise<boolean> {
+  const tips = (await runGit(repo, ['rev-parse', `${ref}^{commit}`, `${base}^{commit}`])).stdout.trim().split('\n');
+  if (tips.length !== 2 || tips[0] === tips[1]) return false;
+  return (await runGit(repo, ['merge-base', '--is-ancestor', base, ref])).code === 0;
+}
 
 /**
  * The branch to read: origin/HEAD, then origin/main, origin/master, then a local main or master.
  * Failing all of those, the checked-out branch, with a caveat naming it (detail only: branch names are free text).
+ * When origin/HEAD points at a branch that origin/main or origin/master has left behind, that newer
+ * branch is read instead, with a caveat.
  */
 export async function defaultBranch(repo: string, repoName: string, caveat: (text: string, detail?: string) => void): Promise<string> {
   const r = await runGit(repo, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
   const head = r.stdout.trim();
-  if (r.code === 0 && head && (await verify(repo, head))) return head;
+  if (r.code === 0 && head && (await verify(repo, head))) {
+    // origin/HEAD is written when the repo is cloned and a plain fetch never moves it. When the remote's
+    // default branch is renamed (master to main), it keeps pointing at the old branch, frozen in place.
+    for (const ref of ['refs/remotes/origin/main', 'refs/remotes/origin/master']) {
+      if (ref !== head && (await verify(repo, ref)) && (await strictlyAhead(repo, ref, head))) {
+        caveat("A repository's origin/HEAD points at an older branch; the newer one was read", `${repoName}: ${ref.replace('refs/remotes/', '')}`);
+        return ref;
+      }
+    }
+    return head;
+  }
   for (const ref of ['refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master']) {
     if (await verify(repo, ref)) return ref;
   }
@@ -65,19 +104,42 @@ function parseCoAuthor(raw: string): { name: string; email: string } | null {
   const m = /^\s*(.*?)\s*<([^>]*)>\s*$/.exec(raw);
   if (m) return { name: m[1]!, email: m[2]!.trim() };
   const name = raw.trim();
+  if (/^[^\s<>@]+@[^\s<>@]+$/.test(name)) return { name: '', email: name };
   return name ? { name, email: '' } : null;
 }
 
-function parseRecord(repo: string, rec: string): CommitEvent | null {
+/** "Co-authored-by", in any letter case, at the start of a line (indented or not), then what follows it. */
+const CO_AUTHOR_LINE = /^[ \t]*co-authored-by[ \t]*(:?)[ \t]*(.*?)[ \t]*$/i;
+
+/**
+ * The co-authors named anywhere in a commit message body, each once. Git's own trailer parser reads only
+ * the last paragraph, and only when most of it is trailers, so it misses a line followed by a note, a
+ * squash-merge body that strings several commit messages together, and a line glued to the text above.
+ * A line with no colon counts only when it ends in an <email>, so prose about co-authors does not.
+ */
+function coAuthorsIn(body: string): { name: string; email: string }[] {
+  const seen = new Set<string>();
+  const out: { name: string; email: string }[] = [];
+  // Either kind of line ending, and a lone carriage return left at the very end.
+  for (const line of body.split(/[\r\n]+/)) {
+    const m = CO_AUTHOR_LINE.exec(line);
+    if (!m || (m[1] === '' && !/<[^>]*>$/.test(m[2]!))) continue;
+    const who = parseCoAuthor(m[2]!);
+    const key = who && `${who.name}\n${who.email}`.toLowerCase();
+    if (!who || !key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(who);
+  }
+  return out;
+}
+
+function parseRecord(repo: string, repoKey: string, rec: string): CommitEvent | null {
   const parts = rec.split(US);
   if (parts.length < 8) return null;
-  const [sha, subject, authorName, authorEmail, authoredAt, parents, trailers, rest] = parts as [
+  const [sha, subject, authorName, authorEmail, authoredAt, parents, body, rest] = parts as [
     string, string, string, string, string, string, string, string,
   ];
-  const coAuthors = trailers
-    .split(GS)
-    .map((t) => parseCoAuthor(t))
-    .filter((c): c is { name: string; email: string } => c !== null);
+  const coAuthors = coAuthorsIn(body);
   const files: CommitEvent['files'] = rest
     .split('\n')
     .filter((line) => line.trim() !== '')
@@ -85,6 +147,7 @@ function parseRecord(repo: string, rec: string): CommitEvent | null {
   return {
     kind: 'commit',
     repo,
+    repoKey,
     sha,
     subject,
     authorName,
@@ -98,7 +161,12 @@ function parseRecord(repo: string, rec: string): CommitEvent | null {
 
 /**
  * Commits on the default branch whose author date, in the author's own time zone, falls in `year`.
- * One `git log` pass; merges are included (flagged) so later steps decide what to count.
+ * Two `git log` passes: every commit's author date with no diffs (cheap, even over a long history),
+ * then the file lists of the year's commits only. Merges are included (flagged) so later steps decide
+ * what to count.
+ *
+ * The committer date is never used: `--since` stops git's walk at the first commit older than the date
+ * (one skewed clock would hide everything beneath it), and a commit can land months after it was written.
  */
 export async function readCommits(
   repoPath: string,
@@ -115,30 +183,48 @@ export async function readCommits(
   const head = await runGit(repoPath, ['rev-parse', '-q', '--verify', 'HEAD']);
   if (head.code !== 0) return [];
 
-  const shallow = await runGit(repoPath, ['rev-parse', '--is-shallow-repository']);
-  if (shallow.stdout.trim() === 'true') {
+  const isShallow = (await runGit(repoPath, ['rev-parse', '--is-shallow-repository'])).stdout.trim() === 'true';
+  if (isShallow) {
     caveat('A repository has shallow history; counts may be low (run `git fetch --unshallow` for full history)', repoName);
   }
 
   const branch = await defaultBranch(repoPath, repoName, caveat);
-  // --since/--until use the committer date, so the window is deliberately wider than the year;
-  // the exact cut is made below on the author's own calendar date.
-  const log = await runGit(repoPath, [
-    '-c', 'core.quotepath=off',
-    'log', branch,
-    // --name-only, not --numstat: a tree diff is ~40x faster than line counts (perf budget G5).
-    '--use-mailmap', '--name-only', '--no-renames', '--no-color',
-    `--since=${year - 1}-12-31T00:00:00Z`,
-    `--until=${year + 1}-01-31T23:59:59Z`,
-    `--format=${FORMAT}`,
-  ]);
+  const dates = await runGit(repoPath, ['log', branch, `--format=%H${US}%aI${US}%P`]);
+  if (dates.code !== 0) throw new Error(`git log failed in ${repoPath}: ${dates.stderr.trim()}`);
+  const prefix = String(year);
+  const inYear: string[] = [];
+  const roots: string[] = [];
+  for (const line of dates.stdout.split('\n')) {
+    const [sha, authoredAt, parents] = line.split(US);
+    if (!sha) continue;
+    if (authoredAt?.slice(0, 4) === prefix) inYear.push(sha);
+    if (!parents?.trim()) roots.push(sha);
+  }
+  // A shallow clone's oldest commit only looks like a first commit, so it says nothing about which repo this is.
+  const repoKey =
+    isShallow || roots.length === 0
+      ? `remote:${(remote.code === 0 && remote.stdout.trim().toLowerCase().replace(/\/+$/, '').replace(/\.git$/, '')) || top || repoPath}`
+      : `root:${roots.sort()[0]}`;
+  // With no commit named on stdin, git log would fall back to HEAD.
+  if (inYear.length === 0) return [];
+
+  const log = await runGit(
+    repoPath,
+    [
+      '-c', 'core.quotepath=off',
+      'log', '--no-walk=unsorted', '--stdin',
+      // --name-only, not --numstat: a tree diff is ~40x faster than line counts (perf budget G5).
+      '--use-mailmap', '--name-only', '--no-renames', '--no-color',
+      `--format=${FORMAT}`,
+    ],
+    `${inYear.join('\n')}\n`,
+  );
   if (log.code !== 0) throw new Error(`git log failed in ${repoPath}: ${log.stderr.trim()}`);
 
-  const prefix = String(year);
   const events: CommitEvent[] = [];
   for (const rec of log.stdout.split(RS)) {
     if (!rec.trim()) continue;
-    const ev = parseRecord(repoName, rec);
+    const ev = parseRecord(repoName, repoKey, rec);
     if (ev && ev.authoredAt.slice(0, 4) === prefix) events.push(ev);
   }
   return events;
@@ -146,19 +232,27 @@ export async function readCommits(
 
 const PR_MERGE = /^Merge pull request #(\d+)\b(?: from [^/\s]+\/(\S+))?/;
 
+type PullRequestMerge = { pr: number; branch: string | null; commits: string[] };
+
 /**
- * Each "Merge pull request #N from owner/branch" merge on the default branch, with the commits it
- * brought in: those reachable from its second parent and not from its first. One `git log` pass; the
- * walk is in memory: mainline merges are processed oldest first, and each claims the side commits no
- * earlier merge (or the mainline itself) reached.
+ * Each "Merge pull request #N from owner/branch" merge reachable from the default branch, with the
+ * commits it brought in. One `git log` pass with no diffs and no date limit (`--since` would stop the
+ * walk at the first older commit, cutting every line beneath it short); the walk is in memory.
+ *
+ * History is read as lines: a line is a first-parent chain, the default branch first, then each merged
+ * branch as it stood when it was merged. A line's commits belong to the pull request whose merge brought
+ * the line in. The merges on a line are then followed, oldest first, into the lines they brought. So a
+ * commit belongs to the innermost pull request around it (a feature pull request merged into `develop`,
+ * not the release merge that later carried `develop` into `main`), a pull request found behind a plain
+ * "Merge branch 'main' of ..." pull-merge is still read, and a branch that merged `main` back in claims
+ * none of `main`'s commits, because those were on a line read earlier.
  */
-async function pullRequestMerges(repoPath: string, year: number): Promise<{ pr: number; branch: string | null; commits: string[] }[]> {
-  const out: { pr: number; branch: string | null; commits: string[] }[] = [];
+async function pullRequestMerges(repoPath: string): Promise<PullRequestMerge[]> {
+  const out: PullRequestMerge[] = [];
   const branch = await defaultBranch(repoPath, '', () => {});
   const tip = await runGit(repoPath, ['rev-parse', '-q', '--verify', `${branch}^{commit}`]);
   if (tip.code !== 0) return out;
-  // No --until: a commit written in December can be merged months later.
-  const log = await runGit(repoPath, ['log', branch, `--since=${year - 1}-12-01T00:00:00Z`, `--format=%H %P${US}%s`]);
+  const log = await runGit(repoPath, ['log', branch, `--format=%H %P${US}%s`]);
   if (log.code !== 0) return out;
 
   const parents = new Map<string, string[]>();
@@ -172,31 +266,33 @@ async function pullRequestMerges(repoPath: string, year: number): Promise<{ pr: 
     subject.set(sha, subj);
   }
 
-  const mainline: string[] = [];
-  for (let c: string | undefined = tip.stdout.trim(); c && parents.has(c); c = parents.get(c)![0]) mainline.push(c);
-  const claimed = new Set(mainline);
-  for (const merge of mainline.reverse()) {
-    const ps = parents.get(merge)!;
-    if (ps.length < 2) continue;
-    const brought: string[] = [];
-    const stack = ps.slice(1);
-    while (stack.length) {
-      const c = stack.pop()!;
-      if (claimed.has(c) || !parents.has(c)) continue;
+  const claimed = new Set<string>();
+  const lines: { tip: string; owner: PullRequestMerge | null }[] = [{ tip: tip.stdout.trim(), owner: null }];
+  while (lines.length) {
+    const line = lines.pop()!;
+    const chain: string[] = [];
+    for (let c: string | undefined = line.tip; c && parents.has(c) && !claimed.has(c); c = parents.get(c)![0]) {
       claimed.add(c);
-      brought.push(c);
-      stack.push(...parents.get(c)!);
+      chain.push(c);
     }
-    const m = PR_MERGE.exec(subject.get(merge) ?? '');
-    if (m) out.push({ pr: Number(m[1]), branch: m[2] ?? null, commits: brought });
+    if (line.owner) line.owner.commits.push(...chain);
+    // The stack pops last-in first: pushing the newest merge's side lines first leaves the oldest on top.
+    for (const c of chain) {
+      const ps = parents.get(c)!;
+      if (ps.length < 2) continue;
+      const m = PR_MERGE.exec(subject.get(c) ?? '');
+      const owner = m ? { pr: Number(m[1]), branch: m[2] ?? null, commits: [] } : line.owner;
+      if (m) out.push(owner!);
+      for (const side of ps.slice(1).reverse()) lines.push({ tip: side, owner });
+    }
   }
   return out;
 }
 
-/** Commit → pull request number, from GitHub's merge commits on the default branch, with no network. */
-export async function prNumbersFromMerges(repoPath: string, year: number): Promise<Map<string, number>> {
+/** Commit → pull request number, from GitHub's merge commits reachable from the default branch, with no network. */
+export async function prNumbersFromMerges(repoPath: string): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  for (const m of await pullRequestMerges(repoPath, year)) for (const c of m.commits) out.set(c, m.pr);
+  for (const m of await pullRequestMerges(repoPath)) for (const c of m.commits) out.set(c, m.pr);
   return out;
 }
 
@@ -209,11 +305,17 @@ const AGENT_BRANCHES: [RegExp, string][] = [
   [/^jules[/-]/i, 'Jules'],
 ];
 
-/** Commit → agent, for commits merged from a branch an agent's cloud product created. */
-export async function agentBranchCommits(repoPath: string, year: number): Promise<Map<string, string>> {
+/**
+ * Commit → agent, for commits merged from a branch an agent's cloud product created. `ownNames` are your
+ * own logins and first names: a branch that starts with one of them ("jules/fix-login", pushed by a
+ * person called Jules) follows the common `<you>/<topic>` habit and is no evidence of an agent.
+ */
+export async function agentBranchCommits(repoPath: string, ownNames: string[] = []): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  for (const m of await pullRequestMerges(repoPath, year)) {
-    const agent = m.branch ? AGENT_BRANCHES.find(([re]) => re.test(m.branch!))?.[1] : undefined;
+  const own = new Set(ownNames.map((n) => n.toLowerCase()));
+  for (const m of await pullRequestMerges(repoPath)) {
+    if (!m.branch || own.has(m.branch.split(/[/-]/)[0]!.toLowerCase())) continue;
+    const agent = AGENT_BRANCHES.find(([re]) => re.test(m.branch!))?.[1];
     if (agent) for (const c of m.commits) out.set(c, agent);
   }
   return out;

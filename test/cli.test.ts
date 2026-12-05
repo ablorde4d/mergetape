@@ -489,6 +489,67 @@ describe('main', () => {
     expect(c.out).toMatch(/--share minimal\|standard\|full/);
   });
 
+  it('asks GitHub for your login once when a commit under a GitHub noreply address is not matched yet, whatever cards are shown', async () => {
+    // Three edits made on github.com: your login in the address, your profile name rather than your git name.
+    const web = { author: 'Ada E.', email: '12345+ada-example@users.noreply.github.com' };
+    const repo = await makeRepo([
+      { ...ada, date: '2026-03-01T10:00:00+00:00', message: 'feat: local', files: { a: '1' } },
+      ...[2, 3, 4].map((d) => ({ ...web, date: `2026-03-0${d}T10:00:00+00:00`, message: `docs: web edit ${d}`, files: { [`d${d}`]: '1' } })),
+    ]);
+    let calls: string[] = [];
+    const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+      const { query } = JSON.parse(String(init!.body)) as { query: string };
+      calls.push(query.includes('viewer') ? 'viewer' : 'other');
+      return new Response(JSON.stringify({ data: query.includes('viewer') ? { viewer: { login: 'ada-example' } } : {} }), { status: 200 });
+    };
+    const run = async (target: string, extra: string[]) => {
+      calls = [];
+      const c = capture();
+      const code = await main(
+        ['--repo', target, '--year', '2026', '--email', 'ada@example.com', '--no-agents', '--no-video', '--cards', 'hero', '--out', outDir(), ...extra],
+        { GITHUB_TOKEN: 't' }, c.io, { ...deps, fetch: fetchImpl as unknown as typeof fetch, runGh: async () => null, sleep: async () => {} },
+      );
+      expect(code).toBe(0);
+      return c.out;
+    };
+    expect(await run(repo, [])).toContain('4 commits:');
+    expect(calls).toEqual(['viewer']);
+    // With the login given, or GitHub off, nothing is asked.
+    expect(await run(repo, ['--github-login', 'Ada-Example'])).toContain('4 commits:');
+    expect(calls).toEqual([]);
+    expect(await run(repo, ['--no-github'])).toContain('1 commits:');
+    expect(calls).toEqual([]);
+    // A repo with no such commit never calls GitHub for a login.
+    expect(await run(await fixture(), [])).toContain('3 commits:');
+    expect(calls).toEqual([]);
+  });
+
+  it('a person named like an agent is not that agent: their private GitHub address, their own branches', async () => {
+    const jules = { author: 'Jules Verne', email: 'jules.verne@acme.example' };
+    const env = (date: string) => ({
+      GIT_AUTHOR_NAME: jules.author, GIT_AUTHOR_EMAIL: jules.email, GIT_AUTHOR_DATE: date,
+      GIT_COMMITTER_NAME: jules.author, GIT_COMMITTER_EMAIL: jules.email, GIT_COMMITTER_DATE: date,
+    });
+    const git = (repo: string, args: string[], date: string) =>
+      execFileSync('git', args, { cwd: repo, env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', ...env(date) } });
+    const branched = await makeRepo([{ ...jules, date: '2026-01-10T10:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    git(branched, ['checkout', '-q', '-b', 'jules/fix-login'], '2026-02-01T10:00:00+00:00');
+    git(branched, ['commit', '-q', '--allow-empty', '-m', 'by hand 1'], '2026-02-01T10:00:00+00:00');
+    git(branched, ['commit', '-q', '--allow-empty', '-m', 'by hand 2'], '2026-02-02T10:00:00+00:00');
+    git(branched, ['checkout', '-q', 'main'], '2026-02-03T10:00:00+00:00');
+    git(branched, ['merge', '-q', '--no-ff', '-m', 'Merge pull request #7 from acme/jules/fix-login', 'jules/fix-login'], '2026-02-03T10:00:00+00:00');
+    const run = async (repo: string, who: string[]) => {
+      const c = capture();
+      expect(await main(['--repo', repo, '--year', '2026', ...who, '--no-github', '--no-agents', '--no-video', '--cards', 'hero', '--out', outDir()], { HOME }, c.io, deps)).toBe(0);
+      return c.out;
+    };
+    expect(await run(branched, ['--name', 'Jules Verne', '--email', jules.email])).toContain('3 commits: 0 with your agents, 0 by your agents, 3 with no agent on record');
+
+    const claude = { author: 'Claude Martin', email: '4242+cmartin@users.noreply.github.com' };
+    const privateEmail = await makeRepo([1, 2, 3].map((d) => ({ ...claude, date: `2026-02-0${d}T10:00:00+01:00`, message: `by hand ${d}`, files: { [`f${d}`]: '1' } })));
+    expect(await run(privateEmail, ['--name', 'Claude Martin', '--email', claude.email])).toContain('3 commits: 0 with your agents, 0 by your agents, 3 with no agent on record');
+  });
+
   it('reviews: searched only when the reviews card is shown, at most six searches; --no-github skips the card', async () => {
     const repo = await fixture();
     const queries: string[] = [];

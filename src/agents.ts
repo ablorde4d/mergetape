@@ -4,7 +4,7 @@
  *
  * - `emails`: exact agent addresses. An email match always counts.
  * - `names`: only count when there is no real email to go by (empty or a GitHub noreply
- *   address), the same guard `isMe` uses, so a person named "Claude Martin" is not an agent.
+ *   address), the same guard `isMe` uses. For names people carry too, see `agentNames`.
  * - `markers`: name patterns no person would carry (aider's "<you> (aider)" author name); they
  *   count with any email.
  * - `unguarded`: user `--agent` rules, matched against name or email with no guard.
@@ -18,12 +18,23 @@ export type AgentRule = {
   unguarded?: boolean;
 };
 
+/**
+ * Name patterns for an agent whose name people carry too. The bare name, its bot account, a product
+ * ("Claude Code") or a model-shaped name with a digit ("Claude Opus 5.5") is the agent. "Claude Martin"
+ * is a person, whatever the email: GitHub's private noreply address is what many people commit under.
+ */
+const agentNames = (name: string, products: string[] = []): RegExp[] => [
+  new RegExp(`^${name}(\\[bot\\])?$`, 'i'),
+  new RegExp(`^${name}\\b.*\\d`, 'i'),
+  ...products.map((p) => new RegExp(`^${name} ${p}\\b`, 'i')),
+];
+
 export const AGENT_RULES: AgentRule[] = [
-  { agent: 'Claude', emails: [/^noreply@anthropic\.com$/i], names: [/^claude\b/i], verified: true },
+  { agent: 'Claude', emails: [/^noreply@anthropic\.com$/i], names: agentNames('claude', ['code']), verified: true },
   {
     agent: 'Codex',
     emails: [/^codex@openai\.com$/i, /^noreply@openai\.com$/i],
-    names: [/^codex\b/i],
+    names: agentNames('codex', ['cli']),
     // Codex signs inconsistently ("Codex", "OpenAI Codex", "GPT (Codex)"), sometimes with another vendor's address.
     markers: [/^(openai )?codex$/i, /\(codex\)$/i],
     verified: true,
@@ -31,7 +42,7 @@ export const AGENT_RULES: AgentRule[] = [
   {
     agent: 'Gemini',
     emails: [/^gemini@google\.com$/i, /^(\d+\+)?gemini-code-assist\[bot\]@users\.noreply\.github\.com$/i],
-    names: [/^gemini\b/i],
+    names: agentNames('gemini', ['cli', 'code assist']),
     markers: [/^gemini( cli)?$/i, /\(gemini( cli)?\)$/i],
     verified: false,
   },

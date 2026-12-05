@@ -14,7 +14,9 @@ export type AttributedCommit = CommitEvent & {
 
 /**
  * Decides whose each commit is and whether an agent was involved (design §5.1).
- * Merges and bots are dropped. Agent-authored commits belong to whoever opened the PR they landed in.
+ * Merges and bots are dropped. An agent-authored commit is yours when it names you as co-author or
+ * landed in a PR you opened; a teammate's when they opened the PR; and unattributed when no person did
+ * (no PR found, or one opened by an agent's own account).
  */
 export function attribute(
   commits: CommitEvent[],
@@ -46,8 +48,12 @@ export function attribute(
     if (isMe(id, c.authorName, c.authorEmail)) {
       out.push({ ...base, owner: 'you', mode: agentList.length ? 'with-agent' : 'solo', agents: agentList });
     } else if (authorAgent) {
-      const login = prBySha.get(c.sha)?.authorLogin.toLowerCase() ?? '';
-      const owner = login === '' ? 'unattributed' : myLogins.has(login) ? 'you' : 'other';
+      const pr = prBySha.get(c.sha);
+      const login = pr?.authorLogin.toLowerCase() ?? '';
+      // Some agents open the pull request under their own account and name whoever asked as co-author.
+      const namesYou = c.coAuthors.some((p) => isMe(id, p.name, p.email));
+      const noPerson = login === '' || pr?.authorIsBot === true || agentOf(pr!.authorLogin, '', extraAgents) !== null;
+      const owner = namesYou || myLogins.has(login) ? 'you' : noPerson ? 'unattributed' : 'other';
       out.push({ ...base, owner, mode: 'agent-authored', agents: agentList });
     } else {
       out.push({ ...base, owner: 'other', mode: agentList.length ? 'with-agent' : 'solo', agents: agentList });

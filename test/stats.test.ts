@@ -15,6 +15,17 @@ function ac(authoredAt: string, over: Partial<AttributedCommit> = {}): Attribute
 const withClaude = { mode: 'with-agent' as const, agents: ['Claude'], models: ['Claude Opus 5.5'] };
 
 describe('computeStats', () => {
+  it('counts repositories by what they are, not by what they are called', () => {
+    const at = '2026-06-01T10:00:00+00:00';
+    const count = (commits: AttributedCommit[]) => computeStats({ year: 2026, commits, sessions: [], caveats: [] }).repoCount;
+    // Two unrelated repositories that are both called "api".
+    expect(count([ac(at, { repo: 'api', repoKey: 'root:aaa' }), ac(at, { repo: 'api', repoKey: 'root:bbb' })])).toBe(2);
+    // A fork and its upstream share their history, so they are one, whatever each is called.
+    expect(count([ac(at, { repo: 'web', repoKey: 'root:ccc' }), ac(at, { repo: 'web-fork', repoKey: 'root:ccc' })])).toBe(1);
+    // Only repositories holding a counted commit of yours; with no key, the name stands in.
+    expect(count([ac(at, { repo: 'web' }), ac(at, { repo: 'lib', repoKey: 'root:ddd', owner: 'other' })])).toBe(1);
+  });
+
   it('model debuts: trailers, each session\'s model list (or its one model) and the archive counts, merged', () => {
     const session = (over: Partial<AgentSessionEvent>): AgentSessionEvent => ({
       kind: 'agent_session', source: 'claude-code', agent: 'Claude', sessionId: 'x', startedAt: '2026-05-01T10:00:00Z', endedAt: null,

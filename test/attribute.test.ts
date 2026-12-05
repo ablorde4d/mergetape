@@ -52,6 +52,28 @@ describe('attribute', () => {
     expect(by[sha]).toEqual({ owner, mode, agents });
   });
 
+  it("an agent's commit that names you as co-author is yours, whoever opened the pull request, or with none known", () => {
+    const you = { coAuthors: [{ name: 'Someone', email: 'ADA@example.com' }] };
+    const bot = { authorName: 'copilot-swe-agent[bot]', authorEmail: '198982749+Copilot@users.noreply.github.com' };
+    const owners = Object.fromEntries(
+      attribute(
+        [commit('agent-pr', { ...bot, ...you }), commit('no-pr', { ...bot, ...you }), commit('teammate-named', { ...bot, coAuthors: [{ name: 'Bob Sample', email: 'bob@example.com' }] })],
+        [{ ...pr(31, 'copilot-swe-agent', ['agent-pr']), authorIsBot: true }, { ...pr(32, 'copilot-swe-agent', ['teammate-named']), authorIsBot: true }],
+        me,
+      ).map((c) => [c.sha, `${c.owner} / ${c.mode}`]),
+    );
+    expect(owners).toEqual({ 'agent-pr': 'you / agent-authored', 'no-pr': 'you / agent-authored', 'teammate-named': 'unattributed / agent-authored' });
+  });
+
+  it("a pull request opened by an agent's own account has no owner: its commits are unattributed, not someone else's", () => {
+    const owner = (p: PullRequestEvent) => attribute([commit('x', claude)], [p], me)[0]!.owner;
+    expect(owner({ ...pr(1, 'some-app', ['x']), authorIsBot: true })).toBe('unattributed');
+    expect(owner(pr(1, 'devin-ai-integration', ['x']))).toBe('unattributed');
+    expect(owner(pr(1, 'Claude', ['x']))).toBe('unattributed');
+    expect(owner(pr(1, 'bob-sample', ['x']))).toBe('other');
+    expect(owner({ ...pr(1, 'ada-example', ['x']), authorIsBot: false })).toBe('you');
+  });
+
   it('collects model labels from agent authors and co-authors only, deduplicated per commit', () => {
     const [c] = attribute(
       [

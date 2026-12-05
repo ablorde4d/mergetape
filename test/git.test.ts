@@ -1,9 +1,9 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { NotAGitRepoError, prNumbersFromMerges, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
+import { agentBranchCommits, NotAGitRepoError, prNumbersFromMerges, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
 import { fullClone, gitIn, makeRepo, shallowClone } from './helpers/fixtureRepo.js';
 
 const ada = { author: 'Ada Example', email: 'ada@example.com' };
@@ -43,6 +43,64 @@ describe('readCommits', () => {
       { name: 'Claude Opus 5.5', email: 'noreply@anthropic.com' },
       { name: 'Bob Sample', email: 'bob@example.com' },
     ]);
+  });
+
+  it('reads co-author lines wherever they sit in the message, not only in the last paragraph', async () => {
+    const claude = 'Co-authored-by: Claude <noreply@anthropic.com>';
+    const bodies: Record<string, string> = {
+      'later paragraph': `* first commit\n\n${claude}\n\n* second commit, written by hand`,
+      'separate trailer block': `${claude}\n\nChange-Id: I0123456789abcdef`,
+      'glued to body text': `Line one.\nLine two.\nLine three.\nLine four.\n${claude}`,
+      'footer after it': `${claude}\n\nGenerated with an agent`,
+      indented: `  ${claude}`,
+      'after a divider': `Body.\n---\n${claude}`,
+      'no colon': 'Co-Authored-By Claude <noreply@anthropic.com>',
+      'space before the colon': 'Co-authored-by : Claude <noreply@anthropic.com>',
+      'windows line endings': `Body.\r\n\r\n${claude}\r\n`,
+    };
+    const repo = await makeRepo(
+      Object.entries(bodies).map(([subject, body], i) => ({
+        ...ada, date: `2026-03-${String(i + 1).padStart(2, '0')}T09:00:00+00:00`, message: `${subject}\n\n${body}`, files: { [`f${i}`]: '1' },
+      })),
+    );
+    const events = await readCommits(repo, 2026, noCaveat);
+    expect(Object.fromEntries(events.map((e) => [e.subject, e.coAuthors]))).toEqual(
+      Object.fromEntries(Object.keys(bodies).map((subject) => [subject, [{ name: 'Claude', email: 'noreply@anthropic.com' }]])),
+    );
+  });
+
+  it('reads a co-author line from a message kept with Windows line endings, a stray carriage return at the end included', async () => {
+    const repo = await makeRepo([]);
+    const file = join(mkdtempSync(join(tmpdir(), 'mergetape-msg-')), 'msg.txt');
+    writeFileSync(file, 'feat: x\r\n\r\nCo-authored-by: Claude <noreply@anthropic.com>\r');
+    gitIn(repo, ['commit', '-q', '--allow-empty', '--cleanup=verbatim', '-F', file], {
+      GIT_AUTHOR_NAME: ada.author, GIT_AUTHOR_EMAIL: ada.email, GIT_AUTHOR_DATE: '2026-03-01T09:00:00+00:00',
+      GIT_COMMITTER_NAME: ada.author, GIT_COMMITTER_EMAIL: ada.email, GIT_COMMITTER_DATE: '2026-03-01T09:00:00+00:00',
+    });
+    const [e] = await readCommits(repo, 2026, noCaveat);
+    expect(e!.coAuthors).toEqual([{ name: 'Claude', email: 'noreply@anthropic.com' }]);
+  });
+
+  it('reads a co-author given as a bare email or a bare name, once however often it repeats', async () => {
+    const repo = await makeRepo([
+      {
+        ...ada, date: '2026-03-01T09:00:00+00:00', files: { a: '1' },
+        message: 'feat: x\n\nCo-authored-by: noreply@anthropic.com\nCo-authored-by: Codex\nCo-authored-by: codex',
+      },
+    ]);
+    const [e] = await readCommits(repo, 2026, noCaveat);
+    expect(e!.coAuthors).toEqual([{ name: '', email: 'noreply@anthropic.com' }, { name: 'Codex', email: '' }]);
+  });
+
+  it('does not read prose that merely mentions co-authors as a co-author line', async () => {
+    const repo = await makeRepo([
+      {
+        ...ada, date: '2026-03-01T09:00:00+00:00', files: { a: '1' },
+        message: 'docs: trailers\n\nCo-authored-by trailers are now read from the whole body.\nSee the Co-authored-by: Claude <noreply@anthropic.com> example.',
+      },
+    ]);
+    const [e] = await readCommits(repo, 2026, noCaveat);
+    expect(e!.coAuthors).toEqual([]);
   });
 
   it('marks merge commits', async () => {
@@ -112,6 +170,71 @@ describe('readCommits', () => {
   });
 });
 
+describe('repository identity', () => {
+  const one = (name: string) => makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: `start ${name}`, files: { [name]: '1' } }]);
+  const keyOf = async (repo: string) => (await readCommits(repo, 2026, noCaveat))[0]!.repoKey;
+
+  it('tells apart two unrelated repositories whose remotes end in the same name', async () => {
+    const a = await one('a');
+    const b = await one('b');
+    gitIn(a, ['remote', 'add', 'origin', 'git@github.com:acme/api.git']);
+    gitIn(b, ['remote', 'add', 'origin', 'git@github.com:other-org/api.git']);
+    expect((await readCommits(a, 2026, noCaveat))[0]!.repo).toBe('api');
+    expect((await readCommits(b, 2026, noCaveat))[0]!.repo).toBe('api');
+    expect(await keyOf(a)).not.toBe(await keyOf(b));
+  });
+
+  it('gives a clone, and a fork under another remote, the key of the repository they came from', async () => {
+    const src = await one('a');
+    const clone = fullClone(src);
+    gitIn(clone, ['remote', 'set-url', 'origin', 'git@github.com:someone/renamed-fork.git']);
+    expect(await keyOf(clone)).toBe(await keyOf(src));
+  });
+
+  it('falls back to the remote for a shallow clone, whose first commit is cut off', async () => {
+    const src = await makeRepo([
+      { ...ada, date: '2026-03-01T09:00:00+00:00', message: 'one', files: { a: '1' } },
+      { ...ada, date: '2026-03-02T09:00:00+00:00', message: 'two', files: { a: '2' } },
+    ]);
+    const key = await keyOf(shallowClone(src));
+    expect(key).toMatch(/^remote:/);
+    expect(key).not.toBe(await keyOf(src));
+  });
+});
+
+describe('the year is cut on the author date alone', () => {
+  const env = (authored: string, committed: string) => ({
+    GIT_AUTHOR_NAME: 'Ada Example', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: authored,
+    GIT_COMMITTER_NAME: 'Ada Example', GIT_COMMITTER_EMAIL: 'ada@example.com', GIT_COMMITTER_DATE: committed,
+  });
+  const commit = (repo: string, msg: string, authored: string, committed = authored) =>
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', msg], env(authored, committed));
+  const subjects = async (repo: string, year: number) => (await readCommits(repo, year, noCaveat)).map((e) => e.subject).sort();
+
+  it('reads past a commit whose committer date is years old (a skewed clock, a date-keeping rebase)', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'one', '2026-02-01T10:00:00+00:00');
+    commit(repo, 'two', '2026-03-01T10:00:00+00:00');
+    commit(repo, 'three', '2026-04-01T10:00:00+00:00', '2024-04-01T10:00:00+00:00');
+    commit(repo, 'four', '2026-05-01T10:00:00+00:00');
+    expect(await subjects(repo, 2026)).toEqual(['four', 'one', 'three', 'two']);
+  });
+
+  it('counts a commit in the year it was written, however late it landed', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2025-11-01T10:00:00+00:00');
+    commit(repo, 'written in December, landed in March', '2025-12-15T10:00:00+00:00', '2026-03-10T10:00:00+00:00');
+    commit(repo, 'later', '2026-03-11T10:00:00+00:00');
+    expect(await subjects(repo, 2025)).toEqual(['base', 'written in December, landed in March']);
+    expect(await subjects(repo, 2026)).toEqual(['later']);
+  });
+
+  it('returns nothing, not the latest commit, for a year with no commits', async () => {
+    const repo = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'one', files: { a: '1' } }]);
+    expect(await readCommits(repo, 2024, noCaveat)).toEqual([]);
+  });
+});
+
 describe('default branch', () => {
   const env = (date: string) => ({
     GIT_AUTHOR_NAME: 'Ada Example', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: date,
@@ -131,6 +254,36 @@ describe('default branch', () => {
     commitOn(clone, 'feature', 'wip');
     const caveats: string[] = [];
     expect(await messages(clone, caveats)).toBe(1);
+    expect(caveats).toEqual([]);
+  });
+
+  it('reads the renamed default branch when origin/HEAD still points at the old, frozen one', async () => {
+    const src = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    gitIn(src, ['branch', '-m', 'main', 'master']);
+    const clone = fullClone(src);
+    expect(gitIn(clone, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim()).toBe('refs/remotes/origin/master');
+    // The remote renames master to main and moves on; a plain fetch keeps origin/master and origin/HEAD as they were.
+    gitIn(src, ['branch', '-m', 'master', 'main']);
+    commitOn(src, 'main', 'after the rename', '2026-04-02T09:00:00+00:00');
+    gitIn(clone, ['fetch', '-q', 'origin']);
+    expect(gitIn(clone, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim()).toBe('refs/remotes/origin/master');
+    const caveats: string[] = [];
+    expect(await messages(clone, caveats)).toBe(2);
+    expect(caveats).toHaveLength(1);
+    expect(caveats[0]).toMatch(/origin\/HEAD points at an older branch; the newer one was read \| .*: origin\/main$/);
+  });
+
+  it('keeps origin/HEAD when the other branch has merely diverged from it', async () => {
+    const src = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    gitIn(src, ['branch', '-m', 'main', 'master']);
+    commitOn(src, 'main', 'only on main', '2026-04-02T09:00:00+00:00');
+    gitIn(src, ['checkout', '-q', 'master']);
+    gitIn(src, ['commit', '-q', '--allow-empty', '-m', 'only on master'], env('2026-04-03T09:00:00+00:00'));
+    gitIn(src, ['commit', '-q', '--allow-empty', '-m', 'also on master'], env('2026-04-04T09:00:00+00:00'));
+    const clone = fullClone(src);
+    expect(gitIn(clone, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim()).toBe('refs/remotes/origin/master');
+    const caveats: string[] = [];
+    expect(await messages(clone, caveats)).toBe(3);
     expect(caveats).toEqual([]);
   });
 
@@ -191,7 +344,7 @@ describe('prNumbersFromMerges', () => {
     ]);
     const events = await readCommits(repo, 2026, noCaveat);
     const sideOf = (file: string) => events.find((e) => !e.isMerge && e.files.some((f) => f.path === file))!.sha;
-    const map = await prNumbersFromMerges(repo, 2026);
+    const map = await prNumbersFromMerges(repo);
     expect(map.get(sideOf('b'))).toBe(12);
     expect(map.get(sideOf('e'))).toBe(13);
     expect(map.has(sideOf('d'))).toBe(false);
@@ -200,7 +353,111 @@ describe('prNumbersFromMerges', () => {
     expect(map.size).toBe(2);
   });
 
+  const env = (date: string, author = ada) => ({
+    GIT_AUTHOR_NAME: author.author, GIT_AUTHOR_EMAIL: author.email, GIT_AUTHOR_DATE: date,
+    GIT_COMMITTER_NAME: author.author, GIT_COMMITTER_EMAIL: author.email, GIT_COMMITTER_DATE: date,
+  });
+  const commit = (repo: string, msg: string, date: string, author = ada) => gitIn(repo, ['commit', '-q', '--allow-empty', '-m', msg], env(date, author));
+  const merge = (repo: string, branch: string, msg: string, date: string) => gitIn(repo, ['merge', '-q', '--no-ff', '-m', msg, branch], env(date));
+  const bySubject = async (repo: string) => {
+    const prs = await prNumbersFromMerges(repo);
+    const agents = await agentBranchCommits(repo);
+    const rows = gitIn(repo, ['log', '--no-merges', '--format=%H %s', 'main']).trim().split('\n').map((l) => [l.slice(0, 40), l.slice(41)] as const);
+    return Object.fromEntries(rows.map(([sha, subject]) => [subject, [prs.get(sha) ?? null, agents.get(sha) ?? null]]));
+  };
+
+  it('gives a commit to the innermost pull request that brought it, not the release merge around it', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'develop']);
+    gitIn(repo, ['checkout', '-q', '-b', 'codex/fix-a']);
+    commit(repo, 'teammate work', '2026-02-01T10:00:00+00:00', claude);
+    gitIn(repo, ['checkout', '-q', 'develop']);
+    merge(repo, 'codex/fix-a', 'Merge pull request #150 from acme/codex/fix-a', '2026-02-02T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'ada/thing']);
+    commit(repo, 'my work', '2026-02-03T10:00:00+00:00', claude);
+    gitIn(repo, ['checkout', '-q', 'develop']);
+    merge(repo, 'ada/thing', 'Merge pull request #151 from acme/ada/thing', '2026-02-04T10:00:00+00:00');
+    commit(repo, 'straight onto develop', '2026-02-05T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'develop', 'Merge pull request #200 from acme/develop', '2026-02-06T10:00:00+00:00');
+    expect(await bySubject(repo)).toEqual({
+      base: [null, null],
+      'teammate work': [150, 'Codex'],
+      'my work': [151, null],
+      'straight onto develop': [200, null],
+    });
+  });
+
+  it('finds pull request merges that a local pull-merge pushed onto the second-parent side', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'codex/fix-b']);
+    commit(repo, 'cloud agent work', '2026-02-01T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'codex/fix-b', 'Merge pull request #30 from acme/codex/fix-b', '2026-02-02T10:00:00+00:00');
+    gitIn(repo, ['branch', 'remote-main']);
+    gitIn(repo, ['reset', '-q', '--hard', 'HEAD~1']);
+    commit(repo, 'local commit before pulling', '2026-02-03T10:00:00+00:00');
+    merge(repo, 'remote-main', "Merge branch 'main' of github.com:acme/app", '2026-02-04T10:00:00+00:00');
+    expect(await bySubject(repo)).toEqual({
+      base: [null, null],
+      'cloud agent work': [30, 'Codex'],
+      'local commit before pulling': [null, null],
+    });
+  });
+
+  it("does not hand main's own commits to a pull request whose branch merged main back in", async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'ada/long']);
+    commit(repo, 'branch work 1', '2026-02-01T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    commit(repo, 'main moved on', '2026-02-02T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'ada/long']);
+    merge(repo, 'main', "Merge branch 'main' into ada/long", '2026-02-03T10:00:00+00:00');
+    commit(repo, 'branch work 2', '2026-02-04T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'ada/long', 'Merge pull request #40 from acme/ada/long', '2026-02-05T10:00:00+00:00');
+    expect(await bySubject(repo)).toEqual({
+      base: [null, null],
+      'main moved on': [null, null],
+      'branch work 1': [40, null],
+      'branch work 2': [40, null],
+    });
+  });
+
+  it('reads merges past a commit with an old committer date', async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', '-b', 'ada/one']);
+    commit(repo, 'branch work', '2026-02-01T10:00:00+00:00');
+    gitIn(repo, ['checkout', '-q', 'main']);
+    merge(repo, 'ada/one', 'Merge pull request #50 from acme/ada/one', '2026-02-02T10:00:00+00:00');
+    commit(repo, 'skewed clock', '2019-02-03T10:00:00+00:00');
+    commit(repo, 'after', '2026-02-04T10:00:00+00:00');
+    expect((await bySubject(repo))['branch work']).toEqual([50, null]);
+  });
+
+  it("credits an agent's cloud branch, but not a branch that starts with your own name or login", async () => {
+    const repo = await makeRepo([]);
+    commit(repo, 'base', '2026-01-10T10:00:00+00:00');
+    for (const [n, branch] of [[1, 'jules/fix-login'], [2, 'Jules-cleanup'], [3, 'codex/fix-tests']] as const) {
+      gitIn(repo, ['checkout', '-q', '-b', branch]);
+      commit(repo, `work on ${branch}`, `2026-02-0${n}T10:00:00+00:00`);
+      gitIn(repo, ['checkout', '-q', 'main']);
+      merge(repo, branch, `Merge pull request #${n} from acme/${branch}`, `2026-02-0${n}T11:00:00+00:00`);
+    }
+    const credited = async (own: string[]) => {
+      const agents = await agentBranchCommits(repo, own);
+      const rows = gitIn(repo, ['log', '--no-merges', '--format=%H %s', 'main']).trim().split('\n');
+      return Object.fromEntries(rows.filter((l) => agents.has(l.slice(0, 40))).map((l) => [l.slice(41), agents.get(l.slice(0, 40))]));
+    };
+    expect(await credited([])).toEqual({ 'work on jules/fix-login': 'Jules', 'work on Jules-cleanup': 'Jules', 'work on codex/fix-tests': 'Codex' });
+    expect(await credited(['JULES', 'ada'])).toEqual({ 'work on codex/fix-tests': 'Codex' });
+  });
+
   it('returns an empty map for a repo with no commits', async () => {
-    expect((await prNumbersFromMerges(await makeRepo([]), 2026)).size).toBe(0);
+    expect((await prNumbersFromMerges(await makeRepo([]))).size).toBe(0);
   });
 });

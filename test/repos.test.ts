@@ -73,6 +73,62 @@ describe('repository discovery', () => {
     expect((await discoverRepos([], [root], 2026, [])).repos).toEqual([]);
   });
 
+  it('finds a repo by the author date, past a commit with an old committer date', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const repo = join(root, 'skewed');
+    renameSync(await makeRepo([mine('2026-03-01T10:00:00+00:00')]), repo);
+    const env = (committed: string) => ({
+      GIT_AUTHOR_NAME: 'Bob Sample', GIT_AUTHOR_EMAIL: 'bob@example.com', GIT_AUTHOR_DATE: '2026-04-01T10:00:00+00:00',
+      GIT_COMMITTER_NAME: 'Bob Sample', GIT_COMMITTER_EMAIL: 'bob@example.com', GIT_COMMITTER_DATE: committed,
+    });
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', 'skewed clock'], env('2024-04-01T10:00:00+00:00'));
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([repo]);
+  });
+
+  it('of several clones of one repository, reads the one whose default branch is furthest along', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const origin = await makeRepo([mine('2026-02-01T10:00:00+00:00', 'feat: early')]);
+    // Cloned once and never fetched again; its folder sorts first.
+    const stale = join(root, 'app-old-checkout');
+    renameSync(fullClone(origin), stale);
+    gitIn(origin, ['commit', '-q', '--allow-empty', '-m', 'feat: later'], {
+      GIT_AUTHOR_NAME: ada.author, GIT_AUTHOR_EMAIL: ada.email, GIT_AUTHOR_DATE: '2026-06-01T10:00:00+00:00',
+      GIT_COMMITTER_NAME: ada.author, GIT_COMMITTER_EMAIL: ada.email, GIT_COMMITTER_DATE: '2026-06-01T10:00:00+00:00',
+    });
+    const fresh = join(root, 'zapp');
+    renameSync(fullClone(origin), fresh);
+    for (const clone of [stale, fresh]) gitIn(clone, ['remote', 'set-url', 'origin', 'git@github.com:example-org/app.git']);
+    const d = await discoverRepos([], [root], 2026, ['ada@example.com']);
+    expect(d.repos).toEqual([fresh]);
+    expect(d).toMatchObject({ scanned: 2, withYours: 1 });
+  });
+
+  it('skips, without reading its history, a repo whose every tip was written and committed over a year before', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const repo = join(root, 'idle');
+    renameSync(await makeRepo([mine('2026-03-01T10:00:00+00:00')]), repo);
+    const old = '2024-06-01T10:00:00+00:00';
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', 'tip from long ago'], {
+      GIT_AUTHOR_NAME: 'Bob Sample', GIT_AUTHOR_EMAIL: 'bob@example.com', GIT_AUTHOR_DATE: old,
+      GIT_COMMITTER_NAME: 'Bob Sample', GIT_COMMITTER_EMAIL: 'bob@example.com', GIT_COMMITTER_DATE: old,
+    });
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([]);
+    gitIn(repo, ['branch', 'recent', 'HEAD~1']);
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([repo]);
+  });
+
+  it('finds a repo whose only commit of yours was written in the year and landed months into the next', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const repo = join(root, 'late');
+    renameSync(await makeRepo([]), repo);
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', 'written in December, landed in March'], {
+      GIT_AUTHOR_NAME: ada.author, GIT_AUTHOR_EMAIL: ada.email, GIT_AUTHOR_DATE: '2025-12-15T10:00:00+00:00',
+      GIT_COMMITTER_NAME: ada.author, GIT_COMMITTER_EMAIL: ada.email, GIT_COMMITTER_DATE: '2026-03-10T10:00:00+00:00',
+    });
+    expect((await discoverRepos([], [root], 2025, ['ada@example.com'])).repos).toEqual([repo]);
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([]);
+  });
+
   it('keeps every --repo path first, and drops a found checkout of the same repository', async () => {
     const root = await tree();
     const explicit = [join(root, 'work/x/app-clone'), join(root, 'bob')];
@@ -112,6 +168,67 @@ describe('mergetape --repos, end to end', () => {
     expect(out).not.toContain(root);
     expect(cards.find((k) => k.id === 'hero')!.footer).toBe('0 with agents · 3 with no agent on record · across 3 repos');
     expect(await run('full')).toContain(`repos: 3 with your commits in ${root} (7 scanned)`);
+  });
+
+  it('knows you by one identity for finding and counting: yours, plus each repo\'s own configured email', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const place = (src: string, rel: string) => {
+      renameSync(src, join(root, rel));
+      return join(root, rel);
+    };
+    const as = (email: string, date: string, message: string): FixtureCommit => ({ author: 'Ada Example', email, date, message, files: { [`${message}.txt`]: '1' } });
+    const identity = (repo: string, name: string, email: string) => {
+      gitIn(repo, ['config', 'user.name', name]);
+      gitIn(repo, ['config', 'user.email', email]);
+    };
+    // Where mergetape is run from: stands in for the global git identity, the work one.
+    const home = await makeRepo([]);
+    identity(home, 'Ada Example', 'ada@work.example');
+    // Sorts first, and has its own identity: a personal email set in this repo only.
+    const oss = place(await makeRepo([1, 2, 3].map((d) => as('ada@personal.example', `2026-02-0${d}T10:00:00+00:00`, `oss ${d}`))), 'a-oss');
+    identity(oss, 'Ada Example', 'ada@personal.example');
+    const work = place(await makeRepo([1, 2, 3, 4, 5].map((d) => as('ada@work.example', `2026-03-0${d}T10:00:00+00:00`, `work ${d}`))), 'b-work');
+    identity(work, 'Ada Example', 'ada@work.example');
+    // A checkout an agent works in, configured as the agent: its identity must not become yours.
+    const claude = { author: 'Claude', email: 'noreply@anthropic.com', files: {} };
+    const agent = place(
+      await makeRepo([
+        as('ada@work.example', '2026-04-01T10:00:00+00:00', 'by hand'),
+        { ...claude, date: '2026-04-02T10:00:00+00:00', message: 'by the agent 1' },
+        { ...claude, date: '2026-04-03T10:00:00+00:00', message: 'by the agent 2' },
+      ]),
+      'c-agent',
+    );
+    identity(agent, 'Claude', 'noreply@anthropic.com');
+
+    const c = capture();
+    const code = await main(
+      ['--repos', root, '--year', '2026', '--no-github', '--no-agents', '--no-video', '--out', join(mkdtempSync(join(tmpdir(), 'mt-repos-out-')), 'o')],
+      {}, c.io, { cwd: home },
+    );
+    expect(code).toBe(0);
+    expect(c.out).toContain('9 commits: 0 with your agents, 0 by your agents, 9 with no agent on record');
+    expect(c.out).toContain('2 unattributed agent commits');
+  });
+
+  it('finds a repo where you committed only through github.com, by your login or your own noreply email', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const web = (d: number): FixtureCommit => ({
+      author: 'Ada E.', email: '12345+ada-example@users.noreply.github.com', date: `2026-02-0${d}T10:00:00+00:00`, message: `docs: web edit ${d}`, files: { [`d${d}`]: '1' },
+    });
+    renameSync(await makeRepo([1, 2, 3].map(web)), join(root, 'web-edits'));
+    renameSync(await makeRepo([mine('2026-03-01T10:00:00+00:00')]), join(root, 'local'));
+    const run = async (extra: string[]) => {
+      const c = capture();
+      await main(
+        ['--repos', root, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--no-video', '--out', join(mkdtempSync(join(tmpdir(), 'mt-repos-out-')), 'o'), ...extra],
+        {}, c.io, { cwd: join(root, 'local') },
+      );
+      return c.out;
+    };
+    expect(await run([])).toContain('1 commits:');
+    expect(await run(['--github-login', 'Ada-Example'])).toContain('4 commits:');
+    expect(await run(['--email', 'ada-example@users.noreply.github.com'])).toContain('4 commits:');
   });
 
   it('a single repo keeps the old footer, and a folder with nothing of yours is a usage error', async () => {
