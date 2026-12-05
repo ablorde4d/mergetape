@@ -53,6 +53,21 @@ export async function repoKey(repo: string): Promise<string | null> {
   return common.code === 0 && common.stdout.trim() ? `dir:${resolve(repo, common.stdout.trim())}` : null;
 }
 
+const IDLE_SLACK_MS = 366 * 24 * 3600_000;
+
+/**
+ * Whether every branch, tag and stash tip was both written and committed more than a year before the
+ * year starts. Such a repository can't hold a commit written in the year short of a deliberately skewed
+ * clock, and this saves walking its whole history, which the author-date check below would otherwise do
+ * for every idle repository in a folder.
+ */
+async function idleBefore(repo: string, year: number): Promise<boolean> {
+  const r = await runGit(repo, ['for-each-ref', '--format=%(authordate:unix) %(committerdate:unix)']);
+  if (r.code !== 0) return false;
+  const stamps = r.stdout.split(/\s+/).filter(Boolean).map((s) => Number(s) * 1000);
+  return stamps.length > 0 && stamps.every((t) => Number.isFinite(t) && t < Date.UTC(year, 0, 1) - IDLE_SLACK_MS);
+}
+
 /**
  * Whether any of your names or emails authored a commit in the year, on any branch. A cheap first pass:
  * `--author` matches a substring, so it can let in a repo the full count later finds nothing in.
@@ -64,6 +79,7 @@ export async function repoKey(repo: string): Promise<string | null> {
  */
 export async function hasYourCommits(repo: string, year: number, who: string[]): Promise<boolean> {
   if (who.length === 0) return false;
+  if (await idleBefore(repo, year)) return false;
   const prefix = String(year);
   return gitHasLine(
     repo,

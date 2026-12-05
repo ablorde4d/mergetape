@@ -103,6 +103,20 @@ describe('repository discovery', () => {
     expect(d).toMatchObject({ scanned: 2, withYours: 1 });
   });
 
+  it('skips, without reading its history, a repo whose every tip was written and committed over a year before', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
+    const repo = join(root, 'idle');
+    renameSync(await makeRepo([mine('2026-03-01T10:00:00+00:00')]), repo);
+    const old = '2024-06-01T10:00:00+00:00';
+    gitIn(repo, ['commit', '-q', '--allow-empty', '-m', 'tip from long ago'], {
+      GIT_AUTHOR_NAME: 'Bob Sample', GIT_AUTHOR_EMAIL: 'bob@example.com', GIT_AUTHOR_DATE: old,
+      GIT_COMMITTER_NAME: 'Bob Sample', GIT_COMMITTER_EMAIL: 'bob@example.com', GIT_COMMITTER_DATE: old,
+    });
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([]);
+    gitIn(repo, ['branch', 'recent', 'HEAD~1']);
+    expect((await discoverRepos([], [root], 2026, ['ada@example.com'])).repos).toEqual([repo]);
+  });
+
   it('finds a repo whose only commit of yours was written in the year and landed months into the next', async () => {
     const root = mkdtempSync(join(tmpdir(), 'mt-repos-'));
     const repo = join(root, 'late');
