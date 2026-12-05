@@ -213,6 +213,36 @@ describe('default branch', () => {
     expect(caveats).toEqual([]);
   });
 
+  it('reads the renamed default branch when origin/HEAD still points at the old, frozen one', async () => {
+    const src = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    gitIn(src, ['branch', '-m', 'main', 'master']);
+    const clone = fullClone(src);
+    expect(gitIn(clone, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim()).toBe('refs/remotes/origin/master');
+    // The remote renames master to main and moves on; a plain fetch keeps origin/master and origin/HEAD as they were.
+    gitIn(src, ['branch', '-m', 'master', 'main']);
+    commitOn(src, 'main', 'after the rename', '2026-04-02T09:00:00+00:00');
+    gitIn(clone, ['fetch', '-q', 'origin']);
+    expect(gitIn(clone, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim()).toBe('refs/remotes/origin/master');
+    const caveats: string[] = [];
+    expect(await messages(clone, caveats)).toBe(2);
+    expect(caveats).toHaveLength(1);
+    expect(caveats[0]).toMatch(/origin\/HEAD points at an older branch; the newer one was read \| .*: origin\/main$/);
+  });
+
+  it('keeps origin/HEAD when the other branch has merely diverged from it', async () => {
+    const src = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
+    gitIn(src, ['branch', '-m', 'main', 'master']);
+    commitOn(src, 'main', 'only on main', '2026-04-02T09:00:00+00:00');
+    gitIn(src, ['checkout', '-q', 'master']);
+    gitIn(src, ['commit', '-q', '--allow-empty', '-m', 'only on master'], env('2026-04-03T09:00:00+00:00'));
+    gitIn(src, ['commit', '-q', '--allow-empty', '-m', 'also on master'], env('2026-04-04T09:00:00+00:00'));
+    const clone = fullClone(src);
+    expect(gitIn(clone, ['symbolic-ref', 'refs/remotes/origin/HEAD']).trim()).toBe('refs/remotes/origin/master');
+    const caveats: string[] = [];
+    expect(await messages(clone, caveats)).toBe(3);
+    expect(caveats).toEqual([]);
+  });
+
   it('falls back to origin/main when origin/HEAD is missing', async () => {
     const src = await makeRepo([{ ...ada, date: '2026-03-01T09:00:00+00:00', message: 'base', files: { a: '1' } }]);
     const clone = fullClone(src);

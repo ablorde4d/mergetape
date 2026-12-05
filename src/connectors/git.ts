@@ -37,14 +37,33 @@ const FORMAT = `${RS}%H${US}%s${US}%aN${US}%aE${US}%aI${US}%P${US}%b${US}`;
 
 const verify = async (repo: string, ref: string) => (await runGit(repo, ['rev-parse', '-q', '--verify', `${ref}^{commit}`])).code === 0;
 
+/** True when `ref` holds everything `base` does and more: `base` is one of its ancestors, and not the same commit. */
+async function strictlyAhead(repo: string, ref: string, base: string): Promise<boolean> {
+  const tips = (await runGit(repo, ['rev-parse', `${ref}^{commit}`, `${base}^{commit}`])).stdout.trim().split('\n');
+  if (tips.length !== 2 || tips[0] === tips[1]) return false;
+  return (await runGit(repo, ['merge-base', '--is-ancestor', base, ref])).code === 0;
+}
+
 /**
  * The branch to read: origin/HEAD, then origin/main, origin/master, then a local main or master.
  * Failing all of those, the checked-out branch, with a caveat naming it (detail only: branch names are free text).
+ * When origin/HEAD points at a branch that origin/main or origin/master has left behind, that newer
+ * branch is read instead, with a caveat.
  */
 export async function defaultBranch(repo: string, repoName: string, caveat: (text: string, detail?: string) => void): Promise<string> {
   const r = await runGit(repo, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']);
   const head = r.stdout.trim();
-  if (r.code === 0 && head && (await verify(repo, head))) return head;
+  if (r.code === 0 && head && (await verify(repo, head))) {
+    // origin/HEAD is written when the repo is cloned and a plain fetch never moves it. When the remote's
+    // default branch is renamed (master to main), it keeps pointing at the old branch, frozen in place.
+    for (const ref of ['refs/remotes/origin/main', 'refs/remotes/origin/master']) {
+      if (ref !== head && (await verify(repo, ref)) && (await strictlyAhead(repo, ref, head))) {
+        caveat("A repository's origin/HEAD points at an older branch; the newer one was read", `${repoName}: ${ref.replace('refs/remotes/', '')}`);
+        return ref;
+      }
+    }
+    return head;
+  }
   for (const ref of ['refs/remotes/origin/main', 'refs/remotes/origin/master', 'refs/heads/main', 'refs/heads/master']) {
     if (await verify(repo, ref)) return ref;
   }
