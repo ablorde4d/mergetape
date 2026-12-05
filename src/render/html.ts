@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { Card, CardLine, Side } from '../cards.js';
+import type { Genre } from '../genres.js';
 import { countAt, countParts, countsUp } from './countUp.js';
 import { toHtml } from './nodes.js';
-import { SIDE_TITLES, THEME, vinylSvg } from './theme.js';
+import { backdropSvg, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type Theme } from './theme.js';
 import { visualNode } from './visuals.js';
 
 /** How long each slide plays: cards, then the cover and side breaks; and the count-up. */
@@ -109,11 +110,19 @@ const SCRIPT = `(() => {
   if (!still) requestAnimationFrame(tick);
 })();`;
 
+/** Motion CSS for the active genre's emblem (only emitted inside prefers-reduced-motion: no-preference). */
+function emblemMotionCss(genre: Genre): string {
+  if (genre === 'mixed') return '  section.on .vinyl svg { animation: spin 7s linear infinite; }\n';
+  if (genre === 'hiphop') return '  section.on .vinyl .reel-l, section.on .vinyl .reel-r { transform-box: fill-box; transform-origin: center; animation: spin 5s linear infinite; }\n';
+  if (genre === 'electronic') return '  section.on .vinyl .strobe { transform-box: fill-box; transform-origin: center; animation: spin 24s linear infinite; }\n';
+  return '';
+}
+
 /**
  * Motion, only when the system allows it. Pieces start hidden only while their slide plays, so the
  * page without JavaScript (or with reduced motion) shows every chart and number as rendered.
  */
-const MOTION_CSS = `@media (prefers-reduced-motion: no-preference) {
+const motionCss = (genre: Genre) => `@media (prefers-reduced-motion: no-preference) {
   section.play .big[data-count] { font-variant-numeric: tabular-nums; }
   section.play [data-anim=grow] { transform-origin: bottom; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=fill] { transform-origin: left; animation: fill .8s cubic-bezier(.2,.8,.2,1) both; }
@@ -122,8 +131,7 @@ const MOTION_CSS = `@media (prefers-reduced-motion: no-preference) {
   section.play [data-anim=fade], section.play .lines li { animation: fade .5s ease-out both; }
   section.cover.play h1 { animation: sweep 1.1s cubic-bezier(.2,.8,.2,1) both; }
   section.cover.play .artist { animation: fade .6s ease-out .6s both; }
-  section.on .vinyl svg { animation: spin 7s linear infinite; }
-  body.paused section * { animation-play-state: paused !important; }
+${emblemMotionCss(genre)}  body.paused section * { animation-play-state: paused !important; }
   @keyframes grow { from { transform: scaleY(0); } }
   @keyframes fill { from { transform: scaleX(0); } }
   @keyframes sweep { from { clip-path: inset(0 100% 0 0); } }
@@ -149,69 +157,81 @@ function gridHtml(grid: number[][]): string {
   return `<div class="grid" aria-label="Contribution grid">${rows.join('')}</div>`;
 }
 
-/** THEME colours to page variables; ink first, since the darkest shade is the ink itself. */
-const COLOR_VARS: Record<string, string> = {
-  [THEME.ink]: 'var(--ink)', [THEME.paper]: 'var(--paper)', [THEME.brown]: 'var(--brown)', [THEME.rule]: 'var(--rule)',
-  [THEME.accent]: 'var(--accent)', [THEME.scope]: 'var(--scope)', [THEME.blue]: 'var(--blue)',
-  ...Object.fromEntries(THEME.shades.slice(0, 4).map((c, i) => [c, `var(--s${i})`])),
-};
+/** Theme colours to page variables; ink first, since the darkest shade can match ink. */
+function colorVars(t: Theme): Record<string, string> {
+  return {
+    [t.ink]: 'var(--ink)', [t.paper]: 'var(--paper)', [t.brown]: 'var(--brown)', [t.rule]: 'var(--rule)',
+    [t.accent]: 'var(--accent)', [t.scope]: 'var(--scope)', [t.blue]: 'var(--blue)',
+    ...Object.fromEntries(t.shades.slice(0, 4).map((c, i) => [c, `var(--s${i})`])),
+  };
+}
 
 /**
  * The chart drawn by the PNG renderer. Widths are shares, so it narrows on a phone; the dot size is
  * worked out for a phone-wide box, so on a desktop the dots just take fewer rows.
  */
-function visualHtml(c: Card): string {
+function visualHtml(c: Card, t: Theme, vars: Record<string, string>): string {
   if (!c.visual) return '';
   const height = c.visual.kind === 'timeline' ? (c.visual.groups ? 190 : 120) : 260;
-  return `<div class="viz">${toHtml(visualNode(c.visual, { width: 340, height, text: 15 }), COLOR_VARS)}</div>`;
+  return `<div class="viz">${toHtml(visualNode(c.visual, { width: 340, height, text: 15 }, 1, t), vars)}</div>`;
 }
 
-function cardHtml(c: Card): string {
-  const vinyl = c.id === 'hero' || c.id === 'back-cover' ? `<div class="vinyl" aria-hidden="true">${vinylSvg(600, { print: true })}</div>` : '';
+function emblemDiv(genre: Genre): string {
+  return `<div class="vinyl" aria-hidden="true">${emblemSvg(genre, 600, 600, { print: true })}</div>`;
+}
+
+function cardHtml(c: Card, t: Theme, vars: Record<string, string>, backdrop: string): string {
+  const emblem = c.id === 'hero' || c.id === 'back-cover' ? emblemDiv(t.genre) : '';
   return `<section class="card card-${c.id}" aria-label="${esc(c.label)}">
-  ${vinyl}<header><span>${esc(c.label)}</span><span>${esc(c.tag)}</span></header>
+  ${backdrop}${emblem}<header><span>${esc(c.label)}</span><span>${esc(c.tag)}</span></header>
   <p class="cmd">${esc(c.command)}</p>
   <div class="body">
     <h2 class="big${c.big.length > 12 ? ' long' : ''}"${countsUp(c) ? ' data-count' : ''}>${esc(c.big)}</h2>
     <p class="caption">${esc(c.caption)}</p>
     ${c.lines?.length ? `<ul class="lines">${c.lines.map(lineHtml).join('')}</ul>` : ''}
     ${c.grid?.length ? gridHtml(c.grid) : ''}
-    ${visualHtml(c)}
+    ${visualHtml(c, t, vars)}
   </div>
   <footer><span>mergetape · ${esc(c.footer)}</span><span class="hash">#${esc(c.hash)}</span></footer>
 </section>`;
 }
 
-/** One self-contained HTML file: the deck as slides you click or arrow through, with a break before each side. */
-/** Night colours: used when the system is dark, unless a host page sets data-theme="light" on the root (and always with data-theme="dark"). */
-const DARK = '--paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33; --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588; --blue: #7fa7c9;';
-
 /** The front cover: the first slide, before side A, like the sleeve of the album. */
-function coverHtml(cards: Card[], meta: { displayName: string; year: number }): string {
+function coverHtml(cards: Card[], meta: { displayName: string; year: number }, genre: Genre, backdrop: string): string {
   const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
   const sides = [...new Set(cards.map((c) => c.side))].map((sd) => esc(SIDE_TITLES[sd])).join(' · ');
-  return `<section class="cover" aria-label="Front cover"><div class="vinyl" aria-hidden="true">${vinylSvg(600, { print: true })}</div>
+  return `<section class="cover" aria-label="Front cover">${backdrop}${emblemDiv(genre)}
   <header><span>MERGETAPE</span><span>${meta.year}</span></header>
   <div class="body"><p class="cmd">$ mergetape --year ${meta.year}</p><h1>${esc(`MERGETAPE '${String(meta.year).slice(-2)}`)}</h1>
   <p class="artist">${esc(meta.displayName)}</p><p class="caption">${esc(feat)}</p><p class="sides">${sides}</p></div>
   <footer><span><span class="hint-motion">plays on its own · tap or press space to pause</span><span class="hint-still">tap or press \u2192 to play</span></span><span class="hash">${cards.length} tracks</span></footer></section>`;
 }
 
-export function renderHtml(cards: Card[], meta: { displayName: string; year: number }): string {
-  const slides: string[] = cards.length ? [coverHtml(cards, meta)] : [];
+/** One self-contained HTML file: the deck as slides you click or arrow through, with a break before each side. */
+export function renderHtml(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }): string {
+  const genre = meta.genre ?? 'mixed';
+  const t = themeFor(genre);
+  const vars = colorVars(t);
+  const bg = backdropSvg(genre, 1080, 1080);
+  const backdrop = bg ? `<div class="backdrop" aria-hidden="true">${bg}</div>` : '';
+  const slides: string[] = cards.length ? [coverHtml(cards, meta, genre, backdrop)] : [];
   let side: Side | null = null;
   for (const c of cards) {
     if (c.side !== side) {
       side = c.side;
-      slides.push(`<section class="break" aria-label="${esc(SIDE_TITLES[side])}"><p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
+      slides.push(`<section class="break" aria-label="${esc(SIDE_TITLES[side])}">${backdrop}<p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
     }
-    slides.push(cardHtml(c));
+    slides.push(cardHtml(c, t, vars, backdrop));
   }
   const segs = slides.map(() => '<span class="seg"></span>').join('');
   const empty = cards.length
     ? ''
     : `<div class="empty"><p class="cmd">MERGETAPE '${String(meta.year).slice(-2)}</p><h2>Nothing to show for ${meta.year} yet.</h2><p>No cards had data at this sharing level.</p></div>`;
-  const shades = THEME.shades.map((_, i) => `.s${i} { background: var(--s${i}); }`).join(' ');
+  const shades = t.shades.map((_, i) => `.s${i} { background: var(--s${i}); }`).join(' ');
+  const darkCss = t.darkOverride
+    ? `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${t.darkOverride} } }\n:root[data-theme="dark"] { ${t.darkOverride} }\n`
+    : '';
+  const s4 = t.shades[4] === t.ink ? 'var(--ink)' : t.shades[4];
 
   return `<!doctype html>
 <html lang="en">
@@ -221,12 +241,10 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
 <title>${esc(meta.displayName)} · mergetape ${meta.year}</title>
 <style>
 ${fontFaces()}
-:root { --paper: ${THEME.paper}; --ink: ${THEME.ink}; --brown: ${THEME.brown}; --rule: ${THEME.rule}; --accent: ${THEME.accent}; --scope: ${THEME.scope}; --blue: ${THEME.blue};
-  ${THEME.shades.slice(0, 4).map((c, i) => `--s${i}: ${c};`).join(' ')} --s4: var(--ink);
+:root { --paper: ${t.paper}; --ink: ${t.ink}; --brown: ${t.brown}; --rule: ${t.rule}; --accent: ${t.accent}; --scope: ${t.scope}; --blue: ${t.blue};
+  ${t.shades.slice(0, 4).map((c, i) => `--s${i}: ${c};`).join(' ')} --s4: ${s4};
   --serif: "Source Serif 4", Georgia, serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${DARK} } }
-:root[data-theme="dark"] { ${DARK} }
-* { box-sizing: border-box; }
+${darkCss}* { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body { background: var(--paper); color: var(--ink); overflow: hidden; user-select: none; font-family: var(--serif); }
 .bar { position: fixed; top: 10px; left: 16px; right: 16px; display: flex; gap: 4px; z-index: 2; }
@@ -255,8 +273,10 @@ header { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11px, 1.4vw, 14px) var(--mono); color: var(--brown);
   border-top: 2px solid var(--rule); padding-top: .8em; position: relative; }
 .hash { color: var(--accent); }
-.vinyl { position: absolute; right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin; }
-.vinyl svg { width: 100%; height: 100%; }
+.backdrop { position: absolute; inset: 0; pointer-events: none; }
+.backdrop svg { width: 100%; height: 100%; display: block; }
+.vinyl { position: absolute; ${emblemHtmlCss(genre)} }
+.vinyl svg { width: 100%; height: 100%; display: block; }
 .card-hero footer, .card-back-cover footer { margin-right: 40vmin; }
 section.break { justify-content: center; }
 section.break h2 { font-weight: 600; font-size: clamp(40px, 9vw, 120px); margin: .2em 0 0; }
@@ -266,7 +286,7 @@ section.cover .sides { font: clamp(12px, 1.7vw, 17px) var(--mono); color: var(--
 section.cover footer { margin-right: 40vmin; }
 .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 16px); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
-${MOTION_CSS}
+${motionCss(genre)}
 </style>
 <noscript><style>${NOSCRIPT_CSS}</style></noscript>
 </head>

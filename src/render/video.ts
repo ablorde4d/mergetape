@@ -4,6 +4,7 @@ import { access, copyFile, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import type { Card } from '../cards.js';
+import type { Genre } from '../genres.js';
 import { countsUp } from './countUp.js';
 import { renderCoverPng, renderPng } from './png.js';
 
@@ -80,14 +81,16 @@ export const runFfmpeg: FfmpegRunner = (bin, args, cwd) =>
 
 export class VideoError extends Error {}
 
+export type VideoMeta = { displayName: string; year: number; genre?: Genre };
+
 export type VideoDeps = {
   run?: FfmpegRunner;
   /** Draws one frame; injectable so tests can see exactly what each frame is drawn from. */
-  draw?: (shot: Shot, cards: Card[], meta: { displayName: string; year: number }) => Promise<Buffer>;
+  draw?: (shot: Shot, cards: Card[], meta: VideoMeta) => Promise<Buffer>;
 };
 
 const drawShot: NonNullable<VideoDeps['draw']> = (shot, cards, meta) =>
-  shot.kind === 'cover' ? renderCoverPng(cards, meta) : renderPng(shot.card, 'story', shot.progress);
+  shot.kind === 'cover' ? renderCoverPng(cards, meta) : renderPng(shot.card, 'story', shot.progress, meta.genre);
 
 /** The ffmpeg arguments: the frame list in, H.264 yuv420p at a constant 30 fps out, ready to stream. */
 export function ffmpegArgs(list: string, out: string): string[] {
@@ -107,7 +110,7 @@ export function ffmpegArgs(list: string, out: string): string[] {
  */
 export async function renderVideo(
   cards: Card[],
-  meta: { displayName: string; year: number },
+  meta: VideoMeta,
   file: string,
   ffmpeg: string,
   deps: VideoDeps = {},

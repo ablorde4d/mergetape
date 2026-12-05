@@ -1,20 +1,138 @@
-/** The A×C look: liner notes written in git. Shared by the PNG cards and the HTML page. */
-export const THEME = {
-  paper: '#f3ead8',
-  ink: '#241c14',
-  brown: '#7a6650',
-  rule: '#c9b796',
-  /** Vinyl-label red: only for `feat`, hashes and track numbers. */
-  accent: '#c0502e',
+import type { Genre } from '../genres.js';
+
+export type Theme = {
+  genre: Genre;
+  paper: string;
+  ink: string;
+  brown: string;
+  rule: string;
+  /** Primary highlight: `feat`, hashes, track numbers, accent bars. */
+  accent: string;
   /** Scopes inside feat(…). */
-  scope: '#4f7a3a',
-  /** A blue for the one series the other colours can't tell apart (Google's models on the discography). */
-  blue: '#33658a',
-  /** Contribution-grid shades, 0 (none) to 4 (busiest): ink tints on paper. */
-  shades: ['#e7dcc5', '#cdb894', '#a88d66', '#6e5a43', '#241c14'],
-} as const;
+  scope: string;
+  /** Extra series colour (e.g. Google models on the discography). */
+  blue: string;
+  /** Contribution-grid shades, 0 (none) to 4 (busiest). */
+  shades: readonly [string, string, string, string, string];
+  /** Colour word for the year-tick legend on the studio-time bar. */
+  tickWord: string;
+  /**
+   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`hiphop`, `rock`, `jazz`,
+   * `rnb`, `electronic`) are already dark by design and set this to null.
+   */
+  darkOverride: string | null;
+};
+
+/** Night colours for the default `mixed` liner-notes look. */
+const MIXED_DARK =
+  '--paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33; --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588; --s4: var(--ink); --blue: #7fa7c9;';
+
+const CLASSICAL_DARK =
+  '--paper: #19181f; --ink: #f3ece0; --brown: #ada6b5; --rule: #3f3b4a; --accent: #d4586a; --scope: #6aa881; --s0: #25232e; --s1: #3e3a4a; --s2: #6a6278; --s3: #a69bb2; --s4: var(--ink); --blue: #7ca4cc;';
+
+/** One palette per `--genre`: coupled to the musician genre so sleeve art and artist match. */
+export const THEMES: Record<Genre, Theme> = {
+  mixed: {
+    genre: 'mixed',
+    paper: '#f3ead8',
+    ink: '#241c14',
+    brown: '#7a6650',
+    rule: '#c9b796',
+    accent: '#c0502e',
+    scope: '#4f7a3a',
+    blue: '#33658a',
+    shades: ['#e7dcc5', '#cdb894', '#a88d66', '#6e5a43', '#241c14'],
+    tickWord: 'red',
+    darkOverride: MIXED_DARK,
+  },
+  hiphop: {
+    genre: 'hiphop',
+    paper: '#171310',
+    ink: '#f5ebd6',
+    brown: '#b39f82',
+    rule: '#3c3228',
+    accent: '#e8532e',
+    scope: '#2ec4b6',
+    blue: '#60a5fa',
+    shades: ['#26201b', '#523d20', '#8f6626', '#c98e2c', '#f2bd49'],
+    tickWord: 'red',
+    darkOverride: null,
+  },
+  rock: {
+    genre: 'rock',
+    paper: '#161414',
+    ink: '#f4efe6',
+    brown: '#a69d92',
+    rule: '#3b3532',
+    accent: '#ef3340',
+    scope: '#f2c94c',
+    blue: '#5da9e9',
+    shades: ['#252121', '#48282b', '#872931', '#c72c38', '#ef3340'],
+    tickWord: 'red',
+    darkOverride: null,
+  },
+  jazz: {
+    genre: 'jazz',
+    paper: '#112333',
+    ink: '#f2eadb',
+    brown: '#96aebd',
+    rule: '#2b475e',
+    accent: '#e06d3b',
+    scope: '#56b3a6',
+    blue: '#7fb5e2',
+    shades: ['#1b3347', '#264a63', '#3b6d85', '#7b99a8', '#f2eadb'],
+    tickWord: 'orange',
+    darkOverride: null,
+  },
+  rnb: {
+    genre: 'rnb',
+    paper: '#1e111a',
+    ink: '#f6e8d5',
+    brown: '#b896aa',
+    rule: '#452b3d',
+    accent: '#e2a857',
+    scope: '#d97c8c',
+    blue: '#8aaad9',
+    shades: ['#2f1b29', '#4d2b40', '#7a455d', '#b57463', '#e2a857'],
+    tickWord: 'gold',
+    darkOverride: null,
+  },
+  classical: {
+    genre: 'classical',
+    paper: '#f7f1e3',
+    ink: '#1c1d26',
+    brown: '#64626c',
+    rule: '#cec4b0',
+    accent: '#8b2635',
+    scope: '#366146',
+    blue: '#2e5178',
+    shades: ['#ebe3d0', '#cfc3aa', '#9f8f77', '#634f4c', '#1c1d26'],
+    tickWord: 'red',
+    darkOverride: CLASSICAL_DARK,
+  },
+  electronic: {
+    genre: 'electronic',
+    paper: '#0d1117',
+    ink: '#e8f1f5',
+    brown: '#7b93a8',
+    rule: '#243140',
+    accent: '#22d3ee',
+    scope: '#a3e635',
+    blue: '#60a5fa',
+    shades: ['#16202c', '#1b384a', '#1b5d73', '#1c96ad', '#22d3ee'],
+    tickWord: 'cyan',
+    darkOverride: null,
+  },
+};
+
+/** The default A×C look: liner notes written in git. Shared by the PNG cards and the HTML page. */
+export const THEME = THEMES.mixed;
+
+export const themeFor = (genre: Genre = 'mixed'): Theme => THEMES[genre];
 
 export const SIDE_TITLES = { A: 'Side A — you', B: 'Side B — the band', bonus: 'Bonus' } as const;
+
+const toDataUri = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 
 /**
  * A vinyl record as SVG: dark grooves, the red label and a spindle hole. Drawn as an image (not CSS
@@ -37,4 +155,271 @@ export function vinylSvg(size: number, { print = false } = {}): string {
     + label + `<circle cx="${r}" cy="${r}" r="${(r * 0.035).toFixed(1)}" fill="${THEME.paper}"/></svg>`;
 }
 
-export const vinylDataUri = (size: number) => `data:image/svg+xml;base64,${Buffer.from(vinylSvg(size)).toString('base64')}`;
+export const vinylDataUri = (size: number) => toDataUri(vinylSvg(size));
+
+/** Late-90s smoked mixtape cassette: pure geometric SVG (no `<text>` so satori/resvg never need fonts). */
+function cassetteSvg(width: number, height: number): string {
+  const t = THEMES.hiphop;
+  const labelPaper = '#f3e5c4';
+  const gold = '#e6ac3c';
+  const reel = (cx: number, cy: number, cls: string) => {
+    const teeth: string[] = [];
+    for (let a = 0; a < 360; a += 60) {
+      const rad = (a * Math.PI) / 180;
+      teeth.push(
+        `<line x1="${(cx + Math.cos(rad) * 14).toFixed(1)}" y1="${(cy + Math.sin(rad) * 14).toFixed(1)}" `
+        + `x2="${(cx + Math.cos(rad) * 20).toFixed(1)}" y2="${(cy + Math.sin(rad) * 20).toFixed(1)}" stroke="${labelPaper}" stroke-width="4" stroke-linecap="round"/>`,
+      );
+    }
+    return `<g class="${cls}"><circle cx="${cx}" cy="${cy}" r="22" fill="${labelPaper}"/><circle cx="${cx}" cy="${cy}" r="14" fill="#14100e"/>${teeth.join('')}</g>`;
+  };
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 420 290">`
+    + `<g transform="rotate(-11 210 145)">`
+    + `<rect x="20" y="24" width="380" height="240" rx="18" fill="#28221d" stroke="#635342" stroke-width="3.5"/>`
+    + `<circle cx="38" cy="42" r="5" fill="#635342"/><circle cx="382" cy="42" r="5" fill="#635342"/>`
+    + `<circle cx="38" cy="246" r="5" fill="#635342"/><circle cx="382" cy="246" r="5" fill="#635342"/>`
+    + `<rect x="44" y="42" width="332" height="148" rx="8" fill="${labelPaper}"/>`
+    + `<rect x="44" y="42" width="332" height="24" rx="8" fill="${t.accent}"/>`
+    + `<rect x="44" y="58" width="332" height="10" fill="${t.accent}"/>`
+    + `<rect x="44" y="68" width="332" height="7" fill="${gold}"/>`
+    + `<rect x="44" y="75" width="332" height="5" fill="${t.scope}"/>`
+    + `<rect x="62" y="88" width="118" height="6" rx="3" fill="#1a1510" fill-opacity="0.82"/>`
+    + `<rect x="190" y="88" width="46" height="6" rx="3" fill="#1a1510" fill-opacity="0.45"/>`
+    + `<rect x="308" y="88" width="50" height="6" rx="3" fill="${t.accent}"/>`
+    + `<line x1="62" y1="99" x2="358" y2="99" stroke="#c9b48a" stroke-width="1.8"/>`
+    + `<rect x="78" y="108" width="264" height="66" rx="33" fill="#14100e" stroke="#44382d" stroke-width="2"/>`
+    + `<circle cx="144" cy="141" r="46" fill="#2e231c" stroke="#47372c" stroke-width="1.5"/>`
+    + `<circle cx="276" cy="141" r="34" fill="#2e231c" stroke="#47372c" stroke-width="1.5"/>`
+    + `<rect x="176" y="122" width="68" height="38" rx="4" fill="#0d0a09" stroke="#4d3f34" stroke-width="1.5"/>`
+    + `<line x1="188" y1="156" x2="188" y2="148" stroke="${gold}" stroke-width="1.5"/>`
+    + `<line x1="200" y1="156" x2="200" y2="144" stroke="${gold}" stroke-width="1.5"/>`
+    + `<line x1="210" y1="156" x2="210" y2="140" stroke="${t.accent}" stroke-width="2"/>`
+    + `<line x1="220" y1="156" x2="220" y2="144" stroke="${gold}" stroke-width="1.5"/>`
+    + `<line x1="232" y1="156" x2="232" y2="148" stroke="${gold}" stroke-width="1.5"/>`
+    + reel(144, 141, 'reel-l') + reel(276, 141, 'reel-r')
+    + `<polygon points="82,264 102,210 318,210 338,264" fill="#322a24" stroke="#635342" stroke-width="2"/>`
+    + `<circle cx="132" cy="242" r="8" fill="#120f0d"/><circle cx="288" cy="242" r="8" fill="#120f0d"/>`
+    + `<rect x="166" y="234" width="12" height="12" rx="2" fill="#120f0d"/>`
+    + `<rect x="242" y="234" width="12" height="12" rx="2" fill="#120f0d"/>`
+    + `</g></svg>`;
+}
+
+/** Double-cutaway electric guitar for rock & punk. */
+function guitarSvg(size: number): string {
+  const t = THEMES.rock;
+  const frets = [54, 72, 90, 108, 126, 144]
+    .map((y) => `<line x1="168" y1="${y}" x2="192" y2="${y}" stroke="${t.brown}" stroke-width="1.5"/>`).join('');
+  const poles = [162, 170, 178, 186, 194]
+    .map((x) => `<circle cx="${x}" cy="204" r="2" fill="${t.scope}"/><circle cx="${x}" cy="240" r="2" fill="${t.scope}"/>`).join('');
+  const strings = [171, 175, 179, 183, 187, 191]
+    .map((x) => `<line x1="${x}" y1="40" x2="${x}" y2="275" stroke="${t.ink}" stroke-opacity="0.45" stroke-width="1"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 360 360">`
+    + `<g transform="rotate(-38 205 215)">`
+    + `<rect x="167" y="38" width="26" height="127" rx="3" fill="#2a2626" stroke="${t.rule}" stroke-width="2"/>`
+    + frets
+    + `<path d="M166,158 C134,132 104,158 118,196 C126,216 112,232 96,252 C74,280 86,336 138,348 C176,356 206,356 242,344 C284,328 286,274 260,248 C242,230 236,214 244,196 C256,166 228,144 194,162 Z" fill="${t.accent}" stroke="${t.ink}" stroke-width="3"/>`
+    + `<path d="M164,174 C146,164 134,180 140,204 C146,226 132,248 128,274 C126,294 152,312 186,308 L206,274 L202,182 Z" fill="${t.ink}" fill-opacity="0.92"/>`
+    + `<rect x="154" y="196" width="52" height="16" rx="4" fill="#181616" stroke="${t.paper}" stroke-width="1.5"/>`
+    + `<rect x="154" y="232" width="52" height="16" rx="4" fill="#181616" stroke="${t.paper}" stroke-width="1.5"/>`
+    + `<rect x="154" y="268" width="52" height="14" rx="3" fill="#2a2626" stroke="${t.scope}" stroke-width="2"/>`
+    + poles
+    + `<circle cx="228" cy="272" r="9" fill="#181616" stroke="${t.ink}" stroke-width="2"/>`
+    + `<circle cx="242" cy="296" r="9" fill="#181616" stroke="${t.ink}" stroke-width="2"/>`
+    + strings
+    + `</g></svg>`;
+}
+
+/** Mid-century Blue Note inspired brass saxophone for jazz. */
+function jazzSvg(size: number): string {
+  const t = THEMES.jazz;
+  const keys = [128, 152, 176, 200, 224]
+    .map((y, i) => `<circle cx="${174 + i * 7}" cy="${y}" r="6.5" fill="${t.ink}" stroke="${t.paper}" stroke-width="2"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 360 360">`
+    + `<circle cx="235" cy="235" r="145" fill="${t.scope}" fill-opacity="0.16"/>`
+    + `<circle cx="235" cy="235" r="102" fill="none" stroke="${t.accent}" stroke-opacity="0.35" stroke-width="2"/>`
+    + `<path d="M126,64 C146,56 174,64 186,88 L224,228 C230,248 248,252 256,236 L278,186 L252,174 L322,138 L314,204 L294,194 L274,256 C262,294 212,298 196,256 L156,104 C150,86 138,80 120,82 Z" fill="${t.accent}"/>`
+    + `<ellipse cx="288" cy="171" rx="34" ry="12" transform="rotate(-26 288 171)" fill="${t.ink}" fill-opacity="0.88"/>`
+    + `<ellipse cx="288" cy="171" rx="22" ry="7" transform="rotate(-26 288 171)" fill="${t.paper}"/>`
+    + keys + `</svg>`;
+}
+
+/** Vintage ribbon studio microphone for R&B. */
+function rnbSvg(width: number, height: number): string {
+  const t = THEMES.rnb;
+  const grille = [76, 90, 104, 118, 132, 146, 160]
+    .map((y) => `<line x1="124" y1="${y}" x2="206" y2="${y}" stroke="${t.accent}" stroke-opacity="0.7" stroke-width="3.5" stroke-linecap="round"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 320 360">`
+    + `<g transform="rotate(-14 165 180)">`
+    + `<circle cx="165" cy="130" r="105" fill="${t.accent}" fill-opacity="0.1"/>`
+    + `<circle cx="165" cy="130" r="82" fill="none" stroke="${t.accent}" stroke-opacity="0.3" stroke-width="1.5"/>`
+    + `<rect x="115" y="46" width="100" height="148" rx="50" fill="#2d1b28" stroke="${t.accent}" stroke-width="4"/>`
+    + grille
+    + `<rect x="160" y="48" width="10" height="144" fill="${t.accent}" fill-opacity="0.85"/>`
+    + `<path d="M98,136 L98,154 C98,196 128,224 165,224 C202,224 232,196 232,154 L232,136" fill="none" stroke="${t.ink}" stroke-width="7" stroke-linecap="round"/>`
+    + `<circle cx="98" cy="136" r="8" fill="${t.accent}"/><circle cx="232" cy="136" r="8" fill="${t.accent}"/>`
+    + `<rect x="157" y="224" width="16" height="130" fill="${t.ink}" fill-opacity="0.85"/>`
+    + `<rect x="142" y="238" width="46" height="12" rx="4" fill="${t.accent}"/>`
+    + `</g></svg>`;
+}
+
+/** Engraved violin & musical staff for classical. */
+function classicalSvg(size: number): string {
+  const t = THEMES.classical;
+  const staff = [185, 201, 217, 233, 249]
+    .map((y) => `<line x1="0" y1="${y}" x2="340" y2="${y}" stroke="${t.rule}" stroke-width="1.5"/>`).join('');
+  const strings = [193, 201, 209, 217]
+    .map((x) => `<line x1="${x}" y1="15" x2="${x}" y2="290" stroke="${t.ink}" stroke-opacity="0.4" stroke-width="1.2"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 340 340">`
+    + staff
+    + `<g transform="rotate(-18 205 185)">`
+    + `<path d="M205,40 C248,40 270,74 260,114 C254,136 242,146 246,164 C252,184 282,194 284,238 C286,288 250,318 205,318 C160,318 124,288 126,238 C128,194 158,184 164,164 C168,146 156,136 150,114 C140,74 162,40 205,40 Z" fill="${t.accent}" fill-opacity="0.14" stroke="${t.accent}" stroke-width="3.5"/>`
+    + `<path d="M205,52 C240,52 258,80 250,114 C244,136 232,148 236,166 C242,186 270,196 272,238 C274,280 242,306 205,306 C168,306 136,280 138,238 C140,196 168,186 174,166 C178,148 166,136 160,114 C152,80 170,52 205,52 Z" fill="none" stroke="${t.accent}" stroke-opacity="0.45" stroke-width="1.5"/>`
+    + `<path d="M174,174 C166,188 164,216 156,232" fill="none" stroke="${t.ink}" stroke-width="4" stroke-linecap="round"/>`
+    + `<circle cx="176" cy="172" r="5" fill="${t.ink}"/><circle cx="154" cy="234" r="5" fill="${t.ink}"/>`
+    + `<path d="M236,174 C244,188 246,216 254,232" fill="none" stroke="${t.ink}" stroke-width="4" stroke-linecap="round"/>`
+    + `<circle cx="234" cy="172" r="5" fill="${t.ink}"/><circle cx="256" cy="234" r="5" fill="${t.ink}"/>`
+    + `<rect x="184" y="198" width="42" height="7" rx="2" fill="${t.ink}"/>`
+    + strings
+    + `<polygon points="190,262 220,262 212,312 198,312" fill="${t.ink}"/>`
+    + `</g></svg>`;
+}
+
+/** Strobe dial, oscilloscope waveform & 808 step LEDs for electronic. */
+function electronicSvg(size: number): string {
+  const t = THEMES.electronic;
+  const dots: string[] = [];
+  for (let a = 0; a < 360; a += 15) {
+    const rad = (a * Math.PI) / 180;
+    const major = a % 45 === 0;
+    dots.push(
+      `<circle cx="${(200 + Math.cos(rad) * 148).toFixed(1)}" cy="${(200 + Math.sin(rad) * 148).toFixed(1)}" `
+      + `r="${major ? 4 : 2}" fill="${major ? t.accent : t.brown}" fill-opacity="${major ? 0.9 : 0.45}"/>`,
+    );
+  }
+  const steps = [0, 1, 2, 3]
+    .map((i) => `<rect x="${134 + i * 35}" y="294" width="26" height="12" rx="3" fill="${i === 0 ? t.accent : i === 2 ? t.scope : t.rule}"/>`).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 400 400">`
+    + `<circle cx="200" cy="200" r="176" fill="#131b26" stroke="${t.rule}" stroke-width="2"/>`
+    + `<g class="strobe"><circle cx="200" cy="200" r="126" fill="none" stroke="${t.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="6 6"/>${dots.join('')}</g>`
+    + `<circle cx="200" cy="200" r="88" fill="#0b1017" stroke="${t.accent}" stroke-width="2.5"/>`
+    + `<path d="M122,200 C138,144 156,144 172,200 C188,256 206,256 222,200 C238,144 256,144 278,200" fill="none" stroke="${t.accent}" stroke-width="4" stroke-linecap="round"/>`
+    + `<path d="M122,200 C142,172 162,228 182,200 C202,172 222,228 242,200 C258,178 268,200 278,200" fill="none" stroke="${t.scope}" stroke-opacity="0.7" stroke-width="2.2" stroke-linecap="round"/>`
+    + steps + `</svg>`;
+}
+
+export type EmblemPlacement = { width: number; height: number; right: number; bottom: number };
+
+/** Corner emblem geometry for PNG cards (square 1080×1080 and story 1080×1920), keeping clear of the footer. */
+export function emblemPlacement(genre: Genre, story: boolean): EmblemPlacement {
+  const s = story ? 900 / 760 : 1;
+  const px = (n: number) => Math.round(n * s);
+  switch (genre) {
+    case 'mixed': {
+      const disc = story ? 900 : 760;
+      return { width: disc, height: disc, right: -disc * 0.42, bottom: -disc * 0.42 };
+    }
+    case 'hiphop': return { width: px(530), height: px(366), right: px(-100), bottom: px(-96) };
+    case 'rock': return { width: px(560), height: px(560), right: px(-130), bottom: px(-175) };
+    case 'jazz': return { width: px(510), height: px(510), right: px(-70), bottom: px(-125) };
+    case 'rnb': return { width: px(490), height: px(550), right: px(-95), bottom: px(-195) };
+    case 'classical': return { width: px(550), height: px(550), right: px(-135), bottom: px(-175) };
+    case 'electronic': return { width: px(640), height: px(640), right: px(-210), bottom: px(-225) };
+  }
+}
+
+/** Corner emblem SVG for a genre, drawn identically in PNGs and the HTML page. */
+export function emblemSvg(genre: Genre, width: number, height: number, { print = false } = {}): string {
+  switch (genre) {
+    case 'mixed': return vinylSvg(width, { print });
+    case 'hiphop': return cassetteSvg(width, height);
+    case 'rock': return guitarSvg(width);
+    case 'jazz': return jazzSvg(width);
+    case 'rnb': return rnbSvg(width, height);
+    case 'classical': return classicalSvg(width);
+    case 'electronic': return electronicSvg(width);
+  }
+}
+
+export const emblemDataUri = (genre: Genre, width: number, height: number) => toDataUri(emblemSvg(genre, width, height));
+
+/** CSS positioning for the emblem container in the HTML story page. */
+export function emblemHtmlCss(genre: Genre): string {
+  switch (genre) {
+    case 'mixed': return 'right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin;';
+    case 'hiphop': return 'right: -10vmin; bottom: -7vmin; width: 54vmin; height: 37vmin;';
+    case 'rock': return 'right: -10vmin; bottom: -12vmin; width: 54vmin; height: 54vmin;';
+    case 'jazz': return 'right: -5vmin; bottom: -8vmin; width: 50vmin; height: 50vmin;';
+    case 'rnb': return 'right: -9vmin; bottom: -15vmin; width: 50vmin; height: 56vmin;';
+    case 'classical': return 'right: -12vmin; bottom: -13vmin; width: 56vmin; height: 56vmin;';
+    case 'electronic': return 'right: -18vmin; bottom: -18vmin; width: 60vmin; height: 60vmin;';
+  }
+}
+
+/** Subtle full-bleed sleeve backdrop SVG per genre; null for `mixed` so the default look stays untouched. */
+export function backdropSvg(genre: Genre, width: number, height: number): string | null {
+  const t = THEMES[genre];
+  if (genre === 'mixed') return null;
+  if (genre === 'hiphop') {
+    const pad = Math.round(Math.min(width, height) * 0.026);
+    const bar = Math.round(Math.min(width, height) * 0.014);
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
+      + `<rect x="${pad}" y="${pad}" width="${width - pad * 2}" height="${height - pad * 2}" fill="none" stroke="${t.rule}" stroke-opacity="0.7" stroke-width="2" stroke-dasharray="16 10"/>`
+      + `<rect x="0" y="0" width="${width}" height="${bar}" fill="${t.accent}"/>`
+      + `<rect x="0" y="${bar}" width="${width}" height="${Math.max(4, Math.round(bar * 0.5))}" fill="#e6ac3c"/>`
+      + `</svg>`;
+  }
+  if (genre === 'rock') {
+    const slash = Math.round(width * 0.24);
+    const dots = Array.from({ length: 14 }, (_, i) => `<circle cx="${Math.round(width * 0.06 + i * width * 0.07)}" cy="${Math.round(height * 0.03)}" r="2.5" fill="${t.rule}" fill-opacity="0.55"/>`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
+      + `<polygon points="0,0 ${slash},0 0,${Math.round(height * 0.045)}" fill="${t.accent}" fill-opacity="0.88"/>`
+      + `<line x1="0" y1="${height - 18}" x2="${width}" y2="${height - 18}" stroke="${t.accent}" stroke-width="18" stroke-opacity="0.18"/>`
+      + dots + `</svg>`;
+  }
+  if (genre === 'jazz') {
+    const band = Math.round(width * 0.022);
+    const thin = Math.max(6, Math.round(band * 0.42));
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
+      + `<rect x="0" y="0" width="${band}" height="${height}" fill="${t.accent}"/>`
+      + `<rect x="${band}" y="0" width="${thin}" height="${height}" fill="${t.scope}" fill-opacity="0.7"/>`
+      + `<circle cx="${Math.round(width * 0.91)}" cy="${Math.round(height * 0.12)}" r="${Math.round(width * 0.16)}" fill="${t.scope}" fill-opacity="0.06"/>`
+      + `</svg>`;
+  }
+  if (genre === 'rnb') {
+    const pad = Math.round(Math.min(width, height) * 0.026);
+    const lines = [-0.1, 0.08, 0.26, 0.44, 0.62, 0.8]
+      .map((f) => `<line x1="${Math.round(width * f)}" y1="0" x2="${Math.round(width * (f + 0.34))}" y2="${height}" stroke="${t.accent}" stroke-opacity="0.06" stroke-width="${Math.round(width * 0.045)}"/>`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
+      + lines
+      + `<rect x="${pad}" y="${pad}" width="${width - pad * 2}" height="${height - pad * 2}" fill="none" stroke="${t.accent}" stroke-opacity="0.22" stroke-width="1.5"/>`
+      + `</svg>`;
+  }
+  if (genre === 'classical') {
+    const p1 = Math.round(Math.min(width, height) * 0.022);
+    const p2 = p1 + 8;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
+      + `<rect x="${p1}" y="${p1}" width="${width - p1 * 2}" height="${height - p1 * 2}" fill="none" stroke="${t.rule}" stroke-width="2"/>`
+      + `<rect x="${p2}" y="${p2}" width="${width - p2 * 2}" height="${height - p2 * 2}" fill="none" stroke="${t.rule}" stroke-opacity="0.55" stroke-width="1.2"/>`
+      + `</svg>`;
+  }
+  if (genre === 'electronic') {
+    const step = 72;
+    const grid: string[] = [];
+    for (let x = 48; x < width; x += step) {
+      for (let y = 48; y < height; y += step) {
+        grid.push(`<circle cx="${x}" cy="${y}" r="1.6" fill="${t.rule}" fill-opacity="0.4"/>`);
+      }
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
+      + grid.join('')
+      + `<rect x="0" y="0" width="${width}" height="7" fill="${t.accent}"/>`
+      + `<rect x="0" y="7" width="${Math.round(width * 0.3)}" height="3" fill="${t.scope}"/>`
+      + `</svg>`;
+  }
+  return null;
+}
+
+export const backdropDataUri = (genre: Genre, width: number, height: number): string | null => {
+  const svg = backdropSvg(genre, width, height);
+  return svg ? toDataUri(svg) : null;
+};
