@@ -12,8 +12,8 @@ import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type Car
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
 import {
-  readCommitMessages, readCommitShas, readModelUses, type AgentsviewDbReader, type CommitMessageReader, type CommitShaReader, type ModelUse,
-  type ModelUsesReader,
+  readCommitMessages, readCommitShas, readModelUses, readSessionModelUses, type AgentsviewDbReader, type CommitMessageReader, type CommitShaReader, type ModelUse,
+  type ModelUsesReader, type SessionModelUsesReader,
 } from './connectors/agentsviewDb.js';
 import { creditFromSessions, sessionsToSearch } from './sessionCredit.js';
 import { diagnoseNoAgent } from './noAgent.js';
@@ -55,6 +55,8 @@ export type Deps = {
   commitShas?: CommitShaReader;
   /** Reads per-model message counts from agentsview's archive; injectable for the same reason. */
   modelUses?: ModelUsesReader;
+  /** Reads each session's models from agentsview's archive, for `mergetape export`; injectable for the same reason. */
+  sessionModelUses?: SessionModelUsesReader;
   /** Reads agentsview's token usage cache; injectable for the same reason. */
   usageCache?: typeof readUsageCache;
   sleep?: (ms: number) => Promise<void>;
@@ -517,7 +519,12 @@ async function runExport(argv: string[], env: Record<string, string | undefined>
     const shas = sessions.length
       ? ((await (deps.commitShas ?? readCommitShas)(ctx.home, sessions.map((s) => s.sessionId))) ?? new Map<string, Set<string>>())
       : new Map<string, Set<string>>();
-    const lines = sessions.map((s) => `${JSON.stringify(toExportRecord(s, subjects.get(s.sessionId) ?? [], machine, shas.get(s.sessionId) ?? []))}\n`);
+    // Sessions from the archive carry no models: read them per session, so the file keeps the model debuts.
+    const bare = sessions.filter((s) => !s.modelUses?.length).map((s) => s.sessionId);
+    const models = bare.length ? ((await (deps.sessionModelUses ?? readSessionModelUses)(ctx.home, bare)) ?? new Map<string, ModelUse[]>()) : new Map<string, ModelUse[]>();
+    const lines = sessions.map(
+      (s) => `${JSON.stringify(toExportRecord(s, subjects.get(s.sessionId) ?? [], machine, shas.get(s.sessionId) ?? [], models.get(s.sessionId) ?? []))}\n`,
+    );
     await mkdir(dirname(out), { recursive: true });
     await writeFile(out, lines.join(''));
     const byAgent = new Map<string, number>();

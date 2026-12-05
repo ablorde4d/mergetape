@@ -289,11 +289,13 @@ npx github:ablorde4d/mergetape --repo ~/code/example-app --sessions-file ~/merge
 `export` reads the same sources as a run (agentsview, Claude Code, Codex, Gemini CLI, Antigravity) and
 writes one JSON line per session. It needs no git repo. The file holds no prompt text, branch names,
 folder paths, hostnames or commit messages. Each line has the session's times, agent, model and prompt count;
+each model it used, with the day it first did and how many messages or turns used it (for the model debuts);
 the last part of its project folder; whether it was top-level; the plan, build, fix, review or test classes
 of its first prompt; the ticket keys found in its branch name; and the first 16 hex characters of a
 SHA-256 hash of each commit message it ran; and the short commit IDs your agents' git commands printed
 (the `1a2b3c4` in git's `[main 1a2b3c4]` line). Commits are credited by comparing these, so an exported
-session credits a commit just as the local logs would. Sessions in two files with the same id count once.
+session credits a commit just as the local logs would. Sessions in two files with the same agent and id count
+once, as the more complete copy (the later end, then more prompts).
 
 Two things to know before you send the file anywhere. Ticket keys are found in branch names in any case, so
 a branch like `fix-login-2` puts `LOGIN-2` in the file; a run only uses a key that some commit subject also

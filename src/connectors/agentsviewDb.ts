@@ -215,3 +215,40 @@ export const readModelUses: ModelUsesReader = async (home, year) => {
     db.close();
   }
 };
+
+/** Reads, per session, each model's first message and message count; null when it can't. */
+export type SessionModelUsesReader = (home: string, sessionIds: string[]) => Promise<Map<string, ModelUse[]> | null>;
+
+/**
+ * Each given session's models, from the messages table, for `mergetape export`: the archive's sessions
+ * carry no model of their own, and the export file must still say which models debuted when.
+ */
+export const readSessionModelUses: SessionModelUsesReader = async (home, sessionIds) => {
+  const path = join(home, '.agentsview', 'sessions.db');
+  if (sessionIds.length === 0 || !existsSync(path)) return null;
+  const sqlite = await loadSqlite();
+  if (!sqlite) return null;
+  let db;
+  try {
+    db = new sqlite.DatabaseSync(path, { readOnly: true });
+  } catch {
+    return null;
+  }
+  try {
+    const out = new Map<string, ModelUse[]>();
+    for (let i = 0; i < sessionIds.length; i += 500) {
+      const chunk = sessionIds.slice(i, i + 500);
+      const rows = db
+        .prepare(
+          `SELECT session_id, model, MIN(timestamp) AS first, COUNT(*) AS uses FROM messages WHERE session_id IN (${chunk.map(() => '?').join(',')}) AND model IS NOT NULL AND model <> '' GROUP BY session_id, model`,
+        )
+        .all(...chunk) as { session_id: string; model: string; first: string; uses: number }[];
+      for (const r of rows) (out.get(r.session_id) ?? out.set(r.session_id, []).get(r.session_id)!).push({ model: r.model, first: r.first, uses: r.uses });
+    }
+    return out;
+  } catch {
+    return null;
+  } finally {
+    db.close();
+  }
+};

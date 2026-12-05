@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
 import { agentsviewConnector } from '../src/connectors/agentsview.js';
-import { readAgentsviewDb, readModelUses, REQUIRED_COLUMNS } from '../src/connectors/agentsviewDb.js';
+import { readAgentsviewDb, readModelUses, readSessionModelUses, REQUIRED_COLUMNS } from '../src/connectors/agentsviewDb.js';
 import type { ConnectorContext } from '../src/connectors/types.js';
 
 type Row = {
@@ -146,6 +146,13 @@ describe('readModelUses', () => {
       { model: 'claude-opus-5-5', first: '2026-09-22T18:52:06Z', uses: 1 },
       { model: 'gpt-5.5', first: '2026-04-20T10:00:00Z', uses: 2 },
     ]);
+  });
+
+  it("gives each session's models, for the export file", async () => {
+    const home = homeWithMessages([['gpt-5.5', '2026-04-24T00:06:23Z'], ['gpt-5.5', '2026-04-20T10:00:00Z'], [null, '2026-04-20T10:00:00Z']]);
+    const map = await readSessionModelUses(home, ['s', 'other']);
+    expect([...map!]).toEqual([['s', [{ model: 'gpt-5.5', first: '2026-04-20T10:00:00Z', uses: 2 }]]]);
+    expect(await readSessionModelUses('/nonexistent-home', ['s'])).toBeNull();
   });
 
   it('is null without an archive, or when the messages table lacks a model column', async () => {
