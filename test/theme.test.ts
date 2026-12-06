@@ -3,7 +3,7 @@ import { buildCards, type Card } from '../src/cards.js';
 import { GENRES, type Genre } from '../src/genres.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderCoverPng, renderPng } from '../src/render/png.js';
-import { backdropSvg, emblemPlacement, emblemSvg, themeFor, THEMES } from '../src/render/theme.js';
+import { backdropSvg, badgeColors, emblemPlacement, emblemSvg, flipTheme, themeFor, THEMES } from '../src/render/theme.js';
 import { filterStats } from '../src/share.js';
 import { sensitiveStats } from './fixtures/stats.js';
 
@@ -113,4 +113,27 @@ describe('genre themes', () => {
       }
     }
   }, 60_000);
+
+  it('generative emblems reflect agent shares, monthly EQ and MP4 rotation without <text>', () => {
+    const base = emblemSvg('hiphop', 530, 366);
+    const personalised = emblemSvg('hiphop', 530, 366, {
+      data: { agentShares: [0.85, 0.1, 0.05], monthly: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 0.8, 0.5] },
+    });
+    const rotating = emblemSvg('hiphop', 530, 366, {
+      data: { agentShares: [0.85, 0.1, 0.05], progress: 0.5 },
+    });
+    expect(personalised).not.toBe(base);
+    expect(rotating).not.toBe(personalised);
+    expect(rotating).toContain('rotate(90 144 141)');
+    expect(personalised).not.toContain('<text');
+
+    for (const genre of GENRES) {
+      const t = themeFor(genre);
+      const flipped = flipTheme(t);
+      expect(flipped.paper).toBe(t.accent);
+      expect(flipped.ink).toBe(t.flipInk);
+      const bc = badgeColors(t);
+      expect(bc.bg).not.toBe(bc.fg);
+    }
+  });
 });

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
-import type { Card, CardLine, Side } from '../cards.js';
+import type { Card, CardLine, HypeBadge, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countAt, countParts, countsUp } from './countUp.js';
 import { toHtml } from './nodes.js';
-import { backdropSvg, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type Theme } from './theme.js';
+import { backdropSvg, badgeColors, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type EmblemData, type Theme } from './theme.js';
 import { visualNode } from './visuals.js';
 
 /** How long each slide plays: cards, then the cover and side breaks; and the count-up. */
@@ -115,6 +115,10 @@ function emblemMotionCss(genre: Genre): string {
   if (genre === 'mixed') return '  section.on .vinyl svg { animation: spin 7s linear infinite; }\n';
   if (genre === 'hiphop') return '  section.on .vinyl .reel-l, section.on .vinyl .reel-r { transform-box: fill-box; transform-origin: center; animation: spin 5s linear infinite; }\n';
   if (genre === 'electronic') return '  section.on .vinyl .strobe { transform-box: fill-box; transform-origin: center; animation: spin 24s linear infinite; }\n';
+  if (genre === 'rock') return '  section.on .vinyl svg { animation: sway 4.5s ease-in-out infinite; }\n';
+  if (genre === 'jazz') return '  section.on .vinyl svg { animation: sway 5.5s ease-in-out infinite; }\n';
+  if (genre === 'rnb') return '  section.on .vinyl svg { animation: sway 6s ease-in-out infinite; }\n';
+  if (genre === 'classical') return '  section.on .vinyl svg { animation: sway 7s ease-in-out infinite; }\n';
   return '';
 }
 
@@ -125,10 +129,15 @@ function emblemMotionCss(genre: Genre): string {
 const motionCss = (genre: Genre) => `@media (prefers-reduced-motion: no-preference) {
   section.play .big[data-count] { font-variant-numeric: tabular-nums; }
   section.play [data-anim=grow] { transform-origin: bottom; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; }
+  section.play [data-anim=grow-down] { transform-origin: top; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=fill] { transform-origin: left; animation: fill .8s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=sweep], section.play .grid { animation: sweep 1s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=pop] { animation: pop .35s ease-out both; }
   section.play [data-anim=fade], section.play .lines li { animation: fade .5s ease-out both; }
+  section.play [data-anim=stamp] { animation: stamp .5s cubic-bezier(.2,.9,.3,1) both; }
+  section.play .hype-sticker { animation: stampR .55s cubic-bezier(.2,.9,.3,1) .5s both; }
+  section.play .ghost { animation: ghost .85s ease-out both; }
+  section.on.flip { animation: flipIn .42s cubic-bezier(.2,.8,.2,1); }
   section.cover.play h1 { animation: sweep 1.1s cubic-bezier(.2,.8,.2,1) both; }
   section.cover.play .artist { animation: fade .6s ease-out .6s both; }
 ${emblemMotionCss(genre)}  body.paused section * { animation-play-state: paused !important; }
@@ -137,7 +146,12 @@ ${emblemMotionCss(genre)}  body.paused section * { animation-play-state: paused 
   @keyframes sweep { from { clip-path: inset(0 100% 0 0); } }
   @keyframes pop { from { transform: scale(0); opacity: 0; } }
   @keyframes fade { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes stamp { 0% { opacity: 0; transform: scale(1.75) rotate(-14deg); } 70% { opacity: 1; transform: scale(.94) rotate(-5deg); } 100% { opacity: 1; transform: scale(1) rotate(-6deg); } }
+  @keyframes stampR { 0% { opacity: 0; transform: scale(1.75) rotate(15deg); } 70% { opacity: 1; transform: scale(.94) rotate(6deg); } 100% { opacity: 1; transform: scale(1) rotate(7deg); } }
+  @keyframes ghost { from { opacity: 0; transform: translateX(3vw); } }
+  @keyframes flipIn { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
   @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes sway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(2.5deg); } }
 }
 @media (prefers-reduced-motion: reduce) { .hint-motion { display: none; } }
 @media (prefers-reduced-motion: no-preference) { .hint-still { display: none; } }`;
@@ -159,11 +173,17 @@ function gridHtml(grid: number[][]): string {
 
 /** Theme colours to page variables; ink first, since the darkest shade can match ink. */
 function colorVars(t: Theme): Record<string, string> {
-  return {
+  const map: Record<string, string> = {
     [t.ink]: 'var(--ink)', [t.paper]: 'var(--paper)', [t.brown]: 'var(--brown)', [t.rule]: 'var(--rule)',
     [t.accent]: 'var(--accent)', [t.scope]: 'var(--scope)', [t.blue]: 'var(--blue)',
     ...Object.fromEntries(t.shades.slice(0, 4).map((c, i) => [c, `var(--s${i})`])),
   };
+  if (!(t.shades[4] in map)) map[t.shades[4]] = 'var(--s4)';
+  if (!(t.flipInk in map)) map[t.flipInk] = 'var(--flip-ink)';
+  if (!(t.flipMuted in map)) map[t.flipMuted] = 'var(--flip-muted)';
+  if (!(t.flipRule in map)) map[t.flipRule] = 'var(--flip-rule)';
+  if (!(t.flipTrack in map)) map[t.flipTrack] = 'var(--flip-track)';
+  return map;
 }
 
 /**
@@ -172,36 +192,47 @@ function colorVars(t: Theme): Record<string, string> {
  */
 function visualHtml(c: Card, t: Theme, vars: Record<string, string>): string {
   if (!c.visual) return '';
-  const height = c.visual.kind === 'timeline' ? (c.visual.groups ? 190 : 120) : 260;
-  return `<div class="viz">${toHtml(visualNode(c.visual, { width: 340, height, text: 15 }, 1, t), vars)}</div>`;
+  const height = c.visual.kind === 'poster' ? 420 : c.visual.kind === 'timeline' ? (c.visual.groups ? 190 : 120) : 260;
+  return `<div class="viz${c.visual.kind === 'poster' ? ' viz-poster' : ''}">${toHtml(visualNode(c.visual, { width: c.visual.kind === 'poster' ? 560 : 340, height, text: 15 }, 1, t), vars)}</div>`;
 }
 
-function emblemDiv(genre: Genre): string {
-  return `<div class="vinyl" aria-hidden="true">${emblemSvg(genre, 600, 600, { print: true })}</div>`;
+function emblemDiv(genre: Genre, data?: Omit<EmblemData, 'progress'>): string {
+  return `<div class="vinyl" aria-hidden="true">${emblemSvg(genre, 600, 600, { print: true, data })}</div>`;
+}
+
+function hypeBadgeHtml(b: HypeBadge): string {
+  return `<div class="hype-sticker" aria-hidden="true"><div class="hype-top">${esc(b.top)}</div><div class="hype-big">${esc(b.big)}</div><div class="hype-sub">${esc(b.sub)}</div></div>`;
 }
 
 function cardHtml(c: Card, t: Theme, vars: Record<string, string>, backdrop: string): string {
-  const emblem = c.id === 'hero' || c.id === 'back-cover' ? emblemDiv(t.genre) : '';
-  return `<section class="card card-${c.id}" aria-label="${esc(c.label)}">
-  ${backdrop}${emblem}<header><span>${esc(c.label)}</span><span>${esc(c.tag)}</span></header>
-  <p class="cmd">${esc(c.command)}</p>
+  const emblem = c.id === 'hero' || c.id === 'back-cover' ? emblemDiv(t.genre, c.emblem) : '';
+  const isPoster = c.visual?.kind === 'poster';
+  const ghost = c.ghost ? `<div class="ghost" aria-hidden="true">${esc(c.ghost)}</div>` : '';
+  const badge = c.badge ? hypeBadgeHtml(c.badge) : '';
+  return `<section class="card card-${c.id}${c.flip ? ' flip' : ''}${isPoster ? ' poster' : ''}" aria-label="${esc(c.label)}">
+  ${c.flip ? '' : backdrop}${ghost}${emblem}${badge}<header><span>${esc(c.label)}</span><span>${esc(c.tag)}</span></header>
+  ${isPoster ? '' : `<p class="cmd">${esc(c.command)}</p>`}
   <div class="body">
-    <h2 class="big${c.big.length > 12 ? ' long' : ''}"${countsUp(c) ? ' data-count' : ''}>${esc(c.big)}</h2>
+    ${isPoster
+      ? `<h2 class="big sr-only">${esc(c.big)}</h2>${visualHtml(c, t, vars)}`
+      : `<h2 class="big${c.big.length > 12 ? ' long' : ''}"${countsUp(c) ? ' data-count' : ''}>${esc(c.big)}</h2>
     <p class="caption">${esc(c.caption)}</p>
     ${c.lines?.length ? `<ul class="lines">${c.lines.map(lineHtml).join('')}</ul>` : ''}
     ${c.grid?.length ? gridHtml(c.grid) : ''}
-    ${visualHtml(c, t, vars)}
+    ${visualHtml(c, t, vars)}`}
   </div>
   <footer><span>mergetape · ${esc(c.footer)}</span><span class="hash">#${esc(c.hash)}</span></footer>
 </section>`;
 }
 
 /** The front cover: the first slide, before side A, like the sleeve of the album. */
-function coverHtml(cards: Card[], meta: { displayName: string; year: number }, genre: Genre, backdrop: string): string {
+function coverHtml(cards: Card[], meta: { displayName: string; year: number }, t: Theme, backdrop: string): string {
   const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
   const sides = [...new Set(cards.map((c) => c.side))].map((sd) => esc(SIDE_TITLES[sd])).join(' · ');
-  return `<section class="cover" aria-label="Front cover">${backdrop}${emblemDiv(genre)}
-  <header><span>MERGETAPE</span><span>${meta.year}</span></header>
+  const emblemData = cards.find((c) => c.emblem)?.emblem;
+  const cat = `CAT. MT-${String(meta.year).slice(-2)}-${t.catalogCode}`;
+  return `<section class="cover" aria-label="Front cover">${backdrop}${emblemDiv(t.genre, emblemData)}
+  <header><span>MERGETAPE</span><span>${esc(cat)} · ${meta.year}</span></header>
   <div class="body"><p class="cmd">$ mergetape --year ${meta.year}</p><h1>${esc(`MERGETAPE '${String(meta.year).slice(-2)}`)}</h1>
   <p class="artist">${esc(meta.displayName)}</p><p class="caption">${esc(feat)}</p><p class="sides">${sides}</p></div>
   <footer><span><span class="hint-motion">plays on its own · tap or press space to pause</span><span class="hint-still">tap or press \u2192 to play</span></span><span class="hash">${cards.length} tracks</span></footer></section>`;
@@ -214,7 +245,7 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
   const vars = colorVars(t);
   const bg = backdropSvg(genre, 1080, 1080);
   const backdrop = bg ? `<div class="backdrop" aria-hidden="true">${bg}</div>` : '';
-  const slides: string[] = cards.length ? [coverHtml(cards, meta, genre, backdrop)] : [];
+  const slides: string[] = cards.length ? [coverHtml(cards, meta, t, backdrop)] : [];
   let side: Side | null = null;
   for (const c of cards) {
     if (c.side !== side) {
@@ -232,6 +263,7 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
     ? `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${t.darkOverride} } }\n:root[data-theme="dark"] { ${t.darkOverride} }\n`
     : '';
   const s4 = t.shades[4] === t.ink ? 'var(--ink)' : t.shades[4];
+  const badge = badgeColors(t);
 
   return `<!doctype html>
 <html lang="en">
@@ -243,6 +275,8 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
 ${fontFaces()}
 :root { --paper: ${t.paper}; --ink: ${t.ink}; --brown: ${t.brown}; --rule: ${t.rule}; --accent: ${t.accent}; --scope: ${t.scope}; --blue: ${t.blue};
   ${t.shades.slice(0, 4).map((c, i) => `--s${i}: ${c};`).join(' ')} --s4: ${s4};
+  --flip-ink: ${t.flipInk}; --flip-muted: ${t.flipMuted}; --flip-rule: ${t.flipRule}; --flip-track: ${t.flipTrack};
+  --badge-bg: ${badge.bg}; --badge-fg: ${badge.fg}; --badge-border: ${badge.border}; --badge-shadow: ${badge.shadow};
   --serif: "Source Serif 4", Georgia, serif; --mono: "JetBrains Mono", ui-monospace, Menlo, monospace; }
 ${darkCss}* { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -278,6 +312,17 @@ footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 .vinyl { position: absolute; ${emblemHtmlCss(genre)} }
 .vinyl svg { width: 100%; height: 100%; display: block; }
 .card-hero footer, .card-back-cover footer { margin-right: 40vmin; }
+section.card.flip { --paper: var(--accent); --ink: var(--flip-ink); --brown: var(--flip-muted); --rule: var(--flip-rule); --s0: var(--flip-track); --s3: var(--flip-ink); --s4: var(--flip-ink); color: var(--ink); }
+section.card.flip::after { content: ""; position: absolute; inset: 18px; border: 2px dashed var(--rule); pointer-events: none; }
+section.card.flip .hash, section.card.flip .accent { color: var(--ink); font-weight: 700; }
+.ghost { position: absolute; right: -2vw; top: 9vh; font: 600 clamp(140px, 38vmin, 420px)/.85 var(--serif); color: var(--ink); opacity: .06; pointer-events: none; }
+section.card.flip .ghost { opacity: .1; }
+.hype-sticker { position: absolute; top: 15vh; right: max(6vw, 16px); z-index: 2; background: var(--badge-bg); color: var(--badge-fg); border: 3px solid var(--badge-border); border-radius: 8px; padding: 8px 14px; text-align: center; transform: rotate(7deg); box-shadow: 4px 4px 0 var(--badge-shadow); pointer-events: none; }
+.hype-top { font: 700 10px/1 var(--mono); letter-spacing: .16em; }
+.hype-big { font: 600 22px/1.05 var(--serif); margin-top: 2px; }
+.hype-sub { font: 9px/1.2 var(--mono); opacity: .88; margin-top: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+.viz-poster { max-width: 56rem; margin-top: 0; }
 section.break { justify-content: center; }
 section.break h2 { font-weight: 600; font-size: clamp(40px, 9vw, 120px); margin: .2em 0 0; }
 section.cover h1 { font-weight: 600; font-size: clamp(56px, 13vw, 190px); line-height: .95; letter-spacing: -.02em; margin: .2em 0 0; }

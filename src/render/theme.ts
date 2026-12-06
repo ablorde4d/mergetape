@@ -2,6 +2,8 @@ import type { Genre } from '../genres.js';
 
 export type Theme = {
   genre: Genre;
+  /** Two-letter catalog pressing code (e.g. "HH" for hip-hop, "MX" for mixed). */
+  catalogCode: string;
   paper: string;
   ink: string;
   brown: string;
@@ -16,11 +18,26 @@ export type Theme = {
   shades: readonly [string, string, string, string, string];
   /** Colour word for the year-tick legend on the studio-time bar. */
   tickWord: string;
+  /** High-contrast ink & rule tones used when a climax card inverts to full-bleed accent paper. */
+  flipInk: string;
+  flipMuted: string;
+  flipRule: string;
+  flipTrack: string;
   /**
    * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`hiphop`, `rock`, `jazz`,
    * `rnb`, `electronic`) are already dark by design and set this to null.
    */
   darkOverride: string | null;
+};
+
+/** Data that personalises a genre's corner emblem and animates it across MP4 frames. */
+export type EmblemData = {
+  /** Top agent commit shares (0–1, summing to <= 1); sizes cassette stripes & label accents. */
+  agentShares?: number[];
+  /** 12-month commit values (normalised 0–1); draws a mini equalizer on the cassette / synth. */
+  monthly?: number[];
+  /** Animation progress 0–1 for MP4 motion frames (rotates reels, vinyl, strobe dial). */
+  progress?: number;
 };
 
 /** Night colours for the default `mixed` liner-notes look. */
@@ -34,6 +51,7 @@ const CLASSICAL_DARK =
 export const THEMES: Record<Genre, Theme> = {
   mixed: {
     genre: 'mixed',
+    catalogCode: 'MX',
     paper: '#f3ead8',
     ink: '#241c14',
     brown: '#7a6650',
@@ -43,10 +61,15 @@ export const THEMES: Record<Genre, Theme> = {
     blue: '#33658a',
     shades: ['#e7dcc5', '#cdb894', '#a88d66', '#6e5a43', '#241c14'],
     tickWord: 'red',
+    flipInk: '#1c1510',
+    flipMuted: '#3b2418',
+    flipRule: 'rgba(28,21,16,0.32)',
+    flipTrack: 'rgba(28,21,16,0.2)',
     darkOverride: MIXED_DARK,
   },
   hiphop: {
     genre: 'hiphop',
+    catalogCode: 'HH',
     paper: '#171310',
     ink: '#f5ebd6',
     brown: '#b39f82',
@@ -56,10 +79,15 @@ export const THEMES: Record<Genre, Theme> = {
     blue: '#60a5fa',
     shades: ['#26201b', '#523d20', '#8f6626', '#c98e2c', '#f2bd49'],
     tickWord: 'red',
+    flipInk: '#171310',
+    flipMuted: '#2b2119',
+    flipRule: 'rgba(23,19,16,0.3)',
+    flipTrack: 'rgba(23,19,16,0.2)',
     darkOverride: null,
   },
   rock: {
     genre: 'rock',
+    catalogCode: 'RK',
     paper: '#161414',
     ink: '#f4efe6',
     brown: '#a69d92',
@@ -69,10 +97,15 @@ export const THEMES: Record<Genre, Theme> = {
     blue: '#5da9e9',
     shades: ['#252121', '#48282b', '#872931', '#c72c38', '#ef3340'],
     tickWord: 'red',
+    flipInk: '#161414',
+    flipMuted: '#301417',
+    flipRule: 'rgba(22,20,20,0.3)',
+    flipTrack: 'rgba(22,20,20,0.2)',
     darkOverride: null,
   },
   jazz: {
     genre: 'jazz',
+    catalogCode: 'JZ',
     paper: '#112333',
     ink: '#f2eadb',
     brown: '#96aebd',
@@ -82,10 +115,15 @@ export const THEMES: Record<Genre, Theme> = {
     blue: '#7fb5e2',
     shades: ['#1b3347', '#264a63', '#3b6d85', '#7b99a8', '#f2eadb'],
     tickWord: 'orange',
+    flipInk: '#112333',
+    flipMuted: '#233647',
+    flipRule: 'rgba(17,35,51,0.3)',
+    flipTrack: 'rgba(17,35,51,0.2)',
     darkOverride: null,
   },
   rnb: {
     genre: 'rnb',
+    catalogCode: 'RB',
     paper: '#1e111a',
     ink: '#f6e8d5',
     brown: '#b896aa',
@@ -95,10 +133,15 @@ export const THEMES: Record<Genre, Theme> = {
     blue: '#8aaad9',
     shades: ['#2f1b29', '#4d2b40', '#7a455d', '#b57463', '#e2a857'],
     tickWord: 'gold',
+    flipInk: '#1e111a',
+    flipMuted: '#38222e',
+    flipRule: 'rgba(30,17,26,0.3)',
+    flipTrack: 'rgba(30,17,26,0.2)',
     darkOverride: null,
   },
   classical: {
     genre: 'classical',
+    catalogCode: 'CL',
     paper: '#f7f1e3',
     ink: '#1c1d26',
     brown: '#64626c',
@@ -108,10 +151,15 @@ export const THEMES: Record<Genre, Theme> = {
     blue: '#2e5178',
     shades: ['#ebe3d0', '#cfc3aa', '#9f8f77', '#634f4c', '#1c1d26'],
     tickWord: 'red',
+    flipInk: '#f7f1e3',
+    flipMuted: '#e2d4be',
+    flipRule: 'rgba(247,241,227,0.32)',
+    flipTrack: 'rgba(247,241,227,0.22)',
     darkOverride: CLASSICAL_DARK,
   },
   electronic: {
     genre: 'electronic',
+    catalogCode: 'EL',
     paper: '#0d1117',
     ink: '#e8f1f5',
     brown: '#7b93a8',
@@ -121,6 +169,10 @@ export const THEMES: Record<Genre, Theme> = {
     blue: '#60a5fa',
     shades: ['#16202c', '#1b384a', '#1b5d73', '#1c96ad', '#22d3ee'],
     tickWord: 'cyan',
+    flipInk: '#0d1117',
+    flipMuted: '#162833',
+    flipRule: 'rgba(13,17,23,0.28)',
+    flipTrack: 'rgba(13,17,23,0.18)',
     darkOverride: null,
   },
 };
@@ -130,38 +182,78 @@ export const THEME = THEMES.mixed;
 
 export const themeFor = (genre: Genre = 'mixed'): Theme => THEMES[genre];
 
+/** Returns the inverted high-contrast palette for climax cards (full-bleed accent paper). */
+export function flipTheme(t: Theme): Theme {
+  return {
+    ...t,
+    paper: t.accent,
+    ink: t.flipInk,
+    brown: t.flipMuted,
+    rule: t.flipRule,
+    accent: t.flipInk,
+    shades: [t.flipTrack, t.flipRule, t.flipMuted, t.flipInk, t.flipInk],
+  };
+}
+
+/** High-contrast hype-sticker colours tuned per genre (shared by PNG and HTML). */
+export function badgeColors(t: Theme): { bg: string; fg: string; border: string; shadow: string } {
+  if (t.genre === 'mixed') return { bg: t.accent, fg: '#f3ead8', border: t.ink, shadow: t.ink };
+  if (t.genre === 'classical') return { bg: t.accent, fg: t.flipInk, border: t.ink, shadow: t.ink };
+  if (t.genre === 'hiphop') return { bg: t.shades[4], fg: t.flipInk, border: t.paper, shadow: t.accent };
+  if (t.genre === 'rock') return { bg: t.scope, fg: t.paper, border: t.paper, shadow: t.accent };
+  return { bg: t.accent, fg: t.flipInk, border: t.paper, shadow: t.scope };
+}
+
 export const SIDE_TITLES = { A: 'Side A — you', B: 'Side B — the band', bonus: 'Bonus' } as const;
 
 const toDataUri = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
 
 /**
  * A vinyl record as SVG: dark grooves, the red label and a spindle hole. Drawn as an image (not CSS
- * gradients) so satori and browsers render it the same.
+ * gradients) so satori and browsers render it the same. Optional `data` rotates the label across MP4
+ * frames and draws a subtle agent-split ring around the label.
  */
-export function vinylSvg(size: number, { print = false } = {}): string {
+export function vinylSvg(size: number, { print = false, data }: { print?: boolean; data?: EmblemData } = {}): string {
   const r = size / 2;
+  const rot = data?.progress !== undefined && data.progress < 1 ? Math.round(data.progress * 120) : 0;
   // Print on the label: lines of "text" that show the record turning when the page spins it.
   const ink = (y: number, w: number) =>
     `<rect x="${(r - (r * w) / 2).toFixed(1)}" y="${(r + r * y).toFixed(1)}" width="${(r * w).toFixed(1)}" height="${(r * 0.025).toFixed(1)}" rx="${(r * 0.012).toFixed(1)}" fill="${THEME.paper}" fill-opacity="0.75"/>`;
-  const label = print ? [ink(-0.22, 0.3), ink(-0.15, 0.4), ink(0.13, 0.22)].join('') : '';
+  const label = print || rot ? [ink(-0.22, 0.3), ink(-0.15, 0.4), ink(0.13, 0.22)].join('') : '';
   const grooves: string[] = [];
   for (let g = r * 0.42; g < r * 0.97; g += r * 0.035) {
     grooves.push(`<circle cx="${r}" cy="${r}" r="${g.toFixed(1)}" fill="none" stroke="#3a3029" stroke-width="${(r * 0.006).toFixed(2)}"/>`);
   }
+  // Optional agent-split arc ring around the vinyl label.
+  const shares = data?.agentShares?.filter((s) => s > 0).slice(0, 3) ?? [];
+  const ringR = r * 0.3;
+  const circ = 2 * Math.PI * ringR;
+  const ringColors = [THEME.paper, '#e6ac3c', THEME.scope];
+  let offset = 0;
+  const shareRing = shares.length >= 2
+    ? shares.map((s, i) => {
+        const dash = Math.max(4, s * circ);
+        const seg = `<circle cx="${r}" cy="${r}" r="${ringR.toFixed(1)}" fill="none" stroke="${ringColors[i % ringColors.length]}" stroke-opacity="0.65" stroke-width="${(r * 0.018).toFixed(2)}" stroke-dasharray="${dash.toFixed(1)} ${(circ - dash).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}"/>`;
+        offset += dash;
+        return seg;
+      }).join('')
+    : `<circle cx="${r}" cy="${r}" r="${ringR.toFixed(1)}" fill="none" stroke="#f3ead8" stroke-opacity="0.35" stroke-width="${(r * 0.008).toFixed(2)}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`
     + `<circle cx="${r}" cy="${r}" r="${r}" fill="#16110d"/>${grooves.join('')}`
+    + `<g${rot ? ` transform="rotate(${rot} ${r} ${r})"` : ''}>`
     + `<circle cx="${r}" cy="${r}" r="${(r * 0.36).toFixed(1)}" fill="${THEME.accent}"/>`
-    + `<circle cx="${r}" cy="${r}" r="${(r * 0.3).toFixed(1)}" fill="none" stroke="#f3ead8" stroke-opacity="0.35" stroke-width="${(r * 0.008).toFixed(2)}"/>`
-    + label + `<circle cx="${r}" cy="${r}" r="${(r * 0.035).toFixed(1)}" fill="${THEME.paper}"/></svg>`;
+    + shareRing + label
+    + `</g><circle cx="${r}" cy="${r}" r="${(r * 0.035).toFixed(1)}" fill="${THEME.paper}"/></svg>`;
 }
 
 export const vinylDataUri = (size: number) => toDataUri(vinylSvg(size));
 
 /** Late-90s smoked mixtape cassette: pure geometric SVG (no `<text>` so satori/resvg never need fonts). */
-function cassetteSvg(width: number, height: number): string {
+function cassetteSvg(width: number, height: number, data?: EmblemData): string {
   const t = THEMES.hiphop;
   const labelPaper = '#f3e5c4';
   const gold = '#e6ac3c';
+  const rot = data?.progress !== undefined && data.progress < 1 ? Math.round(data.progress * 180) : 0;
   const reel = (cx: number, cy: number, cls: string) => {
     const teeth: string[] = [];
     for (let a = 0; a < 360; a += 60) {
@@ -171,21 +263,49 @@ function cassetteSvg(width: number, height: number): string {
         + `x2="${(cx + Math.cos(rad) * 20).toFixed(1)}" y2="${(cy + Math.sin(rad) * 20).toFixed(1)}" stroke="${labelPaper}" stroke-width="4" stroke-linecap="round"/>`,
       );
     }
-    return `<g class="${cls}"><circle cx="${cx}" cy="${cy}" r="22" fill="${labelPaper}"/><circle cx="${cx}" cy="${cy}" r="14" fill="#14100e"/>${teeth.join('')}</g>`;
+    return `<g class="${cls}"${rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : ''}><circle cx="${cx}" cy="${cy}" r="22" fill="${labelPaper}"/><circle cx="${cx}" cy="${cy}" r="14" fill="#14100e"/>${teeth.join('')}</g>`;
   };
+  // Generative J-card stripe: when agent shares are present, segment widths reflect the user's actual band split.
+  const shares = data?.agentShares?.filter((s) => s > 0).slice(0, 3) ?? [];
+  const stripeColors = [t.accent, gold, t.scope];
+  let stripes: string;
+  if (shares.length >= 2) {
+    const total = shares.reduce((a, b) => a + b, 0) || 1;
+    let x = 44;
+    const segs = shares.map((s, i) => {
+      const w = i === shares.length - 1 ? Math.max(8, 376 - x) : Math.max(12, Math.round((s / total) * 332));
+      const rect = `<rect x="${x}" y="42" width="${w}" height="26" rx="${i === 0 || i === shares.length - 1 ? 4 : 0}" fill="${stripeColors[i % stripeColors.length]}"/>`;
+      x += w;
+      return rect;
+    });
+    stripes = segs.join('') + `<rect x="44" y="68" width="332" height="5" fill="#1a1510"/>`;
+  } else {
+    stripes = `<rect x="44" y="42" width="332" height="24" rx="8" fill="${t.accent}"/>`
+      + `<rect x="44" y="58" width="332" height="10" fill="${t.accent}"/>`
+      + `<rect x="44" y="68" width="332" height="7" fill="${gold}"/>`
+      + `<rect x="44" y="75" width="332" height="5" fill="${t.scope}"/>`;
+  }
+  // Generative 12-month mini equalizer right on the cassette label when monthly data is supplied.
+  const monthly = data?.monthly?.length === 12 && data.monthly.some((v) => v > 0) ? data.monthly : null;
+  const maxM = monthly ? Math.max(...monthly, 0.01) : 1;
+  const peakM = monthly ? monthly.indexOf(Math.max(...monthly)) : -1;
+  const labelDetail = monthly
+    ? monthly.map((v, i) => {
+        const h = Math.max(3, Math.round((v / maxM) * 18));
+        return `<rect x="${62 + i * 24}" y="${97 - h}" width="16" height="${h}" rx="1.5" fill="${i === peakM ? t.accent : '#1a1510'}" fill-opacity="${i === peakM ? '1' : '0.78'}"/>`;
+      }).join('')
+    : `<rect x="62" y="88" width="118" height="6" rx="3" fill="#1a1510" fill-opacity="0.82"/>`
+      + `<rect x="190" y="88" width="46" height="6" rx="3" fill="#1a1510" fill-opacity="0.45"/>`
+      + `<rect x="308" y="88" width="50" height="6" rx="3" fill="${t.accent}"/>`;
+
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 420 290">`
     + `<g transform="rotate(-11 210 145)">`
     + `<rect x="20" y="24" width="380" height="240" rx="18" fill="#28221d" stroke="#635342" stroke-width="3.5"/>`
     + `<circle cx="38" cy="42" r="5" fill="#635342"/><circle cx="382" cy="42" r="5" fill="#635342"/>`
     + `<circle cx="38" cy="246" r="5" fill="#635342"/><circle cx="382" cy="246" r="5" fill="#635342"/>`
     + `<rect x="44" y="42" width="332" height="148" rx="8" fill="${labelPaper}"/>`
-    + `<rect x="44" y="42" width="332" height="24" rx="8" fill="${t.accent}"/>`
-    + `<rect x="44" y="58" width="332" height="10" fill="${t.accent}"/>`
-    + `<rect x="44" y="68" width="332" height="7" fill="${gold}"/>`
-    + `<rect x="44" y="75" width="332" height="5" fill="${t.scope}"/>`
-    + `<rect x="62" y="88" width="118" height="6" rx="3" fill="#1a1510" fill-opacity="0.82"/>`
-    + `<rect x="190" y="88" width="46" height="6" rx="3" fill="#1a1510" fill-opacity="0.45"/>`
-    + `<rect x="308" y="88" width="50" height="6" rx="3" fill="${t.accent}"/>`
+    + stripes
+    + labelDetail
     + `<line x1="62" y1="99" x2="358" y2="99" stroke="#c9b48a" stroke-width="1.8"/>`
     + `<rect x="78" y="108" width="264" height="66" rx="33" fill="#14100e" stroke="#44382d" stroke-width="2"/>`
     + `<circle cx="144" cy="141" r="46" fill="#2e231c" stroke="#47372c" stroke-width="1.5"/>`
@@ -285,8 +405,9 @@ function classicalSvg(size: number): string {
 }
 
 /** Strobe dial, oscilloscope waveform & 808 step LEDs for electronic. */
-function electronicSvg(size: number): string {
+function electronicSvg(size: number, data?: EmblemData): string {
   const t = THEMES.electronic;
+  const rot = data?.progress !== undefined && data.progress < 1 ? Math.round(data.progress * 90) : 0;
   const dots: string[] = [];
   for (let a = 0; a < 360; a += 15) {
     const rad = (a * Math.PI) / 180;
@@ -296,11 +417,16 @@ function electronicSvg(size: number): string {
       + `r="${major ? 4 : 2}" fill="${major ? t.accent : t.brown}" fill-opacity="${major ? 0.9 : 0.45}"/>`,
     );
   }
-  const steps = [0, 1, 2, 3]
-    .map((i) => `<rect x="${134 + i * 35}" y="294" width="26" height="12" rx="3" fill="${i === 0 ? t.accent : i === 2 ? t.scope : t.rule}"/>`).join('');
+  const monthly = data?.monthly?.length === 12 && data.monthly.some((v) => v > 0) ? data.monthly : null;
+  const stepColors = [t.accent, t.blue, t.scope, t.rule];
+  const steps = [0, 1, 2, 3].map((i) => {
+    const avg = monthly ? (monthly[i * 3]! + monthly[i * 3 + 1]! + monthly[i * 3 + 2]!) / 3 : 0.5;
+    const h = Math.max(6, Math.round(8 + avg * 10));
+    return `<rect x="${134 + i * 35}" y="${306 - h}" width="26" height="${h}" rx="3" fill="${stepColors[i]}"/>`;
+  }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 400 400">`
     + `<circle cx="200" cy="200" r="176" fill="#131b26" stroke="${t.rule}" stroke-width="2"/>`
-    + `<g class="strobe"><circle cx="200" cy="200" r="126" fill="none" stroke="${t.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="6 6"/>${dots.join('')}</g>`
+    + `<g class="strobe"${rot ? ` transform="rotate(${rot} 200 200)"` : ''}><circle cx="200" cy="200" r="126" fill="none" stroke="${t.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="6 6"/>${dots.join('')}</g>`
     + `<circle cx="200" cy="200" r="88" fill="#0b1017" stroke="${t.accent}" stroke-width="2.5"/>`
     + `<path d="M122,200 C138,144 156,144 172,200 C188,256 206,256 222,200 C238,144 256,144 278,200" fill="none" stroke="${t.accent}" stroke-width="4" stroke-linecap="round"/>`
     + `<path d="M122,200 C142,172 162,228 182,200 C202,172 222,228 242,200 C258,178 268,200 278,200" fill="none" stroke="${t.scope}" stroke-opacity="0.7" stroke-width="2.2" stroke-linecap="round"/>`
@@ -328,19 +454,20 @@ export function emblemPlacement(genre: Genre, story: boolean): EmblemPlacement {
 }
 
 /** Corner emblem SVG for a genre, drawn identically in PNGs and the HTML page. */
-export function emblemSvg(genre: Genre, width: number, height: number, { print = false } = {}): string {
+export function emblemSvg(genre: Genre, width: number, height: number, { print = false, data }: { print?: boolean; data?: EmblemData } = {}): string {
   switch (genre) {
-    case 'mixed': return vinylSvg(width, { print });
-    case 'hiphop': return cassetteSvg(width, height);
+    case 'mixed': return vinylSvg(width, { print, data });
+    case 'hiphop': return cassetteSvg(width, height, data);
     case 'rock': return guitarSvg(width);
     case 'jazz': return jazzSvg(width);
     case 'rnb': return rnbSvg(width, height);
     case 'classical': return classicalSvg(width);
-    case 'electronic': return electronicSvg(width);
+    case 'electronic': return electronicSvg(width, data);
   }
 }
 
-export const emblemDataUri = (genre: Genre, width: number, height: number) => toDataUri(emblemSvg(genre, width, height));
+export const emblemDataUri = (genre: Genre, width: number, height: number, data?: EmblemData) =>
+  toDataUri(emblemSvg(genre, width, height, { data }));
 
 /** CSS positioning for the emblem container in the HTML story page. */
 export function emblemHtmlCss(genre: Genre): string {

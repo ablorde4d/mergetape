@@ -28,8 +28,9 @@ export type Frame = { shot: Shot; frames: number };
 
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
-/** Whether a card has anything to draw in: a headline that counts up, a chart, or list rows. */
-export const moves = (card: Card) => countsUp(card) || card.visual !== undefined || (card.lines?.length ?? 0) > 0;
+/** Whether a card has anything to draw in: a headline that counts up, a chart, list rows, grid, or badge. */
+export const moves = (card: Card) =>
+  countsUp(card) || card.visual !== undefined || (card.lines?.length ?? 0) > 0 || card.badge !== undefined || (card.grid?.length ?? 0) > 0;
 
 /** Every drawing of the video in order, cover first. A card that doesn't move is one held frame. */
 export function planVideo(cards: Card[]): Frame[] {
