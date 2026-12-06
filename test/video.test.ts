@@ -77,7 +77,9 @@ describe('charts drawn partway, for motion frames', () => {
   const visuals = deck.filter((c) => c.visual).map((c) => [c.id, c.visual!] as const);
 
   it('covers every kind of chart in the deck', () => {
-    expect(new Set(visuals.map(([, v]) => v.kind))).toEqual(new Set(['bars', 'dots', 'split', 'stacked', 'meters', 'notes', 'timeline']));
+    expect(new Set(visuals.map(([, v]) => v.kind))).toEqual(
+      new Set(['bars', 'clock', 'dots', 'invoice', 'meters', 'notes', 'poster', 'split', 'stacked', 'timeline', 'waveform']),
+    );
   });
 
   it('never passes the finished chart, only grows, and is the finished chart at 1', () => {

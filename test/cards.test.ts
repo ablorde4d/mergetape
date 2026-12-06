@@ -11,15 +11,15 @@ const byId = (s: YearStats, level: Level = 'full', opts: Partial<CardOptions> = 
   Object.fromEntries(cards(s, level, { cards: 'all', ...opts }).map((c) => [c.id, c]));
 
 describe('the deck', () => {
-  it('has 27 cards and a back cover, ten of them by default', () => {
-    expect(CARD_IDS).toHaveLength(28);
-    expect(DEFAULT_CARDS).toHaveLength(10);
+  it('has 28 cards and a back cover, eleven of them by default', () => {
+    expect(CARD_IDS).toHaveLength(29);
+    expect(DEFAULT_CARDS).toHaveLength(11);
     expect(DEFAULT_CARDS.every((id) => CARD_IDS.includes(id))).toBe(true);
   });
 
-  it('default: the ten starred cards, in story order, back cover last', () => {
+  it('default: the eleven starred cards, in story order, back cover last', () => {
     expect(cards(sensitiveStats()).map((c) => c.id)).toEqual([
-      'hero', 'credits', 'biggest-day', 'night-owl', 'orchestra', 'studio-time', 'band-roles', 'magnum-opus', 'musician', 'back-cover',
+      'hero', 'credits', 'biggest-day', 'night-owl', 'orchestra', 'studio-time', 'band-roles', 'magnum-opus', 'musician', 'liner-sheet', 'back-cover',
     ]);
   });
 
@@ -306,10 +306,26 @@ describe('card copy', () => {
       ['Sat', 30, false], ['Sun', 12, false], ['Mon', 80, false], ['Tue', 120, true], ['Wed', 60, false], ['Thu', 70, false], ['Fri', 40, false],
     ]);
     const clock = c['night-owl']!.visual!;
-    expect(clock.kind === 'bars' && clock.bars.filter((b) => b.accent).length).toBe(5);
-    expect(clock.kind === 'bars' && clock.bars.map((b) => b.label ?? '')).toEqual(
-      Array.from({ length: 24 }, (_, h) => (h % 6 === 0 ? ['12a', '6a', '12p', '6p'][h / 6]! : '')),
-    );
+    expect(clock.kind).toBe('clock');
+    expect(clock.kind === 'clock' && clock.hours).toHaveLength(24);
+    expect(clock.kind === 'clock' && clock.accentHours).toEqual([0, 1, 2, 3, 4]);
+    const goldenClock = c['golden-hour']!.visual!;
+    expect(goldenClock.kind).toBe('clock');
+    expect(goldenClock.kind === 'clock' && goldenClock.accentHours).toEqual([22]);
+    const wf = c.lines!.visual!;
+    expect(wf.kind).toBe('waveform');
+    expect(wf.kind === 'waveform' && wf.bars).toHaveLength(24);
+    const inv = c.spend!.visual!;
+    expect(inv.kind).toBe('invoice');
+    expect(inv.kind === 'invoice' && inv.stamp).toMatch(/% SAVED BY CACHING$/);
+    const poster = c['liner-sheet']!.visual!;
+    expect(poster.kind).toBe('poster');
+    expect(poster.kind === 'poster' && poster.streak.catalog).toBe('CAT. MT-26-MX');
+    expect(c.hero!.badge).toEqual({ top: 'CERTIFIED', big: 'PLATINUM', sub: '10K+ COMMITS' });
+    expect(c.hero!.emblem?.agentShares?.length).toBeGreaterThan(0);
+    expect(c.hero!.emblem?.monthly).toHaveLength(12);
+    expect(c.musician!.flip).toBe(true);
+    expect(c.musician!.ghost).toBe('42');
     expect(c.orchestra!.visual).toEqual({ kind: 'dots', solid: 9, faded: 22 });
     expect(c['studio-time']!.visual).toEqual({
       kind: 'split', unit: 'hours', parts: [{ label: 'top-level', value: 5400.2 }, { label: 'subagents', value: 9100.7 - 5400.2, faded: true }],

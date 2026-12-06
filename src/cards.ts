@@ -3,7 +3,7 @@ import { ROLE_CLASSES, type RoleClass } from './deckStats.js';
 import { archetypeFor, ARTISTS, type Genre } from './genres.js';
 import { MAKERS, makerOf } from './models.js';
 import { MUSICIANS } from './musicians.js';
-import { themeFor } from './render/theme.js';
+import { themeFor, type EmblemData } from './render/theme.js';
 import type { Shareable } from './share.js';
 
 /** Every card, in story order. Side A is you, side B the band; the back cover closes the record. */
@@ -11,13 +11,13 @@ export const CARD_IDS = [
   'hero', 'credits', 'biggest-day', 'golden-hour', 'night-owl', 'streak', 'genre', 'areas', 'projects', 'lines', 'opening-closing',
   'remixes', 'b-sides', 'tickets', 'cycle', 'bug-feature', 'reviews',
   'orchestra', 'hours-with', 'studio-time', 'factory', 'discography', 'prompts', 'band-roles', 'spend',
-  'magnum-opus', 'musician', 'back-cover',
+  'magnum-opus', 'musician', 'liner-sheet', 'back-cover',
 ] as const;
 export type CardId = (typeof CARD_IDS)[number];
 
-/** The ten shown by default. */
+/** The eleven shown by default. */
 export const DEFAULT_CARDS: readonly CardId[] = [
-  'hero', 'credits', 'biggest-day', 'night-owl', 'orchestra', 'studio-time', 'band-roles', 'magnum-opus', 'musician', 'back-cover',
+  'hero', 'credits', 'biggest-day', 'night-owl', 'orchestra', 'studio-time', 'band-roles', 'magnum-opus', 'musician', 'liner-sheet', 'back-cover',
 ];
 
 export type Side = 'A' | 'B' | 'bonus';
@@ -25,7 +25,7 @@ const SIDE: Record<CardId, Side> = {
   hero: 'A', credits: 'A', 'biggest-day': 'A', 'golden-hour': 'A', 'night-owl': 'A', streak: 'A', genre: 'A', areas: 'A', projects: 'A',
   lines: 'A', 'opening-closing': 'A', remixes: 'A', 'b-sides': 'A', tickets: 'A', cycle: 'A', 'bug-feature': 'A', reviews: 'A',
   orchestra: 'B', 'hours-with': 'B', 'studio-time': 'B', factory: 'B', discography: 'B', prompts: 'B', 'band-roles': 'B', spend: 'B',
-  'magnum-opus': 'bonus', musician: 'bonus', 'back-cover': 'bonus',
+  'magnum-opus': 'bonus', musician: 'bonus', 'liner-sheet': 'bonus', 'back-cover': 'bonus',
 };
 
 /** A list row: mono text left, an optional value right; `accent` is drawn in the label red. */
@@ -45,6 +45,12 @@ export type CardLine = { accent?: string; text: string; value?: string };
  * - timeline: points along the year, `at` 0–1 from 1 January. With `groups`, each point's `tone`
  *   (0–4) picks its group's colour, and the groups are listed with their counts.
  */
+export type PosterTile = {
+  label: string;
+  big: string;
+  sub: string[];
+};
+
 export type Visual =
   | { kind: 'bars'; bars: { value: number; label?: string; accent?: boolean }[] }
   | { kind: 'dots'; solid: number; faded: number }
@@ -61,7 +67,23 @@ export type Visual =
       kind: 'timeline';
       points: { at: number; label: string; tone?: number }[];
       groups?: { label: string; count: number; tone: number }[];
+    }
+  /** Mirrored mastering waveform: positive bars rise above the axis (written), negative bars drop below (deleted). */
+  | { kind: 'waveform'; bars: { add: number; del: number }[]; addLabel: string; delLabel: string; ratioLabel: string }
+  /** Radial 24-hour vinyl clock: 24 rays around a spindle, highlighting after-hours or peak hour. */
+  | { kind: 'clock'; hours: number[]; accentHours: number[]; peakHour: number; legend: { label: string; tone: 'accent' | 'peak' | 'muted' }[] }
+  /** Studio invoice receipt table with optional tilted rubber-stamp punchline. */
+  | { kind: 'invoice'; rows: { label: string; value: string; tone?: 'ink' | 'scope' | 'total' }[]; stamp?: string }
+  /** All-in-one 2×2 "Liner Sheet" bento summary poster built for single-image sharing. */
+  | {
+      kind: 'poster';
+      commits: PosterTile;
+      highlight: PosterTile;
+      streak: { label: string; grid: number[][]; catalog: string; edition: string };
+      band: PosterTile & { parts?: number[] };
     };
+
+export type HypeBadge = { top: string; big: string; sub: string };
 
 export type Card = {
   id: CardId;
@@ -77,6 +99,14 @@ export type Card = {
   /** Weekly contribution grid: columns of 7 shades (0–4). */
   grid?: number[][];
   visual?: Visual;
+  /** True on climax cards that invert to full-bleed accent paper. */
+  flip?: boolean;
+  /** Subtle oversized numeral watermark behind the card (e.g. streak days). */
+  ghost?: string;
+  /** RIAA-style tilted hype sticker on the hero pressing. */
+  badge?: HypeBadge;
+  /** Data-driven personalisation for the corner emblem (cassette stripes, 12-month EQ, vinyl ring). */
+  emblem?: Omit<EmblemData, 'progress'>;
   footer: string;
   /** First 7 hex of SHA-256 over the card's id and displayed values: a fingerprint, not a commit id. */
   hash: string;
@@ -100,7 +130,76 @@ export type CardOptions = {
 };
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const HOUR_TICKS: Record<number, string> = { 0: '12a', 6: '6a', 12: '12p', 18: '6p' };
+
+/** Compact count for tight labels: 4,207,297 → "4.21M", 28,600 → "28.6K", 850 → "850". */
+function compact(n: number): string {
+  const abs = Math.abs(n);
+  if (abs >= 1_000_000) return `${(n / 1_000_000).toFixed(abs >= 10_000_000 ? 1 : 2)}M`;
+  if (abs >= 10_000) return `${(n / 1_000).toFixed(1)}K`;
+  if (abs >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return fmt(n);
+}
+
+/** RIAA-style hype sticker earned by total commits on the hero pressing. */
+export function certificationBadge(commits: number): HypeBadge | undefined {
+  if (commits >= 25_000) return { top: 'CERTIFIED', big: 'DIAMOND', sub: '25K+ COMMITS' };
+  if (commits >= 10_000) return { top: 'CERTIFIED', big: 'PLATINUM', sub: '10K+ COMMITS' };
+  if (commits >= 5_000) return { top: 'CERTIFIED', big: 'GOLD', sub: '5K+ COMMITS' };
+  if (commits >= 1_000) return { top: 'CERTIFIED', big: 'SILVER', sub: '1K+ COMMITS' };
+  if (commits >= 100) return { top: 'LIMITED', big: 'PRESSING', sub: `${fmt(commits)} COMMITS` };
+  return undefined;
+}
+
+/** Data-driven emblem profile shared by the cover, hero and back cover. */
+function emblemProfile(s: Shareable): Omit<EmblemData, 'progress'> | undefined {
+  const agentShares = s.commits.total > 0
+    ? s.agentCommits.filter((a) => a.commits > 0).slice(0, 3).map((a) => a.commits / s.commits.total)
+    : [];
+  const maxM = Math.max(0, ...s.monthly);
+  const monthly = s.monthly.length === 12 && maxM > 0 ? s.monthly.map((v) => v / maxM) : undefined;
+  if (!agentShares.length && !monthly) return undefined;
+  return { ...(agentShares.length ? { agentShares } : {}), ...(monthly ? { monthly } : {}) };
+}
+
+/** Mirrored 24-bar mastering waveform from monthly rhythm and written/deleted ratio. */
+function buildWaveform(written: number, deleted: number, monthly: number[]): Extract<Visual, { kind: 'waveform' }> {
+  const hasMonthly = monthly.length === 12 && monthly.some((v) => v > 0);
+  const src = hasMonthly ? monthly : [18, 28, 36, 48, 56, 72, 84, 100, 88, 66, 44, 24];
+  const peak = Math.max(1, ...src);
+  const delRatio = Math.min(1, Math.max(0.16, deleted / Math.max(1, written)));
+  const bars: { add: number; del: number }[] = [];
+  for (let i = 0; i < 24; i++) {
+    const m = Math.floor(i / 2);
+    const next = src[Math.min(11, m + 1)]!;
+    const base = i % 2 === 0 ? src[m]! : (src[m]! + next) / 2;
+    // Slight deterministic stereo texture between half-months so neighbouring bars read like audio peaks.
+    const jitter = i % 2 === 0 ? 1 : 0.84 + ((i * 7) % 5) * 0.04;
+    const add = Math.max(8, Math.min(100, Math.round((base / peak) * 100 * jitter)));
+    const delJitter = 0.78 + ((i * 11) % 6) * 0.08;
+    const del = Math.max(5, Math.min(100, Math.round(add * delRatio * delJitter)));
+    bars.push({ add, del });
+  }
+  const ratio = deleted > 0 ? `${(written / deleted).toFixed(1)} : 1 net ratio` : 'pure additions';
+  return {
+    kind: 'waveform',
+    bars,
+    addLabel: `▲ +${compact(written)} written`,
+    delLabel: `▼ −${compact(deleted)} deleted`,
+    ratioLabel: ratio,
+  };
+}
+
+/** Downsamples a 53×7 weekly grid to a crisp 20×5 poster strip (columns × 5 rows) preserving peak activity. */
+function miniGrid(grid: number[][]): number[][] {
+  if (!grid.length) return [];
+  const cols = 20;
+  const out: number[][] = [];
+  for (let c = 0; c < cols; c++) {
+    const srcCol = grid[Math.min(grid.length - 1, Math.floor((c / cols) * grid.length))]!;
+    out.push([srcCol[1] ?? 0, srcCol[2] ?? 0, srcCol[3] ?? 0, srcCol[4] ?? 0, srcCol[5] ?? 0]);
+  }
+  return out;
+}
 
 /** Bars with the tallest one in red (the first, on a tie). */
 function peakBars(values: number[], label: (i: number) => string | undefined = () => undefined): Visual {
@@ -185,13 +284,19 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   const c = s.commits;
   const since = `--since=${s.year}-01-01`;
 
+  const genre = opts.genre ?? 'mixed';
+  const emblem = emblemProfile(s);
+
   if (c.total > 0) {
     const pct = Math.round(((c.withAgents + c.agentAuthored) / c.total) * 100);
     const every = s.minutesPerCommit === null ? null : s.minutesPerCommit === 1 ? 'one every minute' : `one every ${fmt(s.minutesPerCommit)} minutes`;
+    const badge = certificationBadge(c.total);
     out.push({
       id: 'hero', label: 'THE SINGLE', command: `$ git log --author=me ${since} | wc -l`,
       big: fmt(c.total), caption: ['commits', every, pct > 0 ? `${pct}% feat. your agents` : null].filter(Boolean).join(' · '),
       footer: `${fmt(c.withAgents + c.agentAuthored)} with agents · ${fmt(c.solo)} with no agent on record${s.repoCount > 1 ? ` · across ${fmt(s.repoCount)} repos` : ''}`, track: `${plural(c.total, 'commit')}`,
+      ...(badge ? { badge } : {}),
+      ...(emblem ? { emblem } : {}),
       ...(s.monthly.some((n) => n > 0) ? { visual: peakBars(s.monthly, (i) => 'JFMAMJJASOND'[i]) } : {}),
     });
   }
@@ -238,10 +343,25 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'golden-hour', label: 'WHEN YOU PEAK', command: `$ git log --author=me ${since} --format=%ad --date=format:%H | sort | uniq -c`,
       big: hourLabel(s.goldenHour.hour), caption: `${plural(s.goldenHour.commits, 'commit')} landed in this hour`,
       footer: 'by your own clock', track: `Golden hour: ${hourLabel(s.goldenHour.hour)}`,
+      ...(s.hourly.length === 24
+        ? {
+            visual: {
+              kind: 'clock' as const,
+              hours: s.hourly,
+              accentHours: [s.goldenHour.hour],
+              peakHour: s.goldenHour.hour,
+              legend: [
+                { label: `peak hour (${hourLabel(s.goldenHour.hour)})`, tone: 'accent' as const },
+                { label: '24-hour local rhythm', tone: 'muted' as const },
+              ],
+            },
+          }
+        : {}),
     });
   }
 
   if (s.nightOwl && s.nightOwl.commits > 0) {
+    const peakHour = s.goldenHour?.hour ?? (s.hourly.length === 24 ? s.hourly.indexOf(Math.max(...s.hourly)) : 0);
     out.push({
       id: 'night-owl', label: 'AFTER HOURS', command: `$ git log --author=me ${since} --format=%ad --date=format:%H | awk '$1 < 5'`,
       big: fmt(s.nightOwl.commits), caption: `commits between midnight and 5 AM · ${s.nightOwl.pct}% of the year`,
@@ -249,8 +369,14 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       ...(s.hourly.length === 24
         ? {
             visual: {
-              kind: 'bars' as const,
-              bars: s.hourly.map((value, h) => ({ value, ...(HOUR_TICKS[h] ? { label: HOUR_TICKS[h] } : {}), ...(h < 5 ? { accent: true } : {}) })),
+              kind: 'clock' as const,
+              hours: s.hourly,
+              accentHours: [0, 1, 2, 3, 4],
+              peakHour,
+              legend: [
+                { label: 'after hours (12A–5A)', tone: 'accent' as const },
+                { label: `peak hour (${hourLabel(peakHour)})`, tone: 'peak' as const },
+              ],
             },
           }
         : {}),
@@ -263,6 +389,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'streak', label: 'LONGEST STREAK', command: `$ git log --author=me ${since} --format=%ad --date=short | uniq`,
       big: plural(st.days, 'day'), caption: `${shortDate(st.start)} → ${shortDate(st.end)} · ${fmt(s.activeDays)} active days in all`,
+      ghost: String(st.days),
       ...(s.weeklyGrid.length ? { grid: s.weeklyGrid } : {}),
       footer: `one square a day, ${darkSleeve ? 'brighter' : 'darker'} is busier`, track: `Longest streak: ${plural(st.days, 'day')}`,
     });
@@ -316,6 +443,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'lines', label: 'LINES ON THE RECORD', command: `$ git log --author=me ${since} --numstat`,
       big: fmt(s.lines.written), caption: `lines written · ${fmt(s.lines.deleted)} deleted`,
+      visual: buildWaveform(s.lines.written, s.lines.deleted, s.monthly),
       footer: 'lock files, vendored, built and generated files excluded', track: `${plural(s.lines.written, 'line')} written`,
     });
   }
@@ -498,10 +626,25 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
 
   if (s.spend && s.spend.usd > 0) {
     const sp = s.spend;
+    const gross = sp.usd + sp.savedUsd;
+    const savedPct = gross > 0 && sp.savedUsd > 0 ? Math.round((sp.savedUsd / gross) * 100) : 0;
     out.push({
       id: 'spend', label: 'STUDIO BILL AT API PRICES', command: '$ agentsview usage | price --list',
       big: usd(sp.usd),
       caption: `At API list prices, your band's studio time would have cost ${usd(sp.usd)}. Caching saved ${usd(sp.savedUsd)}.`,
+      visual: {
+        kind: 'invoice',
+        rows: [
+          ...(sp.savedUsd > 0
+            ? [
+                { label: 'Uncached API list value', value: usd(gross), tone: 'ink' as const },
+                { label: 'Prompt cache discount', value: `−${usd(sp.savedUsd)}`, tone: 'scope' as const },
+              ]
+            : []),
+          { label: 'Net studio bill (list)', value: usd(sp.usd), tone: 'total' as const },
+        ],
+        ...(savedPct > 0 ? { stamp: `${savedPct}% SAVED BY CACHING` } : {}),
+      },
       footer: `list prices of ${sp.priceDate}${sp.unpricedModels ? ` · excludes ${plural(sp.unpricedModels, 'unpriced model')}` : ''}`,
       track: `Studio bill: ${usd(sp.usd)}`,
     });
@@ -523,7 +666,6 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     });
   }
 
-  const genre = opts.genre ?? 'mixed';
   const who = (id: string | null) => {
     const m = MUSICIANS.find((x) => x.id === id);
     if (!m) return null;
@@ -538,6 +680,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'musician', label: "THE MUSICIAN YOU'RE MOST LIKE", command: '$ mergetape --match musician',
       big: who(winner.id)!, caption: winner.why,
+      flip: true,
+      ghost: s.longestStreak ? String(s.longestStreak.days) : `'${String(s.year).slice(-2)}`,
       lines: [
         { accent: 'archetype', text: archetypeFor(winner.id, genre) },
         ...(runnerUp ? [{ accent: 'with a touch of', text: runnerUp }] : []),
@@ -564,6 +708,83 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     });
   }
 
+  if (c.total > 0) {
+    const th = themeFor(genre);
+    const yy = String(s.year).slice(-2);
+    const badge = certificationBadge(c.total);
+    const pace = s.minutesPerCommit === null ? null : s.minutesPerCommit === 1 ? '1 every min' : `1 every ${fmt(s.minutesPerCommit)} min`;
+    const subCommits = [
+      ['commits', pace].filter(Boolean).join(' · '),
+      [
+        s.tickets?.completed ? `${fmt(s.tickets.completed)} tickets` : null,
+        s.lines ? `${compact(s.lines.written)} lines` : null,
+      ].filter(Boolean).join(' · '),
+    ].filter(Boolean);
+    const highlight: PosterTile = winner
+      ? {
+          label: 'MOST LIKE',
+          big: who(winner.id)!,
+          sub: [
+            archetypeFor(winner.id, genre),
+            ...(who(s.musician.runnerUp) ? [`touch of ${who(s.musician.runnerUp)}`] : []),
+          ],
+        }
+      : {
+          label: 'YOUR HIT SINGLE',
+          big: s.biggestDay ? shortDate(s.biggestDay.date) : String(s.year),
+          sub: s.biggestDay ? [`${plural(s.biggestDay.commits, 'commit')} in one day`] : ['year in code'],
+        };
+    const streakLabel = s.longestStreak
+      ? `${fmt(s.longestStreak.days)}-DAY STREAK · ${fmt(s.activeDays)} ACTIVE`
+      : `${fmt(s.activeDays)} ACTIVE DAYS`;
+    const topAgents = s.agentCommits.filter((x) => x.commits > 0).slice(0, 2)
+      .map((x) => `${sharePct(x.commits, c.total)} ${x.agent}`).join(' · ');
+    const bandHours = s.studioTime?.topHours ?? s.agentSessions?.hours ?? 0;
+    const factoryKnown = s.factory ? s.factory.you.hours + s.factory.agent.hours + s.factory.auto.hours : 0;
+    const factoryLine = s.factory && factoryKnown > 0
+      ? `${sharePct(s.factory.agent.hours + s.factory.auto.hours, factoryKnown + s.factory.unknown.hours)} factory autonomous`
+      : s.agentSessions ? `${fmt(s.agentSessions.count)} sessions` : null;
+    const bandParts = s.factory && factoryKnown > 0
+      ? [s.factory.you.hours, s.factory.agent.hours, s.factory.auto.hours].filter((x) => x > 0)
+      : s.agentCommits.filter((x) => x.commits > 0).slice(0, 3).map((x) => x.commits);
+    const bandTile: PosterTile & { parts?: number[] } = bandHours > 0
+      ? {
+          label: `THE BAND${s.orchestra ? ` · ${fmt(s.orchestra.top.peak)} PEAK` : ''}`,
+          big: `${compact(bandHours)} h`,
+          ...(bandParts.length > 0 ? { parts: bandParts } : {}),
+          sub: [topAgents || null, factoryLine].filter((x): x is string => Boolean(x)),
+        }
+      : {
+          label: 'RHYTHM & PEAK',
+          big: s.goldenHour ? hourLabel(s.goldenHour.hour) : `${fmt(s.activeDays)} d`,
+          sub: [
+            s.nightOwl && s.nightOwl.commits > 0 ? `${fmt(s.nightOwl.commits)} after-hours commits` : null,
+            s.repoCount > 1 ? `across ${fmt(s.repoCount)} repos` : null,
+          ].filter((x): x is string => Boolean(x)),
+        };
+
+    out.push({
+      id: 'liner-sheet',
+      label: 'THE LINER SHEET',
+      command: `$ mergetape --year ${s.year} --liner-sheet`,
+      big: `MERGETAPE '${yy}`,
+      caption: `${opts.displayName} · ${s.year} summary`,
+      visual: {
+        kind: 'poster',
+        commits: { label: 'THE SINGLE', big: fmt(c.total), sub: subCommits },
+        highlight,
+        streak: {
+          label: streakLabel,
+          grid: miniGrid(s.weeklyGrid),
+          catalog: `CAT. MT-${yy}-${th.catalogCode}`,
+          edition: `${badge ? badge.big : 'FIRST'} PRESS`,
+        },
+        band: bandTile,
+      },
+      footer: opts.displayName,
+    });
+  }
+
   return out;
 }
 
@@ -587,10 +808,12 @@ export function buildCards(s: Shareable, opts: CardOptions): Card[] {
     const finale = all.find((t) => t.id === 'musician');
     const rest = all.filter((t) => t !== finale);
     const tracks = (finale ? [...rest.slice(0, MAX_TRACKS - 1), finale] : rest.slice(0, MAX_TRACKS)).map((t) => t.track);
+    const emblem = emblemProfile(s);
     drafts.push({
       id: 'back-cover', label: 'THE TRACKLIST', command: '$ mergetape --tracklist',
       big: `MERGETAPE '${String(s.year).slice(-2)}`, caption: `${opts.displayName}, feat. your agents`,
       lines: tracks.map((t, i) => ({ accent: String(i + 1).padStart(2, '0'), text: t })),
+      ...(emblem ? { emblem } : {}),
       footer: plural(tracks.length, 'track'),
     });
   }

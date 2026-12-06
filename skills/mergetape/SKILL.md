@@ -185,8 +185,9 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
 
 ## 6. Help them share
 
-- **Pick 3 or 4 cards by what's striking in their numbers, not a fixed set.** Always the `hero`; then the
-  standouts, such as a huge `orchestra` or `studio-time`, a wild `biggest-day`, or a big `night-owl`
+- **Pick 3 or 4 cards by what's striking in their numbers, not a fixed set.** For a single-image drop, lead
+  with `liner-sheet-square.png` (the all-in-one bento summary). For a multi-card carousel, start with `hero`;
+  then the standouts, such as a huge `orchestra` or `studio-time`, a wild `biggest-day`, or a big `night-owl`
   share; then `musician` or `back-cover`. Squares for feeds, `-story.png` for stories.
 - **For Stories, Reels or TikTok, offer the MP4.** `mergetape-<year>.mp4` in the minimal folder plays the
   whole deck in about 3.5 seconds a card. If the summary says "MP4 skipped: install ffmpeg", tell them the

@@ -78,7 +78,7 @@ post for you to review.
 
 ## Your year, as an album
 
-★ marks the ten cards in the default deck. The others need `--cards all`, or name them with `--cards`.
+★ marks the eleven cards in the default deck. The others need `--cards all`, or name them with `--cards`.
 
 **Side A: you**
 
@@ -107,17 +107,20 @@ post for you to review.
 - **Plus:** prompts sent, hours with at least one agent open, and an opt-in **studio bill**
   (`--show-spend`): your token usage at API list prices.
 
-**Bonus tracks** (all three are in the default deck)
+**Bonus tracks** (all four are in the default deck)
 
 - ★ **Your magnum opus:** the ticket or initiative with the most commits and agent sessions. The ticket key
   is hidden at `minimal`; name it yourself with `--opus-title`. At `full`, the ticket's real name (from
   `--tickets`) leads instead.
-- ★ **The musician you're most like:** matched on how you work (see below).
+- ★ **The musician you're most like:** matched on how you work, on a color-flipped climax card with explained
+  runners-up (see below).
+- ★ **The liner sheet:** an all-in-one 2×2 bento summary poster (commits, musician match, streak heatmap with
+  catalog barcode, and band hours) built for single-image sharing.
 - ★ **The tracklist:** a back cover with up to eight highlights.
 
-There are 28 cards. You get up to 10 by default. `--cards all` gives up to 24, or 23 at `minimal`,
+There are 29 cards. You get up to 11 by default. `--cards all` gives up to 25, or 24 at `minimal`,
 where the top-folders card is hidden. `--tickets` adds three ticket cards to that, and `--show-spend` adds
-the studio bill (to the default ten as well). Cards with no data are skipped. Each comes as a 1080×1080
+the studio bill (to the default eleven as well). Cards with no data are skipped. Each comes as a 1080×1080
 square for feeds and a 1080×1920 vertical image for stories.
 
 ## Which musician are you?
@@ -256,7 +259,7 @@ mergetape 2026 · Ada Example
 Agent logs start: agentsview Jan 4 · Gemini CLI Mar 2 · Claude Code Nov 6; 3% of your commits with no agent on record predate them
 Sources: git: 3,910 commits in 1 repo · github: 6 squash-merged pull requests → 31 commits · github: 41 · agentsview: 214, Codex prompts recounted from messages · claude-code: 40, 38 already in agentsview · codex: 12, 12 already in agentsview · antigravity: 0 · gemini: 3 · lines: not shown · commit-links: 0
 Sharing level: minimal
-Cards (10): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, back-cover
+Cards (11): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, liner-sheet, back-cover
 Caveats:
   - 57 commits with no agent signature credited from agent sessions and branches
 Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
@@ -272,7 +275,7 @@ Wrote ./mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Ree
 | `--email <addr>` | Another email that is you; repeatable | `git config user.email` |
 | `--github-login <login>` | Your GitHub login; repeatable | the login of your GitHub token |
 | `--share minimal\|standard\|full` | How much the outputs may show ([Sharing levels](#sharing-levels)). Several, comma-separated, write one folder each ([below](#several-levels-in-one-run)) | `minimal` |
-| `--cards default\|all\|<id,id>` | Which cards: the ten marked ★ below, every card, or the ids you list | `default` |
+| `--cards default\|all\|<id,id>` | Which cards: the eleven marked ★ below, every card, or the ids you list | `default` |
 | `--drop <id,id>` | Leave cards out of that set | none |
 | `--opus-title "<text>"` | Your own name for the magnum-opus card, shown at `minimal` and `standard`; at `full` the ticket's real name from `--tickets` leads when there is one | |
 | `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
@@ -437,7 +440,8 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known: typical session length and prompts, and the share of first prompts that read as plan, build, fix, review or test (see below) | minimal (agents outside the built-in list: standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
 | `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions: its commits, sessions and weeks (see below) | minimal, untitled; key and project from standard; ticket title at full |
-| `musician` ★ | The musician you're most like | your stats | see below | minimal |
+| `musician` ★ | The musician you're most like | your stats | color-flipped climax card with artist match and explained runners-up (see below) | minimal |
+| `liner-sheet` ★ | The liner sheet | your stats | all-in-one 2×2 bento summary poster with commits, musician match, streak heatmap, catalog barcode, and band hours | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
 Every session counts for at most 12 hours, on every card, so a session resumed days later doesn't count
