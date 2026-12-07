@@ -13,9 +13,12 @@ import { sensitiveStats } from '../test/fixtures/stats.js';
 
 it('writes the example cards', async () => {
   const stats = filterStats(sensitiveStats(), 'minimal', { showSpend: false });
-  const cards = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all', genre: DEFAULT_GENRE });
-  for (const id of ['hero', 'golden-hour', 'musician', 'orchestra', 'streak', 'liner-sheet']) {
-    const card = cards.find((c) => c.id === id)!;
-    writeFileSync(fileURLToPath(new URL(`../docs/examples/${id}-square.png`, import.meta.url)), await renderPng(card, 'square', 1, DEFAULT_GENRE));
+  const shown = [[DEFAULT_GENRE, '', ['hero', 'golden-hour', 'musician', 'orchestra', 'streak', 'liner-sheet']], ['rnb', 'rnb-', ['hero', 'streak', 'hours-with']]] as const;
+  for (const [genre, prefix, ids] of shown) {
+    const cards = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all', genre });
+    for (const id of ids) {
+      const card = cards.find((c) => c.id === id)!;
+      writeFileSync(fileURLToPath(new URL(`../docs/examples/${prefix}${id}-square.png`, import.meta.url)), await renderPng(card, 'square', 1, genre));
+    }
   }
 });

@@ -384,10 +384,10 @@ describe('colours', () => {
 describe('which decks are album covers', () => {
   const cards = deck();
 
-  it('rap is, with only its own typefaces, and the other genres keep the original look', () => {
+  it('rap and R&B are, each with only its own typefaces, and the other genres keep the original look', () => {
     for (const genre of GENRES) {
       const html = renderHtml(cards, { displayName: 'Ada Example', year: 2026, genre });
-      const art = genre === 'hiphop';
+      const art = genre === 'hiphop' || genre === 'rnb';
       expect(html.includes('class="card card-hero art"'), genre).toBe(art);
       expect(kitFor(genre) !== null, genre).toBe(art);
       for (const role of roles) expect(html.includes(`font-family: "${FAMILY[role]}"; src`), `${genre} ${role}`).toBe(kitFor(genre)?.fonts.includes(role) ?? false);
@@ -473,7 +473,7 @@ describe('motion', () => {
 describe('the page', () => {
   const html = renderHtml(deck(), { displayName: '<b>Ada</b>', year: 2026, genre: 'hiphop' });
 
-  it.each(['hiphop'] as const)('%s makes no network requests and stays under 1 MB', (genre) => {
+  it.each(['hiphop', 'rnb'] as const)('%s makes no network requests and stays under 1 MB', (genre) => {
     // A heavy but real year: a commit every day, many models and agents.
     const heavy = deck({ longestStreak: { days: 365, start: '2026-01-01', end: '2026-12-31' }, modelDebuts: Array.from({ length: 40 }, (_, i) => ({ model: `Claude Opus ${i}`, date: '2026-09-28' })), bSides: 120, orchestra: { top: { peak: 40, date: '2026-10-14' }, all: { peak: 60, date: '2026-10-14' } } });
     const page = renderHtml(heavy, { displayName: 'Ada', year: 2026, genre });

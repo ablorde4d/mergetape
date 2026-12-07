@@ -129,20 +129,30 @@ Thirty-one archetypes, matched by a fixed rule table: no AI model, just your num
 at once and you're **The Conductor**. Hold an unbroken 90-day streak? **The Marathon Runner**. Let agents
 and schedules run 30% of your hours without you typing a word? **The Hit Factory**.
 
-`--genre` picks the **artists** you can match and the **artwork**. Hip-hop is the default, and the first genre
-where every card is its own album cover: speakers, cassettes, concert tickets and graffiti, drawn from your
-numbers. The other genres have a colour theme and an emblem around simpler charts, and `--genre mixed` is the
+`--genre` picks the **artists** you can match and the **artwork**. In hip-hop (the default) and R&B every card is
+its own album cover, drawn from your numbers: speakers, cassettes and graffiti in one; roses, gold chains and a city at
+night in the other. The other genres have a colour theme and an emblem around simpler charts, and `--genre mixed` is the
 plain liner-notes look with artists from every genre. Pass `--no-artists` for archetypes only. Artists are
 named for fun, with no images or logos; nothing here implies that any artist knows of or endorses mergetape.
 
 | `--genre` | Artwork | The Conductor | The Marathon Runner | The Hit Factory |
 |---|---|---|---|---|
 | `hiphop` (default) | An album cover for every card | Dr. Dre | Nipsey Hussle | Metro Boomin |
-| `rnb` | Late-night velvet · studio mic | Quincy Jones | James Brown | Berry Gordy |
+| `rnb` | An album cover for every card | Quincy Jones | James Brown | Berry Gordy |
 | `jazz` | Blue Note cobalt · sax | Duke Ellington | Keith Jarrett | Rudy Van Gelder |
 | `classical` | Concert parchment · violin | Leonard Bernstein | Beethoven | Vivaldi |
 | `rock` | Dark gig-poster · electric guitar | George Martin | Tom Petty | Trent Reznor |
 | `electronic` | Obsidian synth · oscilloscope | Jean-Michel Jarre | Carl Cox | Skrillex |
+
+<div align="center">
+
+<img src="docs/examples/rnb-hero-square.png" alt="The Single in R&B: 15,400 commits, with a long-stemmed rose for each month" width="260">
+<img src="docs/examples/rnb-streak-square.png" alt="Longest Streak in R&B: 42 days in a row, as a gold chain of 42 links" width="260">
+<img src="docs/examples/rnb-hours-with-square.png" alt="Quality Time: hours with an agent open, on a gold watch filled for the average day" width="260">
+
+<sub>The same made-up year with `--genre rnb`.</sub>
+
+</div>
 
 ## Every agent gets a credit
 

@@ -74,6 +74,7 @@ describe('R&B words are true', () => {
 
   it('captions hold for edge cases', () => {
     const t = s.tickets!;
+    const f = { you: { sessions: 1, hours: 5 }, agent: { sessions: 0, hours: 0 }, auto: { sessions: 0, hours: 0 }, unknown: { sessions: 0, hours: 0 }, typedPrompts: 9, agentPrompts: 0 };
     const cases: [string, Partial<YearStats>, string][] = [
       ['hero', { minutesPerCommit: 1 }, 'One every minute'], ['hero', { commits: { ...s.commits, total: 1, solo: 1, withAgents: 0, agentAuthored: 0 } }, 'commit, with love'],
       ['golden-hour', { goldenHour: { hour: 23, commits: 1 } }, '1 commit landed between 11 and midnight.'], ['night-owl', { nightOwl: { commits: 3, pct: 0 } }, 'Under 1% of your year'],
@@ -82,10 +83,14 @@ describe('R&B words are true', () => {
       ['remixes', { remixes: 1 }, 'undone'], ['b-sides', { bSides: 1 }, 'pull request never merged'], ['cycle', { tickets: { ...t, medianDays: 40 } }, 'the first 28 days'],
       ['bug-feature', { tickets: { ...t, bugs: 0, features: 4 } }, 'No thorns. All roses.'], ['bug-feature', { tickets: { ...t, bugs: 999, features: 1 } }, '99.9% thorns.'],
       ['reviews', { reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] } }, 'Copilot reviewed 4 of yours.'], ['reviews', { reviews: { given: 1, agentReviewedPrs: [] } }, "someone else's work your time."],
-      ['orchestra', { orchestra: { top: { peak: 1, date: '2026-10-14' }, all: null } }, 'one microphone an agent'],
+      ['orchestra', { orchestra: { top: { peak: 1, date: '2026-10-14' }, all: null } }, 'one microphone an agent'], ['studio-time', { studioTime: { topHours: 8766, allHours: 8766 } }, 'year of nonstop work'],
+      ['studio-time', { studioTime: { topHours: 0.2, allHours: null } }, '<1'], ['factory', { factory: f }, 'You started every one of them.'], ['factory', { factory: { ...f, agentPrompts: 40 } }, 'None on record as started without you.'],
+      ['prompts', { prompts: { total: 1, perDay: 0 } }, 'Less than a prompt a day.'], ['discography', { modelDebuts: [{ model: 'Claude Opus 5.5', date: '2026-03-10' }] }, 'Made its debut'],
+      ['band-roles', { bandRoles: [s.bandRoles[0]!], bandGuests: [] }, 'A group of one.'], ['magnum-opus', { magnumOpus: { ...s.magnumOpus!, sessions: null } }, 'commits, week by week'],
     ];
     for (const [id, over, words] of cases) expect(say(id, over), `${id}: ${words}`).toContain(words);
     expect(say('orchestra', { orchestra: { top: { peak: 4, date: '2026-10-14' }, all: { peak: 4, date: '2026-10-14' } } })).not.toMatch(/subagents/i);
+    expect(say('spend', { spend: { usd: 5, savedUsd: 0, unpricedModels: 0, priceDate: '2026-12-04' } })).not.toContain('Caching');
     expect(say('areas')).not.toContain('%');
   });
 
@@ -93,7 +98,7 @@ describe('R&B words are true', () => {
     const keys: Record<string, string> = {
       hero: 'a rose a month', credits: 'would be every commit', 'biggest-day': 'a full glass = 120 commits in a day', 'golden-hour': 'a building an hour', 'night-owl': 'lit from midnight to 5 AM', streak: 'one link a day',
       genre: 'a full decanter is all your changes', lines: 'on one scale', 'b-sides': 'one petal a pull request', cycle: 'one square a day', 'bug-feature': 'as big as its count', reviews: 'one envelope for every 20 pull requests',
-      orchestra: 'the peak with subagents',
+      orchestra: 'the peak with subagents', 'hours-with': 'on a 24-hour dial', 'studio-time': 'one whole gold band = a year of hours', factory: 'each white key is 1/20 of the hours', discography: 'Claude 2', 'band-roles': '% of sessions', 'magnum-opus': 'commits + agent sessions, week by week',
     };
     for (const [id, key] of Object.entries(keys)) for (const format of ['story', 'square'] as const) expect(say(id, {}, format), `${id} ${format}`).toContain(key);
     // A key cut short explains nothing, however big the year.
@@ -113,6 +118,7 @@ describe('R&B marks come from numbers', () => {
     expect(ratio(marks(draw('lines', { lines: { written: 1000, deleted: 250 } }), 'sign', 'data-h'))).toEqual([1, 0.25]);
     expect(count(draw('lines', { lines: { written: 1000, deleted: 0 } }), 'sign')).toBe(1);
     expect(ratio(marks(draw('genre', { genre: [{ prefix: 'fix', pct: 60 }, { prefix: 'feat', pct: 30 }] }), 'layer', 'height'))).toEqual([1, 0.5]);
+    expect(ratio(marks(draw('magnum-opus', { magnumOpus: { ...s.magnumOpus!, weekly: [10, 5, 0, 20] } }), 'beat', 'height'))).toEqual([0.5, 0.25, 1]);
     const ribbons = draw('credits', { agentCommits: [{ agent: 'Claude', commits: s.commits.total / 2 }, { agent: 'Codex', commits: s.commits.total / 4 }] }).nodes.filter((x) => x.props.anim === 'fill').map((x) => x.props.style!.width as number);
     expect(ratio(ribbons).slice(0, 2)).toEqual([1, 0.5]);
   });
@@ -154,12 +160,25 @@ describe('R&B marks come from numbers', () => {
     expect(count(draw('b-sides', { bSides: 121 }), 'part')).toBe(1);
     const voices = draw('orchestra', { orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } } });
     expect([count(voices, 'lit'), count(voices, 'dim')]).toEqual([9, 22]);
+    expect(count(draw('discography'), 'gem')).toBe(s.modelDebuts.length);
+    expect(count(draw('studio-time', { studioTime: { topHours: 8766 * 2.25, allHours: null } }), 'band')).toBe(3);
+    const piano = draw('factory', { factory: { ...s.factory!, you: { sessions: 1, hours: 50 }, agent: { sessions: 1, hours: 25 }, auto: { sessions: 1, hours: 25 }, unknown: { sessions: 0, hours: 0 } } });
+    const run = (scene: Scene) => [0, 1, 2].map((i) => marks(scene, `key-${i}`, 'width').reduce((a, b) => a + b, 0) / 50);
+    expect(run(piano).map((v) => Math.round(v * 10) / 10)).toEqual([10, 5, 5]);
+    // One hour in a hundred is a fifth of a key, not none.
+    expect(run(draw('factory', { factory: { ...s.factory!, you: { sessions: 1, hours: 1 }, agent: { sessions: 1, hours: 99 }, auto: { sessions: 0, hours: 0 }, unknown: { sessions: 0, hours: 0 } } }))[0]).toBeCloseTo(0.2, 2);
     expect([1, 120, 121, 1532, 45_678].map((v) => eachOf(v, 120))).toEqual([1, 1, 2, 20, 500]);
   });
 
   it('thorns and roses cover areas in proportion', () => {
     const size = (kind: string) => Number(new RegExp(`scale\\(([\\d.]+)\\)"><circle class="${kind}"`).exec(svgsOf(draw('bug-feature', { tickets: { ...s.tickets!, bugs: 25, features: 100 } }).nodes).join(''))![1]);
     expect((size('thorn') / size('rose')) ** 2).toBeCloseTo(0.25, 2);
+  });
+
+  it('the watch fills for the average day', () => {
+    const face = svgsOf(draw('hours-with', { agentSessions: { ...s.agentSessions!, hours: 338 * 6 }, daysElapsed: 338 }).nodes).join('');
+    // Six hours of 24 is a quarter turn: from the top of the dial to its right-hand side.
+    expect(face).toContain('M0 -78A78 78 0 0 1 78 0');
   });
 
   it('packs any number of things inside the space it is given', () => {
