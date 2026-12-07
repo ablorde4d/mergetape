@@ -4,13 +4,9 @@ import { dataOf, n, poster, TRACK, type Area, type Scene, type SceneInput } from
 import { barcode, box, drawing, MIN_TEXT, offsetText, paragraph, ringArc, text, vinyl, withAnim } from './parts.js';
 import { columns, ROW, rows } from './sideA.js';
 import { cutType, fitType, inkHeight, textWidth, wrapType } from './type.js';
+import { cap, HOURS_A_YEAR, shareOut, wholeHours } from './words.js';
 
 /** Side B, the band, and the bonus cards that aren't in scenes.ts. Drawn like side A: the shared poster, real numbers only. */
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
-const HOURS_A_YEAR = 8766;
-/** Whole hours, but a few minutes are never "0". */
-const wholeHours = (h: number) => (h < 1 ? '<1' : n(Math.round(h)));
-
 /** 17. The most agents at once: a desk with one lit channel each, and outlined ones up to the peak counting subagents. */
 function mostAgents(card: Card, input: SceneInput): Scene {
   const d = dataOf(card, 'orchestra');
@@ -126,23 +122,12 @@ function agentHours(card: Card, input: SceneInput): Scene {
   });
 }
 
-/** Splits 16 steps between shares so they always add up to 16 (largest remainders first). */
-export function steps16(values: number[]): number[] {
-  const total = values.reduce((a, b) => a + b, 0);
-  if (total <= 0) return values.map(() => 0);
-  const exact = values.map((v) => (v / total) * 16);
-  const out = exact.map(Math.floor);
-  const order = exact.map((v, i) => [v - out[i]!, i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
-  for (let k = 0; k < 16 - exact.reduce((a, v) => a + Math.floor(v), 0); k++) out[order[k]![1]]!++;
-  return out;
-}
-
 /** 20. Who started the work: a 16-step pattern shared out by hours. */
 function factory(card: Card, input: SceneInput): Scene {
   const d = dataOf(card, 'factory');
   const { black, paper, red, yellow, casing, pad, rim } = input.kit.inks;
   const tracks = ([['YOU', d.hours.you, paper], ['YOUR AGENTS', d.hours.agent, red], ['AUTOMATIC', d.hours.auto, yellow], ['UNKNOWN', d.hours.unknown, rim]] as const).filter(([, h]) => h > 0);
-  const steps = steps16(tracks.map(([, h]) => h));
+  const steps = shareOut(tracks.map(([, h]) => h), 16);
   // Each step goes to the row furthest behind its share, so the rows interleave like a beat.
   const owner: number[] = [];
   const used = steps.map(() => 0);

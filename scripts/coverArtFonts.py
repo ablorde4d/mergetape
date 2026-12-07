@@ -5,7 +5,7 @@
 """Builds the Cover Art fonts in assets/ and their measurements (assets/cover-art-metrics.json).
 
 Run by hand when a font or the character set changes:  uv run scripts/coverArtFonts.py
-Sources are the Google Fonts repository's files (SIL Open Font License), cut to Latin and the symbols the cards use.
+Sources are the Google Fonts repository's files (SIL Open Font License; Yellowtail is Apache 2.0), cut to Latin and the symbols the cards use.
 """
 import io, json, pathlib, urllib.request
 from fontTools import subset
@@ -14,13 +14,17 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
 ASSETS = pathlib.Path(__file__).parent.parent / "assets"
-RAW = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
-ARCHIVO = "archivo/Archivo%5Bwdth%2Cwght%5D.ttf"
+RAW = "https://raw.githubusercontent.com/google/fonts/main/"
+ARCHIVO = "ofl/archivo/Archivo%5Bwdth%2Cwght%5D.ttf"
 FONTS = {
     "mega": ("Archivo-CondensedBlack.woff", ARCHIVO, {"wdth": 62, "wght": 900}),
     "wide": ("Archivo-ExpandedExtraBold.woff", ARCHIVO, {"wdth": 125, "wght": 800}),
-    "title": ("SedgwickAveDisplay-Regular.woff", "sedgwickavedisplay/SedgwickAveDisplay-Regular.ttf", None),
-    "voice": ("InstrumentSerif-Italic.woff", "instrumentserif/InstrumentSerif-Italic.ttf", None),
+    "title": ("SedgwickAveDisplay-Regular.woff", "ofl/sedgwickavedisplay/SedgwickAveDisplay-Regular.ttf", None),
+    "didone": ("BodoniModa-Italic.woff", "ofl/bodonimoda/BodoniModa-Italic%5Bopsz%2Cwght%5D.ttf", {"opsz": 20, "wght": 600}),
+    # The same face cut for reading: its thin strokes survive small sizes, so a 4 never looks like a 1.
+    "didoneText": ("BodoniModa-TextItalic.woff", "ofl/bodonimoda/BodoniModa-Italic%5Bopsz%2Cwght%5D.ttf", {"opsz": 6, "wght": 500}),
+    "script": ("Yellowtail-Regular.woff", "apache/yellowtail/Yellowtail-Regular.ttf", None),
+    "voice": ("InstrumentSerif-Italic.woff", "ofl/instrumentserif/InstrumentSerif-Italic.ttf", None),
 }
 # JetBrains Mono Bold is already bundled; only its measurements are needed.
 BUNDLED = {"mono": "JetBrainsMono-Bold.woff"}

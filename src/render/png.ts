@@ -6,7 +6,7 @@ import type { Genre } from '../genres.js';
 import { countAt, countsUp } from './countUp.js';
 import { asSleeve, kitFor, type Kit } from './coverArt/kit.js';
 import { artboard, coverScene, dividerScene, sceneFor, type Scene } from './coverArt/scenes.js';
-import { assetUrl, FAMILY, FONT_FILE, type FontRole } from './coverArt/type.js';
+import { assetUrl, FAMILY, FONT_FILE } from './coverArt/type.js';
 import { col, el, row, type Child, type Node } from './nodes.js';
 import { backdropDataUri, badgeColors, emblemDataUri, emblemPlacement, flipTheme, SIDE_TITLES, themeFor, type Theme } from './theme.js';
 import { stagger, visualNode } from './visuals.js';
@@ -134,7 +134,7 @@ function badgeNode(badge: HypeBadge, top: number, right: number, baseSize: numbe
  */
 export async function renderPng(card: Card, size: PngSize, progress = 1, genre: Genre = 'mixed'): Promise<Buffer> {
   const kit = kitFor(genre);
-  if (kit) return drawScene(sceneFor(card, { format: size, kit, progress }), size, progress);
+  if (kit) return drawScene(sceneFor(card, { format: size, kit, progress }), kit, size, progress);
   const sleeve = asSleeve(genre);
   const baseTheme = themeFor(genre);
   const t = card.flip ? flipTheme(baseTheme) : baseTheme;
@@ -243,20 +243,21 @@ export async function renderPng(card: Card, size: PngSize, progress = 1, genre: 
   return toPng(tree, width, height);
 }
 
-let coverFonts: Promise<Font[]> | null = null;
-/** The Cover Art faces, then the usual ones for any letter they lack. Read only when that look is drawn. */
-function loadCoverFonts(): Promise<Font[]> {
-  coverFonts ??= Promise.all([
-    ...(Object.keys(FAMILY) as FontRole[]).map(async (role): Promise<Font> => ({ name: FAMILY[role], data: await readFile(assetUrl(FONT_FILE[role])), weight: 400, style: 'normal' })),
+const coverFonts = new Map<Kit, Promise<Font[]>>();
+/** A kit's faces, then the usual ones for any letter they lack. Read only when that kit is drawn. */
+function loadCoverFonts(kit: Kit): Promise<Font[]> {
+  const faces = coverFonts.get(kit) ?? Promise.all([
+    ...kit.fonts.map(async (role): Promise<Font> => ({ name: FAMILY[role], data: await readFile(assetUrl(FONT_FILE[role])), weight: 400, style: 'normal' })),
   ]).then(async (faces) => [...faces, ...(await loadFonts())]);
-  return coverFonts;
+  coverFonts.set(kit, faces);
+  return faces;
 }
 
-const drawScene = async (scene: Scene, size: PngSize, progress: number) =>
-  toPng(artboard(scene, size, progress), DIMENSIONS[size].width, DIMENSIONS[size].height, await loadCoverFonts());
+export const drawScene = async (scene: Scene, kit: Kit, size: PngSize, progress: number) =>
+  toPng(artboard(scene, size, progress), DIMENSIONS[size].width, DIMENSIONS[size].height, await loadCoverFonts(kit));
 
 /** The slide before a side, for the video. Only Cover Art decks have one. */
-export const renderDividerPng = (side: Side, cards: Card[], kit: Kit, progress = 1): Promise<Buffer> => drawScene(dividerScene(side, cards, kit), 'story', progress);
+export const renderDividerPng = (side: Side, cards: Card[], kit: Kit, progress = 1): Promise<Buffer> => drawScene(dividerScene(side, cards, kit), kit, 'story', progress);
 
 async function toPng(tree: Node, width: number, height: number, faces?: Font[]): Promise<Buffer> {
   const svg = await satori(tree as unknown as Parameters<typeof satori>[0], { width, height, fonts: faces ?? (await loadFonts()) });
@@ -270,7 +271,7 @@ async function toPng(tree: Node, width: number, height: number, faces?: Font[]):
 export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }, progress = 1): Promise<Buffer> {
   const genre = meta.genre ?? 'mixed';
   const kit = kitFor(genre);
-  if (kit) return drawScene(coverScene(cards, meta, { kit, progress }), 'story', progress);
+  if (kit) return drawScene(coverScene(cards, meta, { kit, progress }), kit, 'story', progress);
   const sleeve = asSleeve(genre);
   const t = themeFor(genre);
   const { width, height } = DIMENSIONS.story;

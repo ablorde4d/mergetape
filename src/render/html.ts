@@ -334,7 +334,7 @@ section.cover .sides { font: clamp(12px, 1.7vw, 17px) var(--mono); color: var(--
 section.cover footer { margin-right: 40vmin; }
 .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 16px); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
-${motionCss(genre)}${kit ? `\n${coverArtCss()}` : ''}
+${motionCss(genre)}${kit ? `\n${coverArtCss(kit)}` : ''}
 </style>
 <noscript><style>${NOSCRIPT_CSS}</style></noscript>
 </head>

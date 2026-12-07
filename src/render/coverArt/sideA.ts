@@ -1,15 +1,11 @@
 import type { Card, CardId } from '../../cards.js';
 import type { Node } from '../nodes.js';
 import { dataOf, n, poster, type Area, type Scene, type SceneInput } from './frame.js';
-import type { Kit } from './kit.js';
 import { box, cone, drawing, graffiti, MIN_TEXT, paragraph, ringArc, text, vinyl, withAnim } from './parts.js';
 import { cutType, fitType, inkHeight, textWidth } from './type.js';
+import { cap, hourName, KIND, MONTH, roundShare, WEEKDAY } from './words.js';
 
 /** Side A, tracks 2 on: you. Each scene is the shared poster with its own artwork, drawn from the card's numbers. */
-const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
-const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-
 /** Columns for 24 hours or any run of numbers, the tallest filling the area. Zero draws nothing. */
 export function columns(values: number[], area: Area, gap: number, colorOf: (i: number) => string, progress: number): Node[] {
   const peak = Math.max(0, ...values);
@@ -118,8 +114,6 @@ function hitSingle(card: Card, input: SceneInput): Scene {
   });
 }
 
-const hourName = (h: number) => (h % 24 === 0 ? 'midnight' : h === 12 ? 'noon' : String(h % 12 || 12));
-
 /** 4. The hour you commit most, on a radio tuned to it. */
 function peakHour(card: Card, input: SceneInput): Scene {
   const d = dataOf(card, 'golden-hour');
@@ -200,11 +194,6 @@ function streak(card: Card, input: SceneInput): Scene {
     },
   });
 }
-
-const KIND: Record<string, string> = { feat: 'features', fix: 'fixes', test: 'tests', docs: 'docs', chore: 'chores', refactor: 'refactors', perf: 'speed-ups', style: 'style', ci: 'CI', build: 'builds', revert: 'reverts' };
-
-/** A percentage in words that never rounds up to all or down to none. */
-const roundShare = (pct: number) => (pct < 1 ? 'under 1%' : pct >= 99.5 && pct < 100 ? `${Math.min(99.9, Math.floor(pct * 10) / 10)}%` : `${Math.round(pct)}%`);
 
 /** 7. The kind of commit you make most, in spray paint. */
 function genre(card: Card, input: SceneInput): Scene {

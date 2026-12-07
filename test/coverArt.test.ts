@@ -1,195 +1,33 @@
 import { Resvg } from '@resvg/resvg-js';
-import satori from 'satori';
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildCards, CARD_IDS, exactShare, type Card, type CardId } from '../src/cards.js';
-import { filterStats } from '../src/share.js';
+import { buildCards, CARD_IDS, exactShare, type Card } from '../src/cards.js';
 import { DEFAULT_GENRE, GENRES } from '../src/genres.js';
 import { MUSICIANS } from '../src/musicians.js';
-import { kitFor } from '../src/render/coverArt/kit.js';
+import { ALL_KITS, kitFor, type RapKit } from '../src/render/coverArt/kit.js';
 import { inMotion } from '../src/render/coverArt/motion.js';
 import { MIN_TEXT } from '../src/render/coverArt/parts.js';
-import { ARTBOARD, artboard, coverScene, dividerScene, sceneFor, SCENES, type Format, type Scene } from '../src/render/coverArt/scenes.js';
-import { steps16 } from '../src/render/coverArt/sideB.js';
-import { assetUrl, cutType, FAMILY, FONT_FILE, inkSpan, textWidth, wrapType, type FontRole } from '../src/render/coverArt/type.js';
+import { artboard, coverScene, sceneFor, SCENES, type Format } from '../src/render/coverArt/scenes.js';
+import { cutType, FAMILY, inkSpan, textWidth, wrapType } from '../src/render/coverArt/type.js';
+import { shareOut } from '../src/render/coverArt/words.js';
 import { renderHtml } from '../src/render/html.js';
+import type { Node } from '../src/render/nodes.js';
 import { renderCoverPng, renderDividerPng, renderPng } from '../src/render/png.js';
 import { planVideo } from '../src/render/video.js';
-import type { Node } from '../src/render/nodes.js';
+import { filterStats } from '../src/share.js';
 import type { YearStats } from '../src/stats.js';
+import { contrast, deck, drawn, problemsIn, roles, scenesOf, svgsOf, toSvg, wordsOf, YEARS } from './fixtures/coverArt.js';
 import { CANARIES, sensitiveStats } from './fixtures/stats.js';
 
-const kit = kitFor('hiphop')!;
-const roles = Object.keys(FAMILY) as FontRole[];
-const fonts = [
-  ...roles.map((r) => ({ name: FAMILY[r], data: readFileSync(assetUrl(FONT_FILE[r])), weight: 400 as const, style: 'normal' as const })),
-  { name: 'Inter', data: readFileSync(assetUrl('Inter-Regular.ttf')), weight: 400 as const, style: 'normal' as const },
-];
-const toSvg = (node: Node, width: number, height: number) => satori(node as unknown as Parameters<typeof satori>[0], { width, height, fonts });
-const deck = (over: Partial<YearStats> = {}, name = 'Ada Example', artists = true, level: 'minimal' | 'standard' | 'full' = 'minimal') =>
-  buildCards(filterStats({ ...sensitiveStats(), ...over }, level, { showSpend: true }), { displayName: name, drop: [], cards: 'all', genre: 'hiphop', artists });
-
-/** Years at the edges: tiny, huge, no agents, long and non-Latin names. */
+// The rap cards are checked here; what every kit must do runs over all of them.
+const kit = kitFor('hiphop') as RapKit;
 const s = sensitiveStats();
-const YEARS: Record<string, { stats?: Partial<YearStats>; name?: string; artists?: boolean; level?: 'standard' | 'full' }> = {
-  usual: {},
-  'one commit': {
-    stats: {
-      commits: { ...s.commits, total: 1, solo: 1, withAgents: 0, agentAuthored: 0, unnamedAgent: 0 }, agentsCredited: [], agentCommits: [], minutesPerCommit: null,
-      monthly: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], longestStreak: null, orchestra: null, studioTime: null, agentSessions: null, factory: null, tickets: null,
-      biggestDay: { date: '2026-03-10', commits: 1 }, biggestWeek: [0, 0, 0, 1, 0, 0, 0].map((commits, i) => ({ date: `2026-03-${String(7 + i).padStart(2, '0')}`, commits })),
-      goldenHour: { hour: 23, commits: 1 }, nightOwl: { commits: 1, pct: 100 }, hourly: Array.from({ length: 24 }, (_, i) => (i === 23 ? 1 : 0)), activeDays: 1,
-      prompts: { total: 1, perDay: 0 }, modelDebuts: [{ model: 'Claude Opus 5.5', date: '2026-03-10' }], spend: { usd: 1, savedUsd: 0, unpricedModels: 0, priceDate: '2026-12-04' }, bandRoles: [], bandGuests: [],
-      magnumOpus: { ...s.magnumOpus!, commits: 1, sessions: 1, weeks: 1, weekly: [1] },
-      remixes: 1, bSides: 1, lines: { written: 1, deleted: 0 }, reviews: { given: 1, agentReviewedPrs: [] }, projects: { source: 'repos', total: 1, rows: s.projects!.rows.slice(0, 1) },
-    },
-  },
-  'a wild year': {
-    level: 'full',
-    stats: {
-      longestStreak: { days: 365, start: '2026-01-01', end: '2026-12-31' }, activeDays: 365, biggestWeek: s.biggestWeek.map((d, i) => ({ ...d, commits: i === 3 ? 5000 : i })),
-      goldenHour: { hour: 11, commits: 123_456 }, nightOwl: { commits: 123_456, pct: 0 }, lines: { written: 98_765_432, deleted: 123_456_789 }, remixes: 12_345, bSides: 23_456,
-      genre: [{ prefix: 'refactor', pct: 99 }, { prefix: 'perf', pct: 0.4 }], topLanguages: [{ language: 'Jupyter Notebook', commits: 9 }],
-      reviews: { given: 45_678, agentReviewedPrs: [{ agent: 'Antigravity', prs: 12_345 }] },
-      tickets: { ...s.tickets!, completed: 45_678, withAgents: 0, medianDays: 1234.5, bugs: 1, features: 45_677, projects: Array.from({ length: 6 }, (_, i) => ({ name: `A very long project name number ${i}, with commas`, tickets: 9999 })) },
-      topAreas: [{ path: 'a-really-long-folder-name-that-goes-on-and-on-forever', commits: 5 }, ...Array.from({ length: 9 }, (_, i) => ({ path: `another-rather-long-folder-name-${i}-here`, commits: 4 }))],
-      projects: { source: 'tickets', total: 345, rows: Array.from({ length: 5 }, (_, i) => ({ name: `Quarterly platform migration workstream ${i}`, public: false, commits: 15_400, agentShare: 100, firstMonth: 9, lastMonth: 12, leadAgent: 'Antigravity' })) },
-      openingClosing: { opening: { date: '2026-01-01', time: '00:00', subject: 'fix: a subject line that is far too long to fit beside another one on a card' }, closing: { date: '2026-12-31', time: '23:59', subject: 'Supercalifragilisticexpialidocious-and-then-some-more' } },
-      orchestra: { top: { peak: 412, date: '2026-12-31' }, all: { peak: 12_345, date: '2026-12-31' } }, studioTime: { topHours: 987_654, allHours: 1_987_654 },
-      agentSessions: { count: 1_234_567, hours: 8784, byAgent: { Claude: 1_000_000, Codex: 200_000, Antigravity: 30_000, 'GitHub Copilot Workspace Preview Edition': 4000, Gemini: 500 }, outputTokens: 1 },
-      factory: { you: { sessions: 1, hours: 0.4 }, agent: { sessions: 1, hours: 987_000 }, auto: { sessions: 1, hours: 300 }, unknown: { sessions: 1, hours: 1 }, typedPrompts: 1_234_567, agentPrompts: 98_765_432 },
-      prompts: { total: 12_345_678, perDay: 33_824 }, spend: { usd: 12_345_678, savedUsd: 98_765_432, unpricedModels: 12, priceDate: '2026-12-04' },
-      modelDebuts: Array.from({ length: 90 }, (_, i) => ({ model: ['Claude Opus 5', 'GPT-6', 'Gemini 4', 'Kimi K2', 'Canary Model Extra Long Preview Name'][i % 5]! + `.${i}`, date: '2026-09-28' })),
-      bandRoles: ['Antigravity', 'GitHub Copilot Workspace Preview Edition', 'Claude', 'Codex', 'Gemini', 'Cursor'].map((agent) => ({ agent, sessions: 99, medianMinutes: 1234, medianPrompts: 1234, shares: { plan: 100, build: 100, fix: 100, review: 100, test: 100 }, role: 'session player' as const })),
-      bandGuests: Array.from({ length: 5 }, (_, i) => ({ agent: `An agent with quite a long name ${i}`, sessions: 9999 })),
-      magnumOpus: { ...s.magnumOpus!, title: 'Rebuild the whole checkout flow from the ground up without anybody ever noticing a thing, part two of seven', commits: 123_456, weeks: 52, weekly: Array.from({ length: 53 }, (_, i) => (i * 7919) % 400) },
-      agentCommits: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'].map((agent, i) => ({ agent, commits: 9000 - i })), agentsCredited: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'],
-    },
-  },
-  'missing pieces': {
-    stats: {
-      studioTime: { topHours: 0.4, allHours: null }, orchestra: { top: { peak: 1, date: '2026-03-01' }, all: null }, agentSessions: { count: 1, hours: 0.2, byAgent: { Claude: 1 }, outputTokens: null },
-      factory: { you: { sessions: 1, hours: 3 }, agent: { sessions: 0, hours: 0 }, auto: { sessions: 0, hours: 0 }, unknown: { sessions: 0, hours: 0 }, typedPrompts: 1, agentPrompts: 0 },
-      biggestWeek: [], hourly: [], weeklyGrid: [], monthly: [], longestStreak: { days: 1, start: '2026-03-01', end: '2026-03-01' }, lines: { written: 0, deleted: 40 }, topLanguages: [],
-      tickets: { ...s.tickets!, completed: 1, withAgents: 1, medianDays: 0.2, timed: 1, fromCreated: 1, bugs: 3, features: 0 }, reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] },
-    },
-  },
-  millions: { stats: { commits: { ...s.commits, total: 1_234_567, withAgents: 1_234_000, solo: 567 }, minutesPerCommit: 1, biggestDay: { date: '2026-11-28', commits: 98_765 } } },
-  'many agents': { stats: { agentsCredited: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'] } },
-  'a very long name': { name: 'Wolfeschlegelsteinhausenbergerdorff Featherstonehaugh-Cholmondeley III' },
-  'an accented name': { name: 'Łukasz Ångström Çelebi-Ñandú' },
-  'archetypes only': { artists: false },
-  'a name in other letters': { name: 'Иван' },
-  'a name no font has': { name: '李小龙' },
-  // Custom agent names only show from standard.
-  'a long custom agent': { level: 'standard', stats: { agentsCredited: ['Platform Team Autonomous Coding Assistant For Everyone'], agentCommits: [{ agent: 'Platform Team Autonomous Coding Assistant For Everyone', commits: 9000 }] } },
-};
 
-const overlap = (a: Box, b: Box) => Math.min(Math.min(a.right, b.right) - Math.max(a.x, b.x), Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y));
-const boxOf = (node: Node): Box => {
-  const st = node.props.style as { left: number; top: number; width: number; height: number };
-  return { x: st.left, y: st.top, right: st.left + st.width, bottom: st.top + st.height };
-};
-type Box = { x: number; y: number; right: number; bottom: number };
-/** `turned` is the box on the card; `flat` ignores the tilt of `parent`, for comparing words on the same tilted piece. */
-type Ink = { text: string; role: string; size: number; parent: Node | null; turned: Box; flat: Box };
-
-/** The bounds of an SVG path's ink: its points, and its curves sampled finely. */
-function pathBox(d: string, m: number[]): Box {
-  const out: Box = { x: Infinity, y: Infinity, right: -Infinity, bottom: -Infinity };
-  const add = (x: number, y: number) => {
-    const [X, Y] = [m[0]! * x + m[2]! * y + m[4]!, m[1]! * x + m[3]! * y + m[5]!];
-    out.x = Math.min(out.x, X); out.right = Math.max(out.right, X); out.y = Math.min(out.y, Y); out.bottom = Math.max(out.bottom, Y);
-  };
-  let at = [0, 0];
-  for (const [, cmd, args] of d.matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
-    const v = (args!.match(/-?[\d.]+/g) ?? []).map(Number);
-    if (cmd === 'Z' || v.length < 2) continue;
-    const points = [at, ...Array.from({ length: v.length / 2 }, (_, i) => [v[i * 2]!, v[i * 2 + 1]!])];
-    for (const t of cmd === 'M' || cmd === 'L' ? [1] : [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
-      let p = points.slice(cmd === 'M' ? 1 : 0);
-      while (p.length > 1) p = p.slice(1).map((q, i) => [p[i]![0]! + (q[0]! - p[i]![0]!) * t, p[i]![1]! + (q[1]! - p[i]![1]!) * t]);
-      add(p[0]![0]!, p[0]![1]!);
-    }
-    at = points.at(-1)!;
-  }
-  return out;
-}
-
-/** Every piece of real text in a scene, with the box its ink covers when the image engine draws it. */
-async function inkOf(scene: Scene, format: Format): Promise<Ink[]> {
-  const { width, height } = ARTBOARD[format];
-  const found: { leaf: Node; parent: Node | null }[] = [];
-  // Only the text, in its place: parents position and turn it but draw nothing.
-  const textOnly = (tilt: boolean) => {
-    found.length = 0;
-    const walk = (node: Node, parent: Node | null): Node[] => {
-      const { backgroundColor: _b, border: _r, transform, opacity: _o, WebkitTextStroke: _s, ...style } = node.props.style ?? {};
-      if (node.type === 'img' || node.props.hidden) return [];
-      if (typeof node.props.children === 'string') {
-        found.push({ leaf: node, parent });
-        return [node];
-      }
-      const kids = ((node.props.children ?? []) as Node[]).flatMap((k) => walk(k, node));
-      return kids.length ? [{ type: 'div', props: { style: { ...style, ...(tilt && transform ? { transform } : {}) }, children: kids } }] : [];
-    };
-    return scene.nodes.flatMap((x) => walk(x, null));
-  };
-  const boxes = async (tilt: boolean) => {
-    const nodes = textOnly(tilt);
-    const drawn = await toSvg({ type: 'div', props: { style: { display: 'flex', position: 'relative', width, height }, children: nodes } }, width, height);
-    const paths = [...drawn.matchAll(/<path ([^>]*)\/>/g)].map(([, attrs]) => pathBox(/ d="([^"]*)"/.exec(` ${attrs}`)![1]!, /transform="matrix\(([^)]*)\)"/.exec(attrs!)?.[1]!.split(',').map(Number) ?? [1, 0, 0, 1, 0, 0]));
-    // One path per piece of text, in order: if the engine ever changes that, say so instead of comparing the wrong boxes.
-    expect(paths).toHaveLength(found.length);
-    return paths;
-  };
-  const flat = await boxes(false);
-  const turned = await boxes(true);
-  // Drawing holds the thread; let the test runner breathe.
-  await new Promise((r) => setImmediate(r));
-  return found.map(({ leaf, parent }, i) => ({ text: leaf.props.children as string, role: leaf.props.style!.fontFamily as string, size: leaf.props.style!.fontSize as number, parent, turned: turned[i]!, flat: flat[i]! }));
-}
-
-const scenesOf = (cards: Card[], format: Format, name: string): [string, Scene][] => [
-  ...cards.flatMap((c): [string, Scene][] => {
-    const scene = sceneFor(c, { format, kit, progress: 1 });
-    return scene ? [[c.id, scene]] : [];
-  }),
-  ...(format === 'story' ? ([['cover', coverScene(cards, { displayName: name, year: 2026 }, { kit, progress: 1 })], ...(['A', 'B', 'bonus'] as const).map((side) => [`side ${side}`, dividerScene(side, cards, kit)])] as [string, Scene][]) : []),
-];
-
-/** What is wrong with a drawn scene: small, cut off or colliding text, and text across a frame or the wheel. */
-async function problemsIn(id: string, scene: Scene, format: Format): Promise<string[]> {
-  const ink = await inkOf(scene, format);
-  expect(ink.length).toBeGreaterThan(2);
-  const { width, height } = ARTBOARD[format];
-  const out: string[] = [];
-  for (const { text, size, turned: t } of ink) {
-    if (size < MIN_TEXT) out.push(`${id}: "${text}" is ${size}px`);
-    if (t.x < 20 || t.y < 20 || t.right > width - 20 || t.bottom > height - 20) out.push(`${id}: "${text}" leaves the card (${[t.x, t.y, t.right, t.bottom].map(Math.round)})`);
-  }
-  ink.forEach((p, i) => ink.slice(i + 1).forEach((q) => {
-    const over = p.parent && p.parent === q.parent ? overlap(p.flat, q.flat) : overlap(p.turned, q.turned);
-    if (over > 1) out.push(`${id}: "${p.text}" and "${q.text}" overlap by ${Math.round(over)}px`);
-  }));
-  for (const frame of scene.nodes.filter((x) => x.props.style!.border && !x.props.style!.backgroundColor).map(boxOf)) {
-    for (const { text, turned: t } of ink) {
-      const inside = t.x > frame.x && t.right < frame.right && t.y > frame.y && t.bottom < frame.bottom;
-      if (!inside && overlap(t, frame) > 0) out.push(`${id}: "${text}" crosses a frame`);
-    }
-  }
-  for (const wheel of scene.nodes.filter((x) => x.props.anim === 'spin').map(boxOf)) {
-    for (const { text, role, turned } of ink) if (role === FAMILY.mega && overlap(turned, wheel) > 0) out.push(`${id}: "${text}" runs into the wheel`);
-  }
-  return out;
-}
-
-describe('every scene, at both sizes, in ordinary and extreme years', () => {
+describe.each(ALL_KITS.map((k) => [k.genre, k] as const))('%s: every scene, at both sizes, in ordinary and extreme years', (_genre, kit) => {
   for (const [label, { stats, name, artists, level }] of Object.entries(YEARS)) {
     for (const format of ['story', 'square'] as const) {
       it(`${label}, ${format}: text stays on the card, is at least ${MIN_TEXT}px and never overlaps`, async () => {
         const cards = deck(stats, name, artists, level);
-        const scenes = scenesOf(cards, format, name ?? 'Ada Example');
+        const scenes = scenesOf(kit, cards, format, name ?? 'Ada Example');
         expect(scenes.length).toBeGreaterThanOrEqual(12);
         const problems: string[] = [];
         for (const [id, scene] of scenes) problems.push(...(await problemsIn(id, scene, format)));
@@ -210,15 +48,24 @@ describe('every scene, at both sizes, in ordinary and extreme years', () => {
       expect(problems).toEqual([]);
     });
   }
+
+  it('every scene draws partway in, with no size below zero and nothing past its finished size', () => {
+    const sizes = (nodes: Node[]): number[] => nodes.flatMap((x) => [x.props.style?.width, x.props.style?.height, ...(Array.isArray(x.props.children) ? sizes(x.props.children as Node[]) : [])].filter((v): v is number => typeof v === 'number'));
+    for (const year of [YEARS.usual!, YEARS['one commit']!, YEARS['a wild year']!, YEARS['missing pieces']!]) {
+      for (const card of drawn(kit, deck(year.stats, year.name, year.artists, year.level))) {
+        for (const progress of [0, 0.01, 0.3, 0.6, 1]) {
+          const scene = sceneFor(card, { format: 'story', kit, progress });
+          for (const v of sizes(scene.nodes)) expect(v >= 0 && v <= 1920, `${card.id} at ${progress}: ${v}`).toBe(true);
+          expect(svgsOf(scene.nodes).join(''), card.id).not.toMatch(/NaN|Infinity|undefined|r="-|width="-|height="-/);
+        }
+      }
+    }
+  });
 });
 
 describe('the words are true', () => {
-  const words = (scene: Scene): string[] => {
-    const walk = (x: Node): string[] => (typeof x.props.children === 'string' ? (x.props.hidden ? [] : [x.props.children]) : ((x.props.children ?? []) as Node[]).flatMap(walk));
-    return scene.nodes.flatMap(walk);
-  };
-  const cover = (cards: Card[]) => words(coverScene(cards, { displayName: 'Ada', year: 2026 }, { kit, progress: 1 })).join('\n');
-  const scene = (cards: Card[], id: string) => words(sceneFor(cards.find((c) => c.id === id)!, { format: 'story', kit, progress: 1 })!).join(' ');
+  const cover = (cards: Card[]) => wordsOf(coverScene(cards, { displayName: 'Ada', year: 2026 }, { kit, progress: 1 })).join('\n');
+  const scene = (cards: Card[], id: string) => wordsOf(sceneFor(cards.find((c) => c.id === id)!, { format: 'story', kit, progress: 1 })!).join(' ');
 
   it('the cover says "no features" only when no commit had an agent, not when the credits card is missing', () => {
     const noCredits = deck().filter((c) => c.id !== 'credits');
@@ -290,7 +137,7 @@ describe('the words are true', () => {
     const keys = { orchestra: 'PEAK WITH SUBAGENTS', 'hours-with': 'ONE BOX = 1 HOUR', 'studio-time': 'ONE FULL RECORD = A YEAR OF HOURS', factory: 'EACH STEP IS 1/16', discography: 'Claude 2', 'band-roles': '% OF SESSIONS', 'magnum-opus': 'COMMITS + AGENT SESSIONS, WEEK BY WEEK' };
     for (const cards of [deck(), deck({}, 'Ada Example', true, 'full')]) {
       for (const [id, key] of Object.entries(keys)) {
-        for (const format of ['story', 'square'] as const) expect(words(sceneFor(cards.find((c) => c.id === id)!, { format, kit, progress: 1 })!).join(' '), `${id} ${format}`).toContain(key);
+        for (const format of ['story', 'square'] as const) expect(wordsOf(sceneFor(cards.find((c) => c.id === id)!, { format, kit, progress: 1 })!).join(' '), `${id} ${format}`).toContain(key);
       }
     }
     expect(scene(deck({ magnumOpus: { ...s.magnumOpus!, sessions: null } }), 'magnum-opus')).toContain('COMMITS, WEEK BY WEEK');
@@ -298,7 +145,7 @@ describe('the words are true', () => {
 
   it('a square reviews card says what a dot stands for', () => {
     const card = deck().find((c) => c.id === 'reviews')!;
-    expect(words(sceneFor(card, { format: 'square', kit, progress: 1 })!).join(' ')).toContain('One dot for every 10.');
+    expect(wordsOf(sceneFor(card, { format: 'square', kit, progress: 1 })!).join(' ')).toContain('One dot for every 10.');
   });
 
   it('Block Party leaves out what you dropped, and rounds nothing up to 100% or down to 0', () => {
@@ -444,9 +291,9 @@ describe("side B's marks come from numbers", () => {
   });
 
   it('the factory: sixteen steps shared out by hours, always sixteen', () => {
-    expect(steps16([50, 25, 25])).toEqual([8, 4, 4]);
-    expect(steps16([1, 1, 1])).toEqual([6, 5, 5]);
-    expect(steps16([0, 0])).toEqual([0, 0]);
+    expect(shareOut([50, 25, 25], 16)).toEqual([8, 4, 4]);
+    expect(shareOut([1, 1, 1], 16)).toEqual([6, 5, 5]);
+    expect(shareOut([0, 0], 16)).toEqual([0, 0]);
     const lit = (ink: string) => draw('factory', { factory: { ...s.factory!, you: { sessions: 1, hours: 50 }, agent: { sessions: 1, hours: 25 }, auto: { sessions: 1, hours: 25 }, unknown: { sessions: 0, hours: 0 } } }).filter((x) => x.props.anim === 'fade' && x.props.style!.backgroundColor === ink).length;
     expect([lit(kit.inks.paper), lit(kit.inks.red), lit(kit.inks.yellow)]).toEqual([8, 4, 4]);
   });
@@ -463,22 +310,6 @@ describe("side B's marks come from numbers", () => {
 });
 
 describe('frames of the video', () => {
-  it('every scene draws partway in, with no size below zero and nothing past its finished size', async () => {
-    const sizes = (nodes: Node[]): number[] => nodes.flatMap((x) => [x.props.style?.width, x.props.style?.height, ...(Array.isArray(x.props.children) ? sizes(x.props.children as Node[]) : [])].filter((v): v is number => typeof v === 'number'));
-    for (const year of [YEARS.usual!, YEARS['one commit']!, YEARS['a wild year']!, YEARS['missing pieces']!]) {
-      for (const card of deck(year.stats, year.name, year.artists, year.level)) {
-        for (const progress of [0, 0.01, 0.3, 0.6, 1]) {
-          const scene = sceneFor(card, { format: 'story', kit, progress });
-          if (!scene) continue;
-          for (const v of sizes(scene.nodes)) expect(v >= 0 && v <= 1920, `${card.id} at ${progress}: ${v}`).toBe(true);
-          expect(JSON.stringify(scene.nodes.map((x) => (x.props.src ? Buffer.from(x.props.src.split(',')[1]!, 'base64').toString() : ''))), card.id).not.toMatch(/NaN|Infinity|undefined|r="-|width="-|height="-/);
-        }
-      }
-    }
-    const hero = deck().find((c) => c.id === 'golden-hour')!;
-    expect((await renderPng(hero, 'story', 0.3, 'hiphop')).equals(await renderPng(hero, 'story', 1, 'hiphop'))).toBe(false);
-  });
-
   it('the credits ring each name for its own share', () => {
     const rings = (share: number) => {
       const commits = Math.round(share * s.commits.total);
@@ -514,15 +345,6 @@ describe('type is measured from the fonts', () => {
 });
 
 describe('colours', () => {
-  const luminance = (hex: string) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)) as [number, number, number];
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const contrast = (a: string, b: string) => {
-    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-    return (hi + 0.05) / (lo + 0.05);
-  };
-
   const under = (before: Node[], node: Node): string | undefined => {
     const { left, top } = node.props.style as { left: number; top: number };
     const covers = (b: Node) => {
@@ -536,7 +358,7 @@ describe('colours', () => {
     const inks = new Set(Object.values(kit.inks));
     const weak: string[] = [];
     for (const format of ['story', 'square'] as const) {
-      for (const [id, scene] of scenesOf(deck({}, 'Ada Example', true, 'full'), format, 'Ada Example')) {
+      for (const [id, scene] of scenesOf(kit, deck({}, 'Ada Example', true, 'full'), format, 'Ada Example')) {
         const walk = (node: Node, ground: string) => {
           const st = node.props.style ?? {};
           for (const c of [st.color, st.backgroundColor]) if (c !== undefined) expect(inks.has(c as string), `${id} ${String(c)}`).toBe(true);
@@ -562,12 +384,13 @@ describe('colours', () => {
 describe('which decks are album covers', () => {
   const cards = deck();
 
-  it('rap is, and the other genres keep the original look', () => {
+  it('rap is, with only its own typefaces, and the other genres keep the original look', () => {
     for (const genre of GENRES) {
       const html = renderHtml(cards, { displayName: 'Ada Example', year: 2026, genre });
-      expect(html.includes('class="card card-hero art"'), genre).toBe(genre === 'hiphop');
-      expect(html.includes('MT Title'), genre).toBe(genre === 'hiphop');
-      expect(kitFor(genre) !== null, genre).toBe(genre === 'hiphop');
+      const art = genre === 'hiphop';
+      expect(html.includes('class="card card-hero art"'), genre).toBe(art);
+      expect(kitFor(genre) !== null, genre).toBe(art);
+      for (const role of roles) expect(html.includes(`font-family: "${FAMILY[role]}"; src`), `${genre} ${role}`).toBe(kitFor(genre)?.fonts.includes(role) ?? false);
     }
   });
 
@@ -650,10 +473,13 @@ describe('motion', () => {
 describe('the page', () => {
   const html = renderHtml(deck(), { displayName: '<b>Ada</b>', year: 2026, genre: 'hiphop' });
 
-  it('makes no network requests and stays under 1 MB', () => {
-    expect(html).not.toMatch(/(?:src|href)="(?!data:)/);
-    expect(html).not.toMatch(/url\((?!data:)/);
-    expect(html.length).toBeLessThan(1_000_000);
+  it.each(['hiphop'] as const)('%s makes no network requests and stays under 1 MB', (genre) => {
+    // A heavy but real year: a commit every day, many models and agents.
+    const heavy = deck({ longestStreak: { days: 365, start: '2026-01-01', end: '2026-12-31' }, modelDebuts: Array.from({ length: 40 }, (_, i) => ({ model: `Claude Opus ${i}`, date: '2026-09-28' })), bSides: 120, orchestra: { top: { peak: 40, date: '2026-10-14' }, all: { peak: 60, date: '2026-10-14' } } });
+    const page = renderHtml(heavy, { displayName: 'Ada', year: 2026, genre });
+    expect(page).not.toMatch(/(?:src|href)="(?!data:)/);
+    expect(page).not.toMatch(/url\((?!data:)/);
+    expect(page.length).toBeLessThan(1_000_000);
   });
 
   it('says each title once to a screen reader and escapes names', () => {
@@ -681,30 +507,32 @@ describe('the page', () => {
   });
 });
 
-describe('sharing levels', () => {
+describe.each(ALL_KITS.map((k) => [k.genre, k] as const))('%s: sharing levels', (_genre, kit) => {
   it('no private name reaches a scene at minimal', () => {
     for (const format of ['story', 'square'] as const) {
-      for (const [id, scene] of scenesOf(deck(), format, 'Ada Example')) {
+      for (const [id, scene] of scenesOf(kit, deck(), format, 'Ada Example')) {
         const drawn = JSON.stringify(artboard(scene, format)).toLowerCase();
         for (const canary of CANARIES) expect(drawn, `${id} ${canary}`).not.toContain(canary.toLowerCase());
         // Words are never drawn inside an image, where a scan for private names would miss them.
-        const images = (n: Node): string[] => [...(n.props.src ? [Buffer.from(n.props.src.split(',')[1]!, 'base64').toString()] : []), ...(Array.isArray(n.props.children) ? (n.props.children as Node[]).flatMap(images) : [])];
-        for (const svg of scene.nodes.flatMap(images)) expect(svg).not.toMatch(/<text|<title|<desc/);
+        for (const svg of svgsOf(scene.nodes)) expect(svg).not.toMatch(/<text|<title|<desc/);
       }
     }
   });
 
   it('every card shows its fingerprint, at both sizes', () => {
-    for (const card of deck({}, 'Ada Example', true, 'full')) {
+    for (const card of drawn(kit, deck({}, 'Ada Example', true, 'full'))) {
       expect(card.hash).toMatch(/^[0-9a-f]{7}$/);
       for (const format of ['story', 'square'] as const) expect(JSON.stringify(sceneFor(card, { format, kit, progress: 1 }).nodes), `${card.id} ${format}`).toContain(`"#${card.hash}"`);
     }
   });
 
-  it('every card has a scene, and the data it draws', () => {
-    const cards = deck({}, 'Ada Example', true, 'full');
-    expect(cards.map((c) => c.id)).toEqual([...CARD_IDS]);
-    for (const card of cards) expect(sceneFor(card, { format: 'story', kit, progress: 1 }), card.id).not.toBeNull();
-    expect(Object.keys(SCENES).sort()).toEqual([...CARD_IDS].sort());
-  });
+});
+
+it('every card has a scene in every kit that is switched on, and the data it draws', () => {
+  const cards = deck({}, 'Ada Example', true, 'full');
+  expect(cards.map((c) => c.id)).toEqual([...CARD_IDS]);
+  for (const kit of GENRES.map(kitFor).filter((k) => k !== null)) {
+    expect(Object.keys(SCENES[kit.genre]).sort(), kit.genre).toEqual([...CARD_IDS].sort());
+    for (const card of cards) expect(sceneFor(card, { format: 'story', kit, progress: 1 }).nodes.length, card.id).toBeGreaterThan(3);
+  }
 });

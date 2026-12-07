@@ -1,6 +1,6 @@
 import { countAt } from '../countUp.js';
 import type { Anim, Node } from '../nodes.js';
-import type { Kit } from './kit.js';
+import type { RapKit } from './kit.js';
 import { cutType, FAMILY, inkSpan, textWidth, wrapType, type FontRole } from './type.js';
 
 /**
@@ -61,8 +61,8 @@ const shifted = (node: Node, dx: number, dy: number, style: Record<string, unkno
  * The headline in two inks, the second printed out of register behind the first. `count` counts a
  * number up with `progress`; the size and place are always the finished number's.
  */
-export function offsetText(value: string, size: number, x: number, y: number, o: { color: string; under: string; count?: boolean; progress?: number }): Placed {
-  const t = text(value, 'mega', size, x, y, { color: o.color });
+export function offsetText(value: string, size: number, x: number, y: number, o: { color: string; under: string; count?: boolean; progress?: number; role?: FontRole; align?: TextOptions['align'] }): Placed {
+  const t = text(value, o.role ?? 'mega', size, x, y, { color: o.color, align: o.align });
   const shown = o.count && (o.progress ?? 1) < 1 ? countAt(value, o.progress!) : value;
   const dx = Math.max(5, Math.round(size * 0.028));
   const dy = Math.max(4, Math.round(size * 0.022));
@@ -122,7 +122,7 @@ export function art(svg: string, x: number, y: number, width: number, height: nu
 const svg = (w: number, h: number, body: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 
 /** A loudspeaker cone of diameter `d`; `lit` rings it in the given ink. */
-export function cone(d: number, x: number, y: number, kit: Kit, lit?: string): Node {
+export function cone(d: number, x: number, y: number, kit: RapKit, lit?: string): Node {
   const i = kit.inks;
   const ring = (r: number, fill: string) => `<circle cx="100" cy="100" r="${r}" fill="${fill}"/>`;
   const body = ring(100, i.black) + ring(94, lit ?? i.rim) + ring(84, i.black) + ring(74, i.cone) + ring(56, i.well) + ring(34, i.black) + ring(26, i.rim) + ring(20, i.cone);
@@ -177,7 +177,7 @@ export function glow(cx: number, cy: number, rx: number, ry: number, color: stri
 }
 
 /** A car rim, spokes turned by `progress`. Decoration only. */
-export function rim(d: number, x: number, y: number, kit: Kit): Node[] {
+export function rim(d: number, x: number, y: number, kit: RapKit): Node[] {
   const i = kit.inks;
   const bolts = Array.from({ length: 12 }, (_, k) => {
     const a = (k * Math.PI) / 6;
@@ -200,7 +200,7 @@ export function ringArc(c: number, r: number, width: number, share: number, colo
 }
 
 /** A record: grooves, two glints of light, a label and the spindle hole. `rings` is drawn over the grooves, on a 1000-wide disc. */
-export function vinyl(d: number, x: number, y: number, kit: Kit, o: { label: string; labelSize?: number; rings?: string; plain?: boolean }): Node[] {
+export function vinyl(d: number, x: number, y: number, kit: RapKit, o: { label: string; labelSize?: number; rings?: string; plain?: boolean }): Node[] {
   const i = kit.inks;
   const r = o.labelSize ?? 190;
   let grooves = '';
