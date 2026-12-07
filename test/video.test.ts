@@ -78,7 +78,7 @@ describe('charts drawn partway, for motion frames', () => {
 
   it('covers every kind of chart in the deck', () => {
     expect(new Set(visuals.map(([, v]) => v.kind))).toEqual(
-      new Set(['bars', 'clock', 'dots', 'invoice', 'meters', 'notes', 'poster', 'split', 'stacked', 'timeline', 'waveform']),
+      new Set(['bars', 'clock', 'dots', 'invoice', 'meters', 'notes', 'poster', 'split', 'stacked', 'timeline']),
     );
   });
 

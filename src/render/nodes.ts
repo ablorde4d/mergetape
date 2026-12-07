@@ -10,8 +10,8 @@ export type Node = {
   props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; anim?: Anim; children?: Child[] | Child };
 };
 
-/** The page's motions: bars grow up/down, fills grow right, bars sweep in, dots pop, rows fade in, stamps slam in. */
-export type Anim = 'grow' | 'grow-down' | 'fill' | 'sweep' | 'pop' | 'fade' | 'stamp';
+/** The page's motions: bars grow up, fills grow right, bars sweep in, dots pop, rows fade in, stamps slam in. */
+export type Anim = 'grow' | 'fill' | 'sweep' | 'pop' | 'fade' | 'stamp';
 export const animated = (anim: Anim, node: Node): Node => ({ ...node, props: { ...node.props, anim } });
 
 export const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });
