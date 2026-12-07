@@ -17,6 +17,14 @@ export function comeOn(area: Area, marks: string[], o: { mix?: boolean; layers?:
   });
 }
 
+/**
+ * Names a mark for the tests and says how long it was drawn. Kits that share facts.ts use the same names, so one set of
+ * tests holds them all to true scales.
+ */
+export const mark = (kind: string, size?: number) => `class="${kind}"${size === undefined ? '' : ` data-h="${r1(size)}"`}`;
+/** A bar's length on a true scale. Anything above zero is at least a hairline. */
+export const scaled = (value: number, peak: number, room: number, progress = 1) => (value > 0 && peak > 0 ? Math.max(2, (room * value * Math.min(1, progress)) / peak) : 0);
+
 /** Lays `count` things of `w`×`h` proportions out as large as fits, rows centred. Returns each one's centre. */
 export function pack(count: number, area: { width: number; height: number }, tall: number, max: number) {
   const cell = (c: number) => Math.min(area.width / c, area.height / Math.ceil(count / c) / tall, max);

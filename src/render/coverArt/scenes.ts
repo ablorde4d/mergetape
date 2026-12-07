@@ -248,26 +248,30 @@ function rapDivider(side: Side, cards: Card[], kit: RapKit): Scene {
   };
 }
 
-const RAP_SCENES: Partial<Record<CardId, (card: Card, input: SceneInput) => Scene>> = { hero: single, ...SIDE_A, ...SIDE_B, musician: mostLike, 'liner-sheet': blockParty };
-
-/** Every kit's scene for every card. */
-export const SCENES = { hiphop: RAP_SCENES, rnb: RNB_SCENES, jazz: JAZZ_SCENES };
-
-type Drawn = { format: Format; progress: number };
-export const sceneFor = (card: Card, { kit, ...o }: Drawn & { kit: Kit }): Scene => {
-  if (!SCENES[kit.genre][card.id] || !card.data || !card.place) throw new Error(`The ${card.id} card was not built for Cover Art`);
-  if (kit.genre === 'rnb') return RNB_SCENES[card.id]!(card, { ...o, kit });
-  if (kit.genre === 'jazz') return JAZZ_SCENES[card.id]!(card, { ...o, kit });
-  return RAP_SCENES[card.id]!(card, { ...o, kit });
-};
-
 type Meta = { displayName: string; year: number };
-export const coverScene = (cards: Card[], meta: Meta, { kit, progress }: { kit: Kit; progress: number }): Scene => {
-  if (kit.genre === 'rnb') return rnbCover(cards, meta, { kit, progress });
-  return kit.genre === 'jazz' ? jazzCover(cards, meta, { kit, progress }) : rapCover(cards, meta, { kit, progress });
+/** How one kit draws everything. */
+type Look<K extends Kit> = {
+  cards: Partial<Record<CardId, (card: Card, input: { format: Format; kit: K; progress: number }) => Scene>>;
+  cover: (cards: Card[], meta: Meta, input: { kit: K; progress: number }) => Scene;
+  divider: (side: Side, cards: Card[], kit: K) => Scene;
 };
+const LOOKS: { [G in Kit['genre']]: Look<Extract<Kit, { genre: G }>> } = {
+  hiphop: { cards: { hero: single, ...SIDE_A, ...SIDE_B, musician: mostLike, 'liner-sheet': blockParty }, cover: rapCover, divider: rapDivider },
+  rnb: { cards: RNB_SCENES, cover: rnbCover, divider: rnbDivider },
+  jazz: { cards: JAZZ_SCENES, cover: jazzCover, divider: jazzDivider },
+};
+// A kit's look takes that kit: TypeScript can't follow the pair through the lookup.
+const lookOf = (kit: Kit) => LOOKS[kit.genre] as unknown as Look<Kit>;
+/** The cards a kit has a scene for. */
+export const scenesIn = (kit: Kit) => Object.keys(LOOKS[kit.genre].cards) as CardId[];
 
-export const dividerScene = (side: Side, cards: Card[], kit: Kit): Scene => (kit.genre === 'rnb' ? rnbDivider(side, cards, kit) : kit.genre === 'jazz' ? jazzDivider(side, cards, kit) : rapDivider(side, cards, kit));
+export const sceneFor = (card: Card, input: { format: Format; kit: Kit; progress: number }): Scene => {
+  const draw = lookOf(input.kit).cards[card.id];
+  if (!draw || !card.data || !card.place) throw new Error(`The ${card.id} card was not built for Cover Art`);
+  return draw(card, input);
+};
+export const coverScene = (cards: Card[], meta: Meta, input: { kit: Kit; progress: number }): Scene => lookOf(input.kit).cover(cards, meta, input);
+export const dividerScene = (side: Side, cards: Card[], kit: Kit): Scene => lookOf(kit).divider(side, cards, kit);
 
 /**
  * The artboard itself: the scene's nodes on its ground, partway in for a frame of the video. An image ends at its own

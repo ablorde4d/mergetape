@@ -4,7 +4,7 @@ import { expect } from 'vitest';
 import { buildCards, type Card } from '../../src/cards.js';
 import type { Kit } from '../../src/render/coverArt/kit.js';
 import { MIN_TEXT } from '../../src/render/coverArt/parts.js';
-import { ARTBOARD, coverScene, dividerScene, sceneFor, SCENES, type Format, type Scene } from '../../src/render/coverArt/scenes.js';
+import { ARTBOARD, coverScene, dividerScene, sceneFor, scenesIn, type Format, type Scene } from '../../src/render/coverArt/scenes.js';
 import { assetUrl, FAMILY, FONT_FILE, type FontRole } from '../../src/render/coverArt/type.js';
 import type { Node } from '../../src/render/nodes.js';
 import { filterStats } from '../../src/share.js';
@@ -56,6 +56,18 @@ export const YEARS: Record<string, { stats?: Partial<YearStats>; name?: string; 
       bandGuests: Array.from({ length: 5 }, (_, i) => ({ agent: `An agent with quite a long name ${i}`, sessions: 9999 })),
       magnumOpus: { ...s.magnumOpus!, title: 'Rebuild the whole checkout flow from the ground up without anybody ever noticing a thing, part two of seven', commits: 123_456, weeks: 52, weekly: Array.from({ length: 53 }, (_, i) => (i * 7919) % 400) },
       agentCommits: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'].map((agent, i) => ({ agent, commits: 9000 - i })), agentsCredited: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'],
+    },
+  },
+  // Every hour busy, midnight too, and one project outweighing the rest: the shapes a quiet year hides.
+  'round the clock': {
+    stats: {
+      hourly: [80, 62, 40, 20, 8, 5, 4, 3, 12, 45, 70, 85, 100, 94, 96, 90, 95, 98, 99, 97, 96, 94, 92, 90], goldenHour: { hour: 12, commits: 100 }, nightOwl: { commits: 210, pct: 13 }, longestStreak: { days: 300, start: '2026-01-31', end: '2026-11-26' },
+      biggestWeek: [12, 180, 590, 600, 175, 150, 170].map((commits, i) => ({ date: `2026-03-${String(7 + i).padStart(2, '0')}`, commits })), biggestDay: { date: '2026-03-10', commits: 600 },
+      genre: [{ prefix: 'fix', pct: 44 }, { prefix: 'test', pct: 24 }, { prefix: 'feat', pct: 13 }, { prefix: 'docs', pct: 9 }], lines: { written: 900_000, deleted: 40_000 }, studioTime: { topHours: 30_000, allHours: 41_000 },
+      agentSessions: { ...s.agentSessions!, hours: 6400 }, daysElapsed: 340, orchestra: { top: { peak: 34, date: '2026-10-14' }, all: { peak: 47, date: '2026-10-20' } }, bSides: 270,
+      modelDebuts: Array.from({ length: 35 }, (_, i) => ({ model: ['Claude Opus', 'GPT-6', 'Gemini', 'Kimi K'][i % 4]! + ` ${i}`, date: '2026-09-28' })),
+      bandRoles: ['Claude', 'Codex', 'Gemini', 'Cursor'].map((agent, i) => ({ ...s.bandRoles[0]!, agent, shares: { plan: i * 11, build: 15 + i, fix: 40 - i * 9, review: 61 - i * 20, test: i * 25 } })),
+      magnumOpus: { ...s.magnumOpus!, weekly: [1, 0, 0, 4, 8, 9, 2, 2, 12, 18, 33, 32, 70, 78, 2], weeks: 15 },
     },
   },
   'missing pieces': {
@@ -143,7 +155,7 @@ export async function inkOf(scene: Scene, format: Format): Promise<Ink[]> {
 }
 
 /** The cards a kit has a scene for, in deck order. */
-export const drawn = (kit: Kit, cards: Card[]) => cards.filter((c) => SCENES[kit.genre][c.id]);
+export const drawn = (kit: Kit, cards: Card[]) => cards.filter((c) => scenesIn(kit).includes(c.id));
 export const scenesOf = (kit: Kit, cards: Card[], format: Format, name: string): [string, Scene][] => [
   ...drawn(kit, cards).map((c): [string, Scene] => [c.id, sceneFor(c, { format, kit, progress: 1 })]),
   ...(format === 'story' ? ([['cover', coverScene(cards, { displayName: name, year: 2026 }, { kit, progress: 1 })], ...(['A', 'B', 'bonus'] as const).map((side) => [`side ${side}`, dividerScene(side, cards, kit)])] as [string, Scene][]) : []),

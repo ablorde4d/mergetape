@@ -17,7 +17,7 @@ describe.each(ALL_KITS.filter((k) => k.genre !== 'hiphop').map((k) => [k.genre, 
     return (x: number, y: number) => { const i = (Math.round(y) * width + Math.round(x)) * 4; return `#${[0, 1, 2].map((k) => pixels[i + k]!.toString(16).padStart(2, '0')).join('')}`; };
   };
 
-  for (const year of ['usual', 'a wild year', 'missing pieces']) {
+  for (const year of ['usual', 'a wild year', 'round the clock', 'missing pieces']) {
     for (const format of ['story', 'square'] as const) {
       it(`${year}, ${format}: at least 4.5:1, or 3:1 for headlines`, async () => {
         const { stats, level } = YEARS[year]!;

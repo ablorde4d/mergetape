@@ -6,7 +6,7 @@ import { MUSICIANS } from '../src/musicians.js';
 import { ALL_KITS, kitFor, type RapKit } from '../src/render/coverArt/kit.js';
 import { inMotion } from '../src/render/coverArt/motion.js';
 import { MIN_TEXT } from '../src/render/coverArt/parts.js';
-import { artboard, coverScene, sceneFor, SCENES, type Format } from '../src/render/coverArt/scenes.js';
+import { artboard, coverScene, sceneFor, scenesIn, type Format } from '../src/render/coverArt/scenes.js';
 import { cutType, FAMILY, inkSpan, textWidth, wrapType } from '../src/render/coverArt/type.js';
 import { shareOut } from '../src/render/coverArt/words.js';
 import { renderHtml } from '../src/render/html.js';
@@ -55,7 +55,7 @@ describe.each(ALL_KITS.map((k) => [k.genre, k] as const))('%s: every scene, at b
 
   it('every scene draws partway in, with no size below zero and nothing past its finished size', () => {
     const sizes = (nodes: Node[]): number[] => nodes.flatMap((x) => [x.props.style?.width, x.props.style?.height, ...(Array.isArray(x.props.children) ? sizes(x.props.children as Node[]) : [])].filter((v): v is number => typeof v === 'number'));
-    for (const year of [YEARS.usual!, YEARS['one commit']!, YEARS['a wild year']!, YEARS['missing pieces']!]) {
+    for (const year of [YEARS.usual!, YEARS['one commit']!, YEARS['a wild year']!, YEARS['round the clock']!, YEARS['missing pieces']!]) {
       for (const card of drawn(kit, deck(year.stats, year.name, year.artists, year.level))) {
         for (const progress of [0, 0.01, 0.3, 0.6, 1]) {
           const scene = sceneFor(card, { format: 'story', kit, progress });
@@ -398,10 +398,10 @@ describe('colours', () => {
 describe('which decks are album covers', () => {
   const cards = deck();
 
-  it('rap, R&B and jazz are, each with only its own typefaces, and the other genres keep the original look', () => {
+  it('genres with a kit are, each with only its own typefaces, and the other genres keep the original look', () => {
     for (const genre of GENRES) {
       const html = renderHtml(cards, { displayName: 'Ada Example', year: 2026, genre });
-      const art = genre === 'hiphop' || genre === 'rnb' || genre === 'jazz';
+      const art = genre !== 'mixed' && ALL_KITS.some((k) => k.genre === genre);
       expect(html.includes('class="card card-hero art"'), genre).toBe(art);
       expect(kitFor(genre) !== null, genre).toBe(art);
       for (const role of roles) expect(html.includes(`font-family: "${FAMILY[role]}"; src`), `${genre} ${role}`).toBe(kitFor(genre)?.fonts.includes(role) ?? false);
@@ -480,14 +480,14 @@ describe('motion', () => {
     const first = plan[0]!.shot.progress!;
     const opening = artboard(coverScene(cards, { displayName: 'Ada', year: 2026 }, { kit, progress: first }), 'story', first);
     expect(tagged(opening, 'rise')[0]!.props.style!.opacity).toBe(1);
-    expect(planVideo(cards, 'classical').some((f) => f.shot.kind === 'divider')).toBe(false);
+    expect(planVideo(cards, 'mixed').some((f) => f.shot.kind === 'divider')).toBe(false);
   });
 });
 
 describe('the page', () => {
   const html = renderHtml(deck(), { displayName: '<b>Ada</b>', year: 2026, genre: 'hiphop' });
 
-  it.each(['hiphop', 'rnb', 'jazz'] as const)('%s makes no network requests and stays under 1 MB', (genre) => {
+  it.each(ALL_KITS.map((k) => k.genre))('%s makes no network requests and stays under 1 MB', (genre) => {
     // A heavy but real year: a commit every day, many models and agents.
     const heavy = deck({ longestStreak: { days: 365, start: '2026-01-01', end: '2026-12-31' }, modelDebuts: Array.from({ length: 40 }, (_, i) => ({ model: `Claude Opus ${i}`, date: '2026-09-28' })), bSides: 120, orchestra: { top: { peak: 40, date: '2026-10-14' }, all: { peak: 60, date: '2026-10-14' } } });
     const page = renderHtml(heavy, { displayName: 'Ada', year: 2026, genre });
@@ -546,7 +546,7 @@ it('every card has a scene in every kit that is switched on, and the data it dra
   const cards = deck({}, 'Ada Example', true, 'full');
   expect(cards.map((c) => c.id)).toEqual([...CARD_IDS]);
   for (const kit of GENRES.map(kitFor).filter((k) => k !== null)) {
-    expect(Object.keys(SCENES[kit.genre]).sort(), kit.genre).toEqual([...CARD_IDS].sort());
+    expect(scenesIn(kit).sort(), kit.genre).toEqual([...CARD_IDS].sort());
     for (const card of cards) expect(sceneFor(card, { format: 'story', kit, progress: 1 }).nodes.length, card.id).toBeGreaterThan(3);
   }
 });
