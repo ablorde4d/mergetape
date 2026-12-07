@@ -129,11 +129,10 @@ Thirty-one archetypes, matched by a fixed rule table: no AI model, just your num
 at once and you're **The Conductor**. Hold an unbroken 90-day streak? **The Marathon Runner**. Let agents
 and schedules run 30% of your hours without you typing a word? **The Hit Factory**.
 
-`--genre` picks the **artists** you can match and the **artwork**. In hip-hop (the default), R&B, jazz, rock and
-classical every card is its own album cover, drawn from your numbers: speakers, cassettes and graffiti; roses, gold chains and a city at
-night; flat color blocks and slab type, like a 1950s record sleeve; a photocopied gig flyer with cut-out letters; or an
-engraved concert program. The other genres have a colour theme and an emblem around simpler charts, and `--genre mixed` is the
-plain liner-notes look with artists from every genre. Pass `--no-artists` for archetypes only. Artists are
+`--genre` picks the **artists** you can match and the **artwork**. In every genre, hip-hop by default, every card
+is its own album cover, drawn from your numbers: speakers, cassettes and graffiti; roses, gold chains and a city at
+night; flat color blocks and slab type, like a 1950s record sleeve; a photocopied gig flyer with cut-out letters; an
+engraved concert program; or a techno poster with its title up the side. `--genre mixed` is a plain liner-notes look with artists from every genre. Pass `--no-artists` for archetypes only. Artists are
 named for fun, with no images or logos; nothing here implies that any artist knows of or endorses mergetape.
 
 | `--genre` | Artwork | The Conductor | The Marathon Runner | The Hit Factory |
@@ -143,7 +142,7 @@ named for fun, with no images or logos; nothing here implies that any artist kno
 | `jazz` | An album cover for every card | Duke Ellington | Keith Jarrett | Rudy Van Gelder |
 | `classical` | An album cover for every card | Leonard Bernstein | Beethoven | Vivaldi |
 | `rock` | An album cover for every card | George Martin | Tom Petty | Trent Reznor |
-| `electronic` | Obsidian synth · oscilloscope | Jean-Michel Jarre | Carl Cox | Skrillex |
+| `electronic` | An album cover for every card | Jean-Michel Jarre | Carl Cox | Skrillex |
 
 <div align="center">
 
@@ -164,8 +163,12 @@ named for fun, with no images or logos; nothing here implies that any artist kno
 <img src="docs/examples/classical-hero-square.png" alt="Overture: 15,400 commits, over an organ with a pipe for each month" width="260">
 <img src="docs/examples/classical-orchestra-square.png" alt="Tutti: 9 agents at once as gold chairs in an orchestra, and open ones up to the peak with subagents" width="260">
 <img src="docs/examples/classical-hours-with-square.png" alt="The Palace Lights: 24 windows, lit for the hours of the average day" width="260">
+<br>
+<img src="docs/examples/electronic-hero-square.png" alt="The Signal: 15,400 commits, under a level meter for each month" width="260">
+<img src="docs/examples/electronic-night-owl-square.png" alt="Afterhours: 900 commits after midnight, with a pulse for every hour of the day" width="260">
+<img src="docs/examples/electronic-hours-with-square.png" alt="Uptime: 24 segments, lit for the hours of the average day" width="260">
 
-<sub>The same made-up year with `--genre rnb`, `jazz`, `rock` and `classical`, one to a row.</sub>
+<sub>The same made-up year with `--genre rnb`, `jazz`, `rock`, `classical` and `electronic`, one to a row.</sub>
 
 </div>
 
@@ -934,5 +937,7 @@ MIT. Bundled fonts: Yellowtail, Permanent Marker and Special Elite, under the Ap
 ([`assets/OFL-BodoniModa.txt`](assets/OFL-BodoniModa.txt)), Syne ([`assets/OFL-Syne.txt`](assets/OFL-Syne.txt)), a cut-down
 Alfa Slab One, renamed Mergetape Slab ([`assets/OFL-AlfaSlabOne.txt`](assets/OFL-AlfaSlabOne.txt)), Cinzel ([`assets/OFL-Cinzel.txt`](assets/OFL-Cinzel.txt)),
 Cormorant Garamond ([`assets/OFL-CormorantGaramond.txt`](assets/OFL-CormorantGaramond.txt)), a cut-down Playfair Display,
-renamed Mergetape Figures ([`assets/OFL-PlayfairDisplay.txt`](assets/OFL-PlayfairDisplay.txt)), and Inter, used for symbols the others
+renamed Mergetape Figures ([`assets/OFL-PlayfairDisplay.txt`](assets/OFL-PlayfairDisplay.txt)), Unbounded
+([`assets/OFL-Unbounded.txt`](assets/OFL-Unbounded.txt)), Space Grotesk ([`assets/OFL-SpaceGrotesk.txt`](assets/OFL-SpaceGrotesk.txt))
+and Inter, used for symbols the others
 lack ([`assets/OFL.txt`](assets/OFL.txt)).

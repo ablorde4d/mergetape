@@ -33,6 +33,8 @@ FONTS = {
     "capitals": ("Cinzel-Bold.woff", "ofl/cinzel/Cinzel%5Bwght%5D.ttf", {"wght": 700}),
     "figures": ("MergetapeFigures-ExtraBold.woff", "ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf", {"wght": 800}),
     "garamond": ("CormorantGaramond-BoldItalic.woff", "ofl/cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf", {"wght": 700}),
+    "wideset": ("Unbounded-Black.woff", "ofl/unbounded/Unbounded%5Bwght%5D.ttf", {"wght": 900}),
+    "grotesk": ("SpaceGrotesk-Bold.woff", "ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf", {"wght": 700}),
     "voice": ("InstrumentSerif-Italic.woff", "ofl/instrumentserif/InstrumentSerif-Italic.ttf", None),
 }
 # JetBrains Mono Bold is already bundled; only its measurements are needed.

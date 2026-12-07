@@ -5,7 +5,7 @@ import { countAt, countParts, countsUp } from './countUp.js';
 import { asSleeve, kitFor, type SleeveGenre } from './coverArt/kit.js';
 import { cardSection, coverArtCss, coverSection, dividerSection } from './coverArt/page.js';
 import { toHtml } from './nodes.js';
-import { backdropSvg, badgeColors, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type EmblemData, type Theme } from './theme.js';
+import { badgeColors, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type EmblemData, type Theme } from './theme.js';
 import { visualNode } from './visuals.js';
 
 /** How long each slide plays: cards, then the cover and side breaks; and the count-up. */
@@ -115,11 +115,7 @@ const SCRIPT = `(() => {
 })();`;
 
 /** Motion CSS for the active genre's emblem (only emitted inside prefers-reduced-motion: no-preference). */
-function emblemMotionCss(genre: SleeveGenre): string {
-  if (genre === 'mixed') return '  section.on .vinyl svg { animation: spin 7s linear infinite; }\n';
-  if (genre === 'electronic') return '  section.on .vinyl .strobe { transform-box: fill-box; transform-origin: center; animation: spin 24s linear infinite; }\n';
-  return '';
-}
+const EMBLEM_MOTION = '  section.on .vinyl svg { animation: spin 7s linear infinite; }\n';
 
 /**
  * Motion, only when the system allows it. Pieces start hidden only while their slide plays, so the
@@ -138,7 +134,7 @@ const motionCss = (genre: Genre) => `@media (prefers-reduced-motion: no-preferen
   section.on.flip { animation: flipIn .42s cubic-bezier(.2,.8,.2,1); }
   section.cover.play h1 { animation: sweep 1.1s cubic-bezier(.2,.8,.2,1) both; }
   section.cover.play .artist { animation: fade .6s ease-out .6s both; }
-${kitFor(genre) ? '' : emblemMotionCss(asSleeve(genre))}  body.paused section * { animation-play-state: paused !important; }
+${kitFor(genre) ? '' : EMBLEM_MOTION}  body.paused section * { animation-play-state: paused !important; }
   @keyframes grow { from { transform: scaleY(0); } }
   @keyframes fill { from { transform: scaleX(0); } }
   @keyframes sweep { from { clip-path: inset(0 100% 0 0); } }
@@ -149,7 +145,6 @@ ${kitFor(genre) ? '' : emblemMotionCss(asSleeve(genre))}  body.paused section * 
   @keyframes ghost { from { opacity: 0; transform: translateX(3vw); } }
   @keyframes flipIn { from { opacity: 0; transform: scale(1.03); } to { opacity: 1; transform: none; } }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes sway { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(2.5deg); } }
 }
 @media (prefers-reduced-motion: reduce) { .hint-motion { display: none; } }
 @media (prefers-reduced-motion: no-preference) { .hint-still { display: none; } }`;
@@ -202,13 +197,13 @@ function hypeBadgeHtml(b: HypeBadge): string {
   return `<div class="hype-sticker" aria-hidden="true"><div class="hype-top">${esc(b.top)}</div><div class="hype-big">${esc(b.big)}</div><div class="hype-sub">${esc(b.sub)}</div></div>`;
 }
 
-function cardHtml(c: Card, t: Theme, vars: Record<string, string>, backdrop: string): string {
+function cardHtml(c: Card, t: Theme, vars: Record<string, string>): string {
   const emblem = c.id === 'hero' || c.id === 'back-cover' ? emblemDiv(asSleeve(t.genre), c.emblem) : '';
   const isPoster = c.visual?.kind === 'poster';
   const ghost = c.ghost ? `<div class="ghost" aria-hidden="true">${esc(c.ghost)}</div>` : '';
   const badge = c.badge ? hypeBadgeHtml(c.badge) : '';
   return `<section class="card card-${c.id}${c.flip ? ' flip' : ''}${isPoster ? ' poster' : ''}" aria-label="${esc(c.label)}">
-  ${c.flip ? '' : backdrop}${ghost}${emblem}${badge}<header><span>${esc(c.label)}</span><span>${esc(c.tag)}</span></header>
+  ${ghost}${emblem}${badge}<header><span>${esc(c.label)}</span><span>${esc(c.tag)}</span></header>
   ${isPoster ? '' : `<p class="cmd">${esc(c.command)}</p>`}
   <div class="body">
     ${isPoster
@@ -224,12 +219,12 @@ function cardHtml(c: Card, t: Theme, vars: Record<string, string>, backdrop: str
 }
 
 /** The front cover: the first slide, before side A, like the sleeve of the album. */
-function coverHtml(cards: Card[], meta: { displayName: string; year: number }, t: Theme, backdrop: string): string {
+function coverHtml(cards: Card[], meta: { displayName: string; year: number }, t: Theme): string {
   const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
   const sides = [...new Set(cards.map((c) => c.side))].map((sd) => esc(SIDE_TITLES[sd])).join(' · ');
   const emblemData = cards.find((c) => c.emblem)?.emblem;
   const cat = `CAT. MT-${String(meta.year).slice(-2)}-${t.catalogCode}`;
-  return `<section class="cover" aria-label="Front cover">${backdrop}${emblemDiv(asSleeve(t.genre), emblemData)}
+  return `<section class="cover" aria-label="Front cover">${emblemDiv(asSleeve(t.genre), emblemData)}
   <header><span>MERGETAPE</span><span>${esc(cat)} · ${meta.year}</span></header>
   <div class="body"><p class="cmd">$ mergetape --year ${meta.year}</p><h1>${esc(`MERGETAPE '${String(meta.year).slice(-2)}`)}</h1>
   <p class="artist">${esc(meta.displayName)}</p><p class="caption">${esc(feat)}</p><p class="sides">${sides}</p></div>
@@ -242,16 +237,14 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
   const kit = kitFor(genre);
   const t = themeFor(genre);
   const vars = colorVars(t);
-  const bg = kit ? null : backdropSvg(asSleeve(genre), 1080, 1080);
-  const backdrop = bg ? `<div class="backdrop" aria-hidden="true">${bg}</div>` : '';
-  const slides: string[] = cards.length ? [kit ? coverSection(cards, meta, kit) : coverHtml(cards, meta, t, backdrop)] : [];
+  const slides: string[] = cards.length ? [kit ? coverSection(cards, meta, kit) : coverHtml(cards, meta, t)] : [];
   let side: Side | null = null;
   for (const c of cards) {
     if (c.side !== side) {
       side = c.side;
-      slides.push(kit ? dividerSection(side, cards, kit) : `<section class="break" aria-label="${esc(SIDE_TITLES[side])}">${backdrop}<p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
+      slides.push(kit ? dividerSection(side, cards, kit) : `<section class="break" aria-label="${esc(SIDE_TITLES[side])}"><p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
     }
-    slides.push(kit ? cardSection(c, kit) : cardHtml(c, t, vars, backdrop));
+    slides.push(kit ? cardSection(c, kit) : cardHtml(c, t, vars));
   }
   const segs = slides.map(() => '<span class="seg"></span>').join('');
   const empty = cards.length
@@ -306,8 +299,6 @@ header { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11px, 1.4vw, 14px) var(--mono); color: var(--brown);
   border-top: 2px solid var(--rule); padding-top: .8em; position: relative; }
 .hash { color: var(--accent); }
-.backdrop { position: absolute; inset: 0; pointer-events: none; }
-.backdrop svg { width: 100%; height: 100%; display: block; }
 .vinyl { position: absolute; ${kit ? '' : emblemHtmlCss(asSleeve(genre))} }
 .vinyl svg { width: 100%; height: 100%; display: block; }
 .card-hero footer, .card-back-cover footer { margin-right: 40vmin; }

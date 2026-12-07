@@ -35,7 +35,13 @@ export type ClassicalKit = {
   /** An engraved concert program. `gilt` is for lines and shapes; `bronze` is the same ink dark enough to read as type on ivory. */
   inks: { ink: string; ivory: string; burgundy: string; navy: string; green: string; gilt: string; bronze: string; pale: string };
 };
-export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit;
+export type ElectronicKit = {
+  genre: 'electronic';
+  fonts: FontRole[];
+  /** A warehouse poster: one flat colour, black, and a signal on it. */
+  inks: { black: string; white: string; lime: string; blue: string; silver: string; coral: string };
+};
+export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit;
 
 const RAP: RapKit = {
   genre: 'hiphop', fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
@@ -72,10 +78,15 @@ const CLASSICAL: ClassicalKit = {
   inks: { ink: '#1f1a24', ivory: '#f5edda', burgundy: '#651425', navy: '#1a2847', green: '#24463a', gilt: '#d0a856', bronze: '#76541a', pale: '#e0d3b6' },
 };
 
+const ELECTRONIC: ElectronicKit = {
+  genre: 'electronic', fonts: ['wideset', 'grotesk', 'mono'],
+  inks: { black: '#0b0b0f', white: '#f6f7f8', lime: '#c9fb1e', blue: '#2a2cf0', silver: '#cfd3da', coral: '#ff5a3c' },
+};
+
 /** Every kit. The tests draw them all, including one that isn't switched on yet. */
-export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL];
+export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC];
 /** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
-const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL } satisfies Partial<Record<Genre, Kit>>;
+const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC } satisfies Partial<Record<Genre, Kit>>;
 export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
 
 /** The kit a genre is drawn with, or null for the original look. */
