@@ -5,7 +5,7 @@ import { MUSICIANS } from './musicians.js';
  * the matching sleeve theme, and genre-fitting archetype names where needed. `mixed` keeps the
  * original cross-genre artists.
  */
-export const GENRES = ['mixed', 'hiphop', 'rnb', 'jazz', 'classical', 'rock', 'electronic'] as const;
+export const GENRES = ['mixed', 'hiphop', 'rnb', 'jazz', 'classical', 'rock', 'electronic', 'metal'] as const;
 export type Genre = (typeof GENRES)[number];
 /** The genre when nobody picks one: its cards are drawn as album covers. `mixed` is the original liner-notes look. */
 export const DEFAULT_GENRE: Genre = 'hiphop';
@@ -18,6 +18,7 @@ const ALIASES: Record<string, Genre> = {
   classical: 'classical',
   rock: 'rock', punk: 'rock',
   electronic: 'electronic', edm: 'electronic', house: 'electronic', techno: 'electronic',
+  metal: 'metal', 'heavy-metal': 'metal', heavy: 'metal', 'black-metal': 'metal', 'death-metal': 'metal', thrash: 'metal', doom: 'metal',
 };
 
 /** "rap,R&B, jazz" → ['hiphop', 'rnb', 'jazz']; unknown names throw with the list of valid ones. */
@@ -27,7 +28,7 @@ export function parseGenres(raw: string[]): Genre[] {
     const name = part.trim().toLowerCase();
     if (!name) continue;
     const g = ALIASES[name];
-    if (!g) throw new Error(`Unknown genre "${part.trim()}": use any of ${GENRES.join(', ')} (rap, r&b and edm work too)`);
+    if (!g) throw new Error(`Unknown genre "${part.trim()}": use any of ${GENRES.join(', ')} (rap, r&b, edm and black-metal work too)`);
     if (!out.includes(g)) out.push(g);
   }
   return out;
@@ -44,6 +45,7 @@ export const ARCHETYPE_NAMES: Partial<Record<Exclude<Genre, 'mixed'>, Record<str
   classical: { punk: 'The Allegro Prodigy', mixtape: 'The Chamber Prolific' },
   rock: { punk: 'The Three-Chord Punk', mixtape: 'The Garage Tape Machine' },
   electronic: { punk: 'The High-BPM Raver', mixtape: 'The White-Label Machine' },
+  metal: { punk: 'The Blast-Beat Grinder', mixtape: 'The Demo-Tape Machine' },
 };
 
 /** Archetype display name for `id` in `genre`, falling back to the default archetype title. */
@@ -119,5 +121,15 @@ export const ARTISTS: Record<Exclude<Genre, 'mixed'>, Record<string, string>> = 
     hitmaker: 'David Guetta', houseband: 'LCD Soundsystem', virtuoso: 'Squarepusher', remixer: 'The Avalanches',
     polyglot: 'Floating Points', touring: 'Tiësto', concept: 'Justice', mastering: 'Richie Hawtin',
     vault: 'SOPHIE', mixtape: 'Flume',
+  },
+  metal: {
+    surprise: 'Avenged Sevenfold', ambient: 'Earth', chameleon: 'Ulver', perfectionist: 'Metallica', punk: 'Napalm Death',
+    looper: 'Russian Circles', songwriter: 'Carcass', weekend: 'Darkthrone', duo: 'Godflesh', conductor: 'Septicflesh',
+    prolific: 'Bathory', rework: 'Dimmu Borgir', night: 'Type O Negative', steady: 'Cannibal Corpse',
+    factory: 'Meshuggah', freestyle: 'Black Sabbath', arranger: 'Necrophagist', loyal: 'Iron Maiden',
+    earlybird: 'Mastodon', marathon: 'Motörhead', encore: 'Slayer',
+    hitmaker: 'Ghost', houseband: 'Sunn O)))', virtuoso: 'George Kollias', remixer: 'Fear Factory',
+    polyglot: 'Ihsahn', touring: 'Attila Csihar', concept: 'King Diamond', mastering: 'Peter Tägtgren',
+    vault: 'Chuck Schuldiner', mixtape: 'Venom',
   },
 };

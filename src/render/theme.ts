@@ -176,6 +176,24 @@ export const THEMES: Record<Genre, Theme> = {
     flipTrack: 'rgba(13,17,23,0.18)',
     darkOverride: null,
   },
+  metal: {
+    genre: 'metal',
+    catalogCode: 'HM',
+    paper: '#0b0a0a',
+    ink: '#ece6d6',
+    brown: '#8f8a80',
+    rule: '#2e2b29',
+    accent: '#e0201c',
+    scope: '#a6abb3',
+    blue: '#9e0f16',
+    shades: ['#1a1716', '#3b1012', '#6a0c12', '#9e0f16', '#e0201c'],
+    tickWord: 'red',
+    flipInk: '#0b0a0a',
+    flipMuted: '#2a1214',
+    flipRule: 'rgba(11,10,10,0.28)',
+    flipTrack: 'rgba(11,10,10,0.18)',
+    darkOverride: null,
+  },
 };
 
 /** The `mixed` A×C look: liner notes written in git. Shared by the PNG cards and the HTML page. */
