@@ -7,6 +7,9 @@ export const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'J
 export const HOURS_A_YEAR = 8766;
 /** Whole hours, but a few minutes are never "0". */
 export const wholeHours = (h: number) => (h < 1 ? '<1' : n(Math.round(h)));
+/** What to add when subagents' hours came to more: nothing if it would read the same. */
+export const withSubagents = (d: { hours: number; all: number | null }) =>
+  d.all === null || wholeHours(d.all) === wholeHours(d.hours) ? '' : ` ${wholeHours(d.all)} ${d.all < 1.5 ? 'hour' : 'hours'} counting subagents.`;
 export const hourName = (h: number) => (h % 24 === 0 ? 'midnight' : h === 12 ? 'noon' : String(h % 12 || 12));
 
 export const KIND: Record<string, string> = { feat: 'features', fix: 'fixes', test: 'tests', docs: 'docs', chore: 'chores', refactor: 'refactors', perf: 'speed-ups', style: 'style', ci: 'CI', build: 'builds', revert: 'reverts' };

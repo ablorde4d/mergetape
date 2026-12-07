@@ -444,7 +444,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `remixes` | Remixes | git | commits whose subject starts `Revert ` or `revert:` | minimal |
 | `b-sides` | B-sides | GitHub | your pull requests in the repos read, created in the year and closed without merging | minimal |
 | `tickets` | Tickets shipped | `--tickets` | your tickets completed in the year (not canceled, won't-do or duplicate), and the share named by an agent-assisted commit of yours or an agent session's branch | minimal (project names: standard) |
-| `cycle` | From ticket to merge | `--tickets` | median days from started to completed, or from created when a ticket has no start date | minimal |
+| `cycle` | From ticket to done | `--tickets` | median days from started to completed, or from created when a ticket has no start date | minimal |
 | `bug-feature` | Bugs vs. features | `--tickets` | completed tickets labeled or typed bug, defect or incident, against feature, story or enhancement | minimal |
 | `reviews` | Reviews | GitHub | pull requests created in the year that you reviewed and didn't open, and how many of yours each agent reviewer reviewed, across every repo your token can see (see below) | minimal |
 | `orchestra` ★ | Most agents at once | sessions | most top-level sessions open at once, and the same counting subagents and automated sessions | minimal |

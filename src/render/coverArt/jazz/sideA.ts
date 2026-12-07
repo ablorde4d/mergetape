@@ -358,7 +358,7 @@ function tempo(card: Card, input: JazzInput): Scene {
   const d = dataOf(card, 'cycle');
   const { black, cream, mustard, orange } = input.kit.inks;
   return sleeve(card, input, {
-    plan: 'top', ground: 'teal', panel: 'mustard', title: ['the tempo', 'ticket to merge'], big: { value: card.big.toLowerCase(), max: 230 }, said: `${cap(card.caption)}.`, note: card.footer, key: d.days <= TICKS ? `a block a day, out of ${TICKS}` : `the first ${TICKS} days`,
+    plan: 'top', ground: 'teal', panel: 'mustard', title: ['the tempo', 'ticket to done'], big: { value: card.big.toLowerCase(), max: 230 }, said: `${cap(card.caption)}.`, note: card.footer, key: d.days <= TICKS ? `a block a day, out of ${TICKS}` : `the first ${TICKS} days`,
     art: (area) => {
       const row = Math.min(90, area.height * 0.2);
       const h = area.height - row - 34;

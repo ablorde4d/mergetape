@@ -3,7 +3,7 @@ import { dataOf, n } from '../frame.js';
 import { comeOn, eachOf, pack, partOf, r1 } from '../marks.js';
 import { drawing, MIN_TEXT, paragraph, ringArc, withAnim } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
-import { cap, HOURS_A_YEAR, wholeHours } from '../words.js';
+import { cap, HOURS_A_YEAR, wholeHours, withSubagents } from '../words.js';
 import { block, legend, LINE, on, PAD, personnel, set, sleeve, WIDTH, type Area, type JazzInput, type JazzScenes, type Scene } from './frame.js';
 
 /** Side B, the band, and the bonus cards that aren't in cover.ts. */
@@ -66,7 +66,7 @@ function longPlayer(card: Card, input: JazzInput): Scene {
   const years = d.hours / HOURS_A_YEAR;
   const many = years >= 1;
   const days = d.hours / 24;
-  const sub = d.all === null || wholeHours(d.all) === wholeHours(d.hours) ? '' : ` ${wholeHours(d.all)} hours counting subagents.`;
+  const sub = withSubagents(d);
   const each = eachOf(years, 12);
   return sleeve(card, input, {
     plan: 'middle', ground: 'orange', panel: 'blue', title: ['long player', 'all the hours'], big: many ? { value: years.toFixed(1), max: 290 } : { value: wholeHours(d.hours), count: d.hours >= 1, max: 290 }, label: many ? (years.toFixed(1) === '1.0' ? 'year of nonstop work' : 'years of nonstop work') : d.hours < 1.5 ? 'agent hour' : 'agent hours',

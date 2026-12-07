@@ -3,7 +3,7 @@ import type { Node } from '../../nodes.js';
 import { dataOf, n } from '../frame.js';
 import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth, wrapType } from '../type.js';
-import { cap, HOURS_A_YEAR, wholeHours } from '../words.js';
+import { cap, HOURS_A_YEAR, wholeHours, withSubagents } from '../words.js';
 import { across, bud, comeOn, dusk, eachOf, leaves, lin, pack, r1, rad, ROSE, satin, stars } from './brush.js';
 import { entries, LINE, set, still, type Area, type RnbInput, type RnbScenes, type Scene } from './frame.js';
 
@@ -42,7 +42,7 @@ function forever(card: Card, input: RnbInput): Scene {
   const years = d.hours / HOURS_A_YEAR;
   const many = years >= 1;
   const days = d.hours / 24;
-  const sub = d.all === null || wholeHours(d.all) === wholeHours(d.hours) ? '' : ` ${wholeHours(d.all)} hours counting subagents.`;
+  const sub = withSubagents(d);
   const each = eachOf(years, 12);
   return still(card, input, {
     ground: teal, color: cream, titleColor: amber, accent: gold, title: 'Forever & a Day', at: 'below',

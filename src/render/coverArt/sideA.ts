@@ -415,7 +415,7 @@ function cycle(card: Card, input: SceneInput): Scene {
   const { black, paper, red, blue, yellow, pad } = input.kit.inks;
   const fits = d.days <= 16;
   return poster(card, input, {
-    ground: yellow, color: black, title: 'Ticket to Merge', titleInks: { fill: red, block: black }, big: { value: card.big.toUpperCase(), under: red, max: 330 },
+    ground: yellow, color: black, title: 'Ticket to Done', titleInks: { fill: red, block: black }, big: { value: card.big.toUpperCase(), under: red, max: 330 },
     said: `${cap(card.caption)}. That's your tempo.`, note: card.footer,
     art: (area) => {
       const story = input.format === 'story';

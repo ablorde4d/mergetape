@@ -415,7 +415,7 @@ function saveTheDate(card: Card, input: RnbInput): Scene {
   const d = dataOf(card, 'cycle');
   const { teal, cream, amber, gold, night, paper, rose } = input.kit.inks;
   return still(card, input, {
-    ground: teal, color: cream, titleColor: amber, accent: gold, title: 'Save the Date', big: { value: card.big.toLowerCase(), under: night, max: 280 }, label: 'from ticket to merge', said: `${cap(card.caption)}.`,
+    ground: teal, color: cream, titleColor: amber, accent: gold, title: 'Save the Date', big: { value: card.big.toLowerCase(), under: night, max: 280 }, label: 'from ticket to done', said: `${cap(card.caption)}.`,
     key: d.days <= CALENDAR ? 'one square a day, filled for the days it takes' : `the first ${CALENDAR} days`, note: card.footer,
     paint: (_, { height }) => satin(height, '#041418', '#0e4248', '#082a30', '#a9ddd2', 0.16),
     art: (area) => {
@@ -443,9 +443,9 @@ function saveTheDate(card: Card, input: RnbInput): Scene {
 /** A rose from above, filling a circle of radius r. */
 const fullRose = (cx: number, cy: number, r: number) =>
   `<g transform="translate(${r1(cx)} ${r1(cy)}) scale(${(r / 100).toFixed(4)})"><circle class="rose" r="100" fill="#982424"/>${([[68, 7, 42, '#b92f2f', 0], [48, 6, 38, '#cf4141', 24], [30, 5, 32, '#e15f5d', 10], [14, 3, 24, '#f0c08f', 40]] as const).map(([far, k, size, ink, from]) => Array.from({ length: k }, (_, i) => `<ellipse cx="${far}" cy="0" rx="${100 - far < size ? 100 - far : size * 0.8}" ry="${size}" fill="${ink}" stroke="#761819" stroke-opacity=".45" stroke-width="2" transform="rotate(${from + (i * 360) / k})"/>`).join('')).join('')}<circle r="13" fill="#fde8d2"/></g>`;
-/** A ball of brambles, filling a circle of radius r with its points. */
+/** A ball of brambles, filling a circle of radius r as a rose does, so the two can be compared. */
 const brambles = (cx: number, cy: number, r: number) =>
-  `<g transform="translate(${r1(cx)} ${r1(cy)}) scale(${(r / 100).toFixed(4)})"><circle class="thorn" r="100" fill="none"/>${Array.from({ length: 22 }, (_, i) => `<path d="M-8 -74L0 -100L8 -74Z" fill="#7fae86" transform="rotate(${(i * 360) / 22})"/>`).join('')}<circle r="78" fill="#1f3a27"/><g fill="none" stroke="#6b9a72" stroke-width="7">${[0, 45, 90, 135].map((a) => `<ellipse rx="74" ry="34" transform="rotate(${a})"/>`).join('')}</g>${Array.from({ length: 8 }, (_, i) => `<path d="M-5 -38L0 -56L5 -38Z" fill="#9cc8a2" transform="rotate(${i * 45 + 20})"/>`).join('')}</g>`;
+  `<g transform="translate(${r1(cx)} ${r1(cy)}) scale(${(r / 100).toFixed(4)})"><circle class="thorn" r="100" fill="#2c5237"/>${Array.from({ length: 22 }, (_, i) => `<path d="M-8 -74L0 -100L8 -74Z" fill="#7fae86" transform="rotate(${(i * 360) / 22})"/>`).join('')}<circle r="78" fill="#1f3a27"/><g fill="none" stroke="#6b9a72" stroke-width="7">${[0, 45, 90, 135].map((a) => `<ellipse rx="74" ry="34" transform="rotate(${a})"/>`).join('')}</g>${Array.from({ length: 8 }, (_, i) => `<path d="M-5 -38L0 -56L5 -38Z" fill="#9cc8a2" transform="rotate(${i * 45 + 20})"/>`).join('')}</g>`;
 
 /** 15. Bugs against features: thorns and roses, each as big as its count. */
 function thorns(card: Card, input: RnbInput): Scene {
