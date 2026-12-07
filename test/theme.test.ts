@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCards, type Card } from '../src/cards.js';
 import { GENRES, type Genre } from '../src/genres.js';
-import type { SleeveGenre } from '../src/render/coverArt/kit.js';
+import { kitFor, type SleeveGenre } from '../src/render/coverArt/kit.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderCoverPng, renderPng } from '../src/render/png.js';
 import { backdropSvg, badgeColors, emblemPlacement, emblemSvg, flipTheme, themeFor, THEMES, type EmblemData } from '../src/render/theme.js';
@@ -42,7 +42,7 @@ const sampleDeck: Card[] = [
 ];
 
 /** Rap is drawn as album covers (coverArt.test.ts); these are the genres with a themed sleeve. */
-const SLEEVES = GENRES.filter((g): g is SleeveGenre => g !== 'hiphop' && g !== 'rnb' && g !== 'jazz');
+const SLEEVES = GENRES.filter((g): g is SleeveGenre => kitFor(g) === null);
 
 describe('genre themes', () => {
   it('defines a complete palette, Satori-safe emblem (no <text>) and placement for every genre', () => {
