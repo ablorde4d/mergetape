@@ -581,7 +581,7 @@ describe('main', () => {
     expect(await run(privateEmail, ['--name', 'Claude Martin', '--email', claude.email])).toContain('3 commits: 0 with your agents, 0 by your agents, 3 with no agent on record');
   });
 
-  it('reviews: searched only when the reviews card is shown, at most six searches; --no-github skips the card', async () => {
+  it('reviews: searched for the reviews card or the musician match, at most six searches; --no-github skips both', async () => {
     const repo = await fixture();
     const queries: string[] = [];
     const fetchImpl = async (_url: unknown, init?: RequestInit) => {
@@ -600,8 +600,11 @@ describe('main', () => {
       expect(code).toBe(0);
       return readFileSync(join(out, 'index.html'), 'utf8');
     };
-    expect(await run([])).not.toContain('card-reviews');
+    expect(await run(['--cards', 'hero,credits'])).not.toContain('card-reviews');
     expect(queries).toEqual([]);
+    expect(await run([])).not.toContain('card-reviews');
+    expect(queries).toHaveLength(6);
+    queries.length = 0;
     const all = await run(['--cards', 'all']);
     expect(all).toContain('card-reviews');
     expect(all).toContain('1,500');
@@ -609,6 +612,32 @@ describe('main', () => {
     queries.length = 0;
     expect(await run(['--cards', 'all', '--no-github'])).not.toContain('card-reviews');
     expect(queries).toEqual([]);
+  });
+});
+
+describe('the musician match', () => {
+  it('is the same whichever cards are shown', async () => {
+    const repo = await fixture();
+    execFileSync('git', ['remote', 'add', 'origin', 'https://github.com/example-org/example-repo.git'], { cwd: repo });
+    // 300 pull requests reviewed and 240 closed without merging: each is what one style is matched on.
+    const fetchImpl = async (_url: unknown, init?: RequestInit) => {
+      const { query, variables } = JSON.parse(String(init!.body)) as { query: string; variables: { q?: string } };
+      if (query.includes('viewer')) return new Response(JSON.stringify({ data: { viewer: { login: 'ada-example' } } }), { status: 200 });
+      return new Response(JSON.stringify({ data: { search: { issueCount: variables.q?.includes('reviewed-by:') ? 300 : 240, nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } } }), { status: 200 });
+    };
+    const match = async (extra: string[]) => {
+      let seen: unknown;
+      const code = await main(
+        ['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-agents', '--no-video', '--out', outDir(), ...extra],
+        { GITHUB_TOKEN: 't' }, capture().io,
+        { ...deps, fetch: fetchImpl as unknown as typeof fetch, runGh: async () => null, sleep: async () => {}, onStats: (s) => { seen = { musician: s.musician, scores: s.musicianScores }; } },
+      );
+      expect(code).toBe(0);
+      return seen;
+    };
+    const all = await match(['--cards', 'all']);
+    expect((all as { scores: { id: string }[] }).scores.map((x) => x.id)).toEqual(expect.arrayContaining(['vault', 'mastering']));
+    for (const cards of [[], ['--cards', 'musician'], ['--cards', 'hero,liner-sheet'], ['--cards', 'all', '--drop', 'b-sides,reviews,lines']]) expect(await match(cards), cards.join(' ')).toEqual(all);
   });
 });
 

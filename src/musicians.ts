@@ -46,10 +46,6 @@ export type MusicianInput = {
   q4Share?: number;
   /** Days elapsed in the year so far (gates encore until Q4). */
   daysElapsed?: number;
-  /** Deleted / written lines ratio; null when lines weren't read. */
-  deleteRatio?: number | null;
-  /** Written + deleted lines (gates minimalist). */
-  linesTouched?: number;
   /** Count of conventional-prefix commits (gates prefix-share rules). */
   prefixedCommits?: number;
   /** Share of prefixed commits that are `feat:` (0–1). */
@@ -142,11 +138,6 @@ export const MUSICIANS: Musician[] = [
     id: 'virtuoso', artist: 'Paganini', archetype: 'The Virtuoso', why: 'Shaves milliseconds off every bar just to see how fast it can go.',
     cue: '8%+ performance commits',
     test: (s) => ((s.prefixedCommits ?? 0) >= 20 ? past(s.perfShare, 0.08) : 0),
-  },
-  {
-    id: 'minimalist', artist: 'Rick Rubin', archetype: 'The Minimalist', why: 'Knows the best note is the one you cut.',
-    cue: '60%+ lines deleted vs. written',
-    test: (s) => ((s.linesTouched ?? 0) >= 10_000 ? past(s.deleteRatio, 0.6) : 0),
   },
   {
     id: 'concept', artist: 'Pink Floyd', archetype: 'The Concept Album', why: 'Not singles — one sprawling masterpiece from track one to the fade-out.',
