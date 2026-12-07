@@ -4,6 +4,7 @@ import { ARTBOARD, COMMAND, dataOf, footer, header, MONTH_NAMES, n, PAD, TRACK, 
 import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim } from './parts.js';
 import type { Kit, RapKit } from './kit.js';
 import { inMotion } from './motion.js';
+import { JAZZ_SCENES, jazzCover, jazzDivider } from './jazz/index.js';
 import { RNB_SCENES, rnbCover, rnbDivider } from './rnb/index.js';
 import { SIDE_A } from './sideA.js';
 import { SIDE_B } from './sideB.js';
@@ -250,19 +251,23 @@ function rapDivider(side: Side, cards: Card[], kit: RapKit): Scene {
 const RAP_SCENES: Partial<Record<CardId, (card: Card, input: SceneInput) => Scene>> = { hero: single, ...SIDE_A, ...SIDE_B, musician: mostLike, 'liner-sheet': blockParty };
 
 /** Every kit's scene for every card. */
-export const SCENES = { hiphop: RAP_SCENES, rnb: RNB_SCENES };
+export const SCENES = { hiphop: RAP_SCENES, rnb: RNB_SCENES, jazz: JAZZ_SCENES };
 
 type Drawn = { format: Format; progress: number };
 export const sceneFor = (card: Card, { kit, ...o }: Drawn & { kit: Kit }): Scene => {
   if (!SCENES[kit.genre][card.id] || !card.data || !card.place) throw new Error(`The ${card.id} card was not built for Cover Art`);
-  return kit.genre === 'rnb' ? RNB_SCENES[card.id]!(card, { ...o, kit }) : RAP_SCENES[card.id]!(card, { ...o, kit });
+  if (kit.genre === 'rnb') return RNB_SCENES[card.id]!(card, { ...o, kit });
+  if (kit.genre === 'jazz') return JAZZ_SCENES[card.id]!(card, { ...o, kit });
+  return RAP_SCENES[card.id]!(card, { ...o, kit });
 };
 
 type Meta = { displayName: string; year: number };
-export const coverScene = (cards: Card[], meta: Meta, { kit, progress }: { kit: Kit; progress: number }): Scene =>
-  kit.genre === 'rnb' ? rnbCover(cards, meta, { kit, progress }) : rapCover(cards, meta, { kit, progress });
+export const coverScene = (cards: Card[], meta: Meta, { kit, progress }: { kit: Kit; progress: number }): Scene => {
+  if (kit.genre === 'rnb') return rnbCover(cards, meta, { kit, progress });
+  return kit.genre === 'jazz' ? jazzCover(cards, meta, { kit, progress }) : rapCover(cards, meta, { kit, progress });
+};
 
-export const dividerScene = (side: Side, cards: Card[], kit: Kit): Scene => (kit.genre === 'rnb' ? rnbDivider(side, cards, kit) : rapDivider(side, cards, kit));
+export const dividerScene = (side: Side, cards: Card[], kit: Kit): Scene => (kit.genre === 'rnb' ? rnbDivider(side, cards, kit) : kit.genre === 'jazz' ? jazzDivider(side, cards, kit) : rapDivider(side, cards, kit));
 
 /**
  * The artboard itself: the scene's nodes on its ground, partway in for a frame of the video. An image ends at its own

@@ -915,5 +915,6 @@ MIT. Bundled fonts: Yellowtail, under the Apache License 2.0
 ([`assets/OFL-Archivo.txt`](assets/OFL-Archivo.txt)), Sedgwick Ave Display
 ([`assets/OFL-SedgwickAveDisplay.txt`](assets/OFL-SedgwickAveDisplay.txt)), Instrument Serif
 ([`assets/OFL-InstrumentSerif.txt`](assets/OFL-InstrumentSerif.txt)), Bodoni Moda
-([`assets/OFL-BodoniModa.txt`](assets/OFL-BodoniModa.txt)) and Inter, used for symbols the others
+([`assets/OFL-BodoniModa.txt`](assets/OFL-BodoniModa.txt)), Syne ([`assets/OFL-Syne.txt`](assets/OFL-Syne.txt)), a cut-down
+Alfa Slab One, renamed Mergetape Slab ([`assets/OFL-AlfaSlabOne.txt`](assets/OFL-AlfaSlabOne.txt)), and Inter, used for symbols the others
 lack ([`assets/OFL.txt`](assets/OFL.txt)).

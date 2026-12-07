@@ -17,7 +17,13 @@ export type RnbKit = {
   /** For type, rules and flat shapes. Painted grounds (satin, skies, petals) mix their own tints of these. */
   inks: { night: string; plum: string; violet: string; lilac: string; rose: string; wine: string; deep: string; navy: string; teal: string; umber: string; amber: string; cream: string; gold: string; paper: string };
 };
-export type Kit = RapKit | RnbKit;
+export type JazzKit = {
+  genre: 'jazz';
+  fonts: FontRole[];
+  /** Flat blocks. `orange` is for blocks; `rust` is the same ink dark enough to read as type on cream. */
+  inks: { black: string; cream: string; teal: string; orange: string; rust: string; mustard: string; blue: string };
+};
+export type Kit = RapKit | RnbKit | JazzKit;
 
 const RAP: RapKit = {
   genre: 'hiphop', fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
@@ -39,8 +45,13 @@ const RNB: RnbKit = {
   },
 };
 
+const JAZZ: JazzKit = {
+  genre: 'jazz', fonts: ['slab', 'lower', 'voice', 'mono'],
+  inks: { black: '#1a1a1a', cream: '#efe6d2', teal: '#114749', orange: '#e2643b', rust: '#b03a1a', mustard: '#e3a72f', blue: '#1c3f66' },
+};
+
 /** Every kit. The tests draw them all, including one that isn't switched on yet. */
-export const ALL_KITS: Kit[] = [RAP, RNB];
+export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ];
 /** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
 const KITS = { hiphop: RAP, rnb: RNB } satisfies Partial<Record<Genre, Kit>>;
 export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;

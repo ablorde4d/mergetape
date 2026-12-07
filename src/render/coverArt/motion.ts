@@ -26,6 +26,9 @@ export function inMotion(nodes: Node[], progress: number): Node[] {
     } else if (anim === 'flicker') {
       // A neon sign catching: it stays put, and is never fully off, so the first frame has its title.
       style.opacity = p < 0.08 ? 0.45 : p < 0.16 ? 1 : p < 0.26 ? 0.55 : 1;
+    } else if (anim === 'slide') {
+      // In from the side, quick then slow: it never crosses the line below.
+      also(`translateX(${round(-64 * (1 - p) ** 3)}px)`);
     } else if (anim === 'thump') {
       also(`scale(${round(1 + 0.1 * (1 - ((p * BEATS) % 1)) ** 2 * (1 - p))})`);
     } else if (anim === 'spin') {
