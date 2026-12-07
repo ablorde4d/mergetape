@@ -1,0 +1,73 @@
+import { readFileSync } from 'node:fs';
+import type { Card } from '../../cards.js';
+import type { Child, Node } from '../nodes.js';
+import type { Kit } from './kit.js';
+import { artboard, coverScene, sceneFor, type Scene } from './scenes.js';
+import { assetUrl, FAMILY, FONT_FILE, type FontRole } from './type.js';
+
+/**
+ * Cover Art on the page: the story artboard, drawn by the same scenes as the PNGs. Every length is a
+ * multiple of `--u` (one artboard pixel), which CSS works out from the window, so the card scales to any
+ * screen without JavaScript.
+ */
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const UNITLESS = new Set(['opacity', 'lineHeight', 'fontWeight']);
+const unit = (v: string | number) => `calc(${v} * var(--u))`;
+
+function css(style: Record<string, unknown>): string {
+  return Object.entries(style)
+    .map(([k, v]) => {
+      const value = typeof v === 'number' ? (UNITLESS.has(k) || v === 0 ? String(v) : unit(v)) : String(v).replace(/(-?[\d.]+)px/g, (_, num: string) => unit(num));
+      const name = k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+      return `${name}:${name === 'font-family' ? `'${value}', sans-serif` : value}`;
+    })
+    .join(';');
+}
+
+export function sceneHtml(node: Child): string {
+  if (typeof node === 'string') return esc(node);
+  const p = node.props;
+  if (p.count && p.hidden) return '';
+  const style = ` style="${esc(css({ ...p.style, ...(p.shadow ? { textShadow: p.shadow } : {}) }))}"`;
+  const anim = p.anim ? ` data-anim="${p.anim}"` : '';
+  if (node.type === 'img') return `<img alt="" src="${esc(p.src ?? '')}"${anim}${style}>`;
+  const kids = (Array.isArray(p.children) ? p.children : p.children === undefined ? [] : [p.children]).map(sceneHtml).join('');
+  // The player counts up `.big[data-count]`; the type sizes come from the inline style.
+  return `<div${p.count ? ' class="big" data-count' : ''}${p.hidden ? ' aria-hidden="true"' : ''}${anim}${style}>${kids}</div>`;
+}
+
+const section = (kind: string, label: string, scene: Scene) => {
+  const board: Node = artboard(scene, 'story');
+  return `<section class="${kind} art" style="background:${scene.ground}" aria-label="${esc(label)}">${sceneHtml(board)}</section>`;
+};
+
+export const coverSection = (cards: Card[], meta: { displayName: string; year: number }, kit: Kit) =>
+  section('cover', 'Front cover', coverScene(cards, meta, { kit, progress: 1 }));
+
+/** The card as a slide, or null when it has no scene yet. */
+export function cardSection(card: Card, kit: Kit): string | null {
+  const scene = sceneFor(card, { format: 'story', kit, progress: 1 });
+  return scene && section(`card card-${card.id}`, card.label, scene);
+}
+
+/** The look's fonts and rules, added after the page's own. */
+export function coverArtCss(): string {
+  const faces = (Object.keys(FAMILY) as FontRole[]).map(
+    (r) => `@font-face { font-family: "${FAMILY[r]}"; src: url(data:font/woff;base64,${readFileSync(assetUrl(FONT_FILE[r])).toString('base64')}) format("woff"); }`,
+  );
+  return `${faces.join('\n')}
+section.art { --u: min(calc(100vw / 1080), calc(100vh / 1920)); padding: 0; align-items: center; justify-content: center; }
+@supports (height: 100dvh) { section.art { --u: min(calc(100vw / 1080), calc(100dvh / 1920)); } }
+section.art > div { flex-shrink: 0; }
+section.art .big { margin: 0; overflow-wrap: normal; font-variant-numeric: normal; }
+.bar { mix-blend-mode: difference; } .seg { background: rgba(255,255,255,.35); } .seg::after { background: #fff; }
+@media (prefers-reduced-motion: no-preference) {
+  section.play [data-anim=rise] { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
+  section.play [data-anim=slap] { animation: slap .45s cubic-bezier(.2,.9,.3,1.2) .7s both; }
+  section.on [data-anim=thump] { animation: thump .667s infinite; }
+  section.on img[data-anim=spin] { animation: spin 24s linear infinite; }
+  @keyframes rise { from { opacity: 0; transform: translateY(40px); } }
+  @keyframes slap { from { opacity: 0; transform: scale(1.9) rotate(-24deg); } }
+  @keyframes thump { 0% { transform: scale(1.05); } 30%, 100% { transform: scale(1); } }
+}`;
+}

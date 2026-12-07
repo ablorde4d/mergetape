@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import type { Card } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countsUp } from './countUp.js';
+import type { Look } from './coverArt/kit.js';
 import { renderCoverPng, renderPng } from './png.js';
 
 /**
@@ -82,7 +83,7 @@ export const runFfmpeg: FfmpegRunner = (bin, args, cwd) =>
 
 export class VideoError extends Error {}
 
-export type VideoMeta = { displayName: string; year: number; genre?: Genre };
+export type VideoMeta = { displayName: string; year: number; genre?: Genre; look?: Look | null };
 
 export type VideoDeps = {
   run?: FfmpegRunner;
@@ -91,7 +92,7 @@ export type VideoDeps = {
 };
 
 const drawShot: NonNullable<VideoDeps['draw']> = (shot, cards, meta) =>
-  shot.kind === 'cover' ? renderCoverPng(cards, meta) : renderPng(shot.card, 'story', shot.progress, meta.genre);
+  shot.kind === 'cover' ? renderCoverPng(cards, meta) : renderPng(shot.card, 'story', shot.progress, meta.genre, meta.look);
 
 /** The ffmpeg arguments: the frame list in, H.264 yuv420p at a constant 30 fps out, ready to stream. */
 export function ffmpegArgs(list: string, out: string): string[] {

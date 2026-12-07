@@ -33,6 +33,7 @@ import { countedCommits, fileCommits, type AgentSessionEvent, type CommitEvent, 
 import { expandSquashes, fetchSquashes, type Expansion, type SquashCandidate } from './connectors/squash.js';
 import { githubAccess, type GithubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
 import { isGithubNoreply, isMe, noreplyLogin, type Identity } from './identity.js';
+import { LOOKS, type Look } from './render/coverArt/kit.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
 import { findFfmpeg, renderVideo, type VideoDeps } from './render/video.js';
@@ -182,6 +183,7 @@ type Options = {
   tickets: string[];
   trackerNames: string[];
   genre: Genre;
+  look: Look | null;
   showSpend: boolean;
   video: boolean;
   help: boolean;
@@ -216,6 +218,8 @@ function parseOptions(argv: string[], cwd: string): Options {
         tickets: { type: 'string', multiple: true },
         'tracker-name': { type: 'string', multiple: true },
         genre: { type: 'string' },
+        // Not in --help: the Cover Art look is being drawn card by card and becomes the default when it is whole.
+        look: { type: 'string' },
         'show-spend': { type: 'boolean' },
         'no-video': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -250,6 +254,8 @@ function parseOptions(argv: string[], cwd: string): Options {
     throw new UsageError((err as Error).message);
   }
   if (genres.length > 1) throw new UsageError(`--genre takes one genre, got "${v.genre}"`);
+  const look = LOOKS.find((l) => l === v.look) ?? null;
+  if (v.look !== undefined && !look) throw new UsageError(`Unknown --look "${v.look}"`);
 
   let extraAgents: AgentRule[];
   try {
@@ -282,6 +288,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     tickets: (v.tickets ?? []).map((f) => resolve(cwd, f)),
     trackerNames: (v['tracker-name'] ?? []).map((n) => n.trim()).filter(Boolean),
     genre: genres[0] ?? 'mixed',
+    look,
     showSpend: v['show-spend'] ?? false,
     video: !v['no-video'],
     help: v.help ?? false,
@@ -439,11 +446,11 @@ const CARD_FILE = new RegExp(`^(${[...CARD_IDS, ...OLD_CARD_IDS].join('|')})-(sq
  * (e.g. a `full` run's areas card before a `minimal` run). Only files named like mergetape's own
  * cards are removed, because --out may point at a folder that holds other things.
  */
-async function writeOutputs(out: string, cards: Card[], html: string, genre: Genre): Promise<void> {
+async function writeOutputs(out: string, cards: Card[], html: string, genre: Genre, look: Look | null): Promise<void> {
   const files = new Map<string, Uint8Array>();
   for (const card of cards) {
-    files.set(`${card.id}-square.png`, await renderPng(card, 'square', 1, genre));
-    files.set(`${card.id}-story.png`, await renderPng(card, 'story', 1, genre));
+    files.set(`${card.id}-square.png`, await renderPng(card, 'square', 1, genre, look));
+    files.set(`${card.id}-story.png`, await renderPng(card, 'story', 1, genre, look));
   }
   const dir = join(out, 'cards');
   await mkdir(dir, { recursive: true });
@@ -496,7 +503,7 @@ export function displayPath(cwd: string, path: string): string {
 async function writeVideo(
   out: string,
   cards: Card[],
-  meta: { displayName: string; year: number; genre: Genre },
+  meta: { displayName: string; year: number; genre: Genre; look: Look | null },
   wanted: boolean,
   env: Record<string, string | undefined>,
   io: Io,
@@ -857,7 +864,7 @@ export async function main(
     // Each level gets its own filtered copy, cards, page, PNGs and video, from the stats computed once.
     // One level writes into --out itself; several write into --out/<level>.
     const root = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
-    const meta = { displayName, year: opts.year, genre: opts.genre };
+    const meta = { displayName, year: opts.year, genre: opts.genre, look: opts.look };
     const several = opts.levels.length > 1;
     if (several) await clearTopLevel(root, opts.year);
     const decks: { level: ShareLevel; out: string; cards: Card[]; video: string }[] = [];
@@ -868,7 +875,7 @@ export async function main(
       });
       deps.onCards?.(cards, level);
       const out = several ? join(root, level) : root;
-      await writeOutputs(out, cards, renderHtml(cards, meta), opts.genre);
+      await writeOutputs(out, cards, renderHtml(cards, meta), opts.genre, opts.look);
       const video = await writeVideo(out, cards, meta, opts.video, env, io, deps, several ? level : null, (p) => displayPath(cwd, p));
       decks.push({ level, out, cards, video });
     }

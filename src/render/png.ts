@@ -4,6 +4,9 @@ import satori from 'satori';
 import type { Card, CardLine, HypeBadge } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countAt, countsUp } from './countUp.js';
+import { kitFor, type Look } from './coverArt/kit.js';
+import { artboard, coverScene, sceneFor } from './coverArt/scenes.js';
+import { assetUrl, FAMILY, FONT_FILE, type FontRole } from './coverArt/type.js';
 import { col, el, row, type Child, type Node } from './nodes.js';
 import { backdropDataUri, badgeColors, emblemDataUri, emblemPlacement, flipTheme, SIDE_TITLES, themeFor, type Theme } from './theme.js';
 import { stagger, visualNode } from './visuals.js';
@@ -129,7 +132,10 @@ function badgeNode(badge: HypeBadge, top: number, right: number, baseSize: numbe
  * (0–1, default 1) draws an MP4 motion frame: the headline counted up, the chart and list partway in,
  * with every size taken from the finished card so nothing jumps.
  */
-export async function renderPng(card: Card, size: PngSize, progress = 1, genre: Genre = 'mixed'): Promise<Buffer> {
+export async function renderPng(card: Card, size: PngSize, progress = 1, genre: Genre = 'mixed', look: Look | null = null): Promise<Buffer> {
+  const kit = kitFor(genre, look);
+  const scene = kit && sceneFor(card, { format: size, kit, progress });
+  if (scene) return toPng(artboard(scene, size), DIMENSIONS[size].width, DIMENSIONS[size].height, await loadCoverFonts());
   const baseTheme = themeFor(genre);
   const t = card.flip ? flipTheme(baseTheme) : baseTheme;
   const { width, height } = DIMENSIONS[size];
@@ -237,8 +243,17 @@ export async function renderPng(card: Card, size: PngSize, progress = 1, genre: 
   return toPng(tree, width, height);
 }
 
-async function toPng(tree: Node, width: number, height: number): Promise<Buffer> {
-  const svg = await satori(tree as unknown as Parameters<typeof satori>[0], { width, height, fonts: await loadFonts() });
+let coverFonts: Promise<Font[]> | null = null;
+/** The Cover Art faces, then the usual ones for any letter they lack. Read only when that look is drawn. */
+function loadCoverFonts(): Promise<Font[]> {
+  coverFonts ??= Promise.all([
+    ...(Object.keys(FAMILY) as FontRole[]).map(async (role): Promise<Font> => ({ name: FAMILY[role], data: await readFile(assetUrl(FONT_FILE[role])), weight: 400, style: 'normal' })),
+  ]).then(async (faces) => [...faces, ...(await loadFonts())]);
+  return coverFonts;
+}
+
+async function toPng(tree: Node, width: number, height: number, faces?: Font[]): Promise<Buffer> {
+  const svg = await satori(tree as unknown as Parameters<typeof satori>[0], { width, height, fonts: faces ?? (await loadFonts()) });
   return new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render().asPng();
 }
 
@@ -246,8 +261,10 @@ async function toPng(tree: Node, width: number, height: number): Promise<Buffer>
  * The front cover as a story-size PNG, the MP4's first frame: the page's cover slide (year, your name,
  * your agents from the credits card, the sides), drawn from the same cards and nothing else.
  */
-export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }): Promise<Buffer> {
+export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number; genre?: Genre; look?: Look | null }): Promise<Buffer> {
   const genre = meta.genre ?? 'mixed';
+  const kit = kitFor(genre, meta.look);
+  if (kit) return toPng(artboard(coverScene(cards, meta, { kit, progress: 1 }), 'story'), DIMENSIONS.story.width, DIMENSIONS.story.height, await loadCoverFonts());
   const t = themeFor(genre);
   const { width, height } = DIMENSIONS.story;
   const k = SCALE.story;

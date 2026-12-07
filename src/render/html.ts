@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs';
 import type { Card, CardLine, HypeBadge, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countAt, countParts, countsUp } from './countUp.js';
+import { kitFor, type Look } from './coverArt/kit.js';
+import { cardSection, coverArtCss, coverSection } from './coverArt/page.js';
 import { toHtml } from './nodes.js';
 import { backdropSvg, badgeColors, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type EmblemData, type Theme } from './theme.js';
 import { visualNode } from './visuals.js';
@@ -238,20 +240,21 @@ function coverHtml(cards: Card[], meta: { displayName: string; year: number }, t
 }
 
 /** One self-contained HTML file: the deck as slides you click or arrow through, with a break before each side. */
-export function renderHtml(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }): string {
+export function renderHtml(cards: Card[], meta: { displayName: string; year: number; genre?: Genre; look?: Look | null }): string {
   const genre = meta.genre ?? 'mixed';
+  const kit = kitFor(genre, meta.look);
   const t = themeFor(genre);
   const vars = colorVars(t);
   const bg = backdropSvg(genre, 1080, 1080);
   const backdrop = bg ? `<div class="backdrop" aria-hidden="true">${bg}</div>` : '';
-  const slides: string[] = cards.length ? [coverHtml(cards, meta, t, backdrop)] : [];
+  const slides: string[] = cards.length ? [kit ? coverSection(cards, meta, kit) : coverHtml(cards, meta, t, backdrop)] : [];
   let side: Side | null = null;
   for (const c of cards) {
     if (c.side !== side) {
       side = c.side;
       slides.push(`<section class="break" aria-label="${esc(SIDE_TITLES[side])}">${backdrop}<p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
     }
-    slides.push(cardHtml(c, t, vars, backdrop));
+    slides.push((kit && cardSection(c, kit)) ?? cardHtml(c, t, vars, backdrop));
   }
   const segs = slides.map(() => '<span class="seg"></span>').join('');
   const empty = cards.length
@@ -330,7 +333,7 @@ section.cover .sides { font: clamp(12px, 1.7vw, 17px) var(--mono); color: var(--
 section.cover footer { margin-right: 40vmin; }
 .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 16px); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
-${motionCss(genre)}
+${motionCss(genre)}${kit ? `\n${coverArtCss()}` : ''}
 </style>
 <noscript><style>${NOSCRIPT_CSS}</style></noscript>
 </head>
