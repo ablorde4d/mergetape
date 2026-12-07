@@ -25,13 +25,13 @@ const SIDE_NAME: Record<Card['side'], string> = { A: 'SIDE A', B: 'SIDE B', bonu
 export const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 export const n = (v: number) => v.toLocaleString('en-US');
 
-/** The line across the top: the record, the side and the track. */
-export function header(card: Card, kit: Kit, format: Format, color: string): Placed {
+/** The line across the top: the record, the side and the track, and the card's fingerprint. */
+export function header(card: Card, format: Format, color: string): Placed {
   const { no, year } = card.place!;
   const y = format === 'story' ? 92 : 52;
   const yy = String(year).slice(-2);
   const left = text(`MERGETAPE '${yy} · ${SIDE_NAME[card.side]} · ${String(no).padStart(2, '0')}`, 'mono', MIN_TEXT, PAD, y, { color, tracking: TRACK });
-  const right = text(`MT-${yy}-HH`, 'mono', MIN_TEXT, 1080 - PAD, y, { color, tracking: TRACK, align: 'right' });
+  const right = text(`#${card.hash}`, 'mono', MIN_TEXT, 1080 - PAD, y, { color, tracking: TRACK, align: 'right' });
   return { ...left, nodes: [...left.nodes, ...right.nodes] };
 }
 
@@ -84,7 +84,7 @@ type Poster = {
  */
 export function poster(card: Card, { format, kit, progress }: SceneInput, p: Poster): Scene {
   const story = format === 'story';
-  const head = header(card, kit, format, p.color);
+  const head = header(card, format, p.color);
   const foot = footer(card, format, p.color, p.note);
   const badgeSize = story ? 250 : 200;
   const titleRoom = p.badge ? WIDTH - badgeSize + 10 : WIDTH + 20;

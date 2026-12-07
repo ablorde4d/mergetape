@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
-import type { Card, CardLine, HypeBadge } from '../cards.js';
+import type { Card, CardLine, HypeBadge, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countAt, countsUp } from './countUp.js';
-import { kitFor, type Look } from './coverArt/kit.js';
-import { artboard, coverScene, sceneFor } from './coverArt/scenes.js';
+import { asSleeve, kitFor, type Kit } from './coverArt/kit.js';
+import { artboard, coverScene, dividerScene, sceneFor, type Scene } from './coverArt/scenes.js';
 import { assetUrl, FAMILY, FONT_FILE, type FontRole } from './coverArt/type.js';
 import { col, el, row, type Child, type Node } from './nodes.js';
 import { backdropDataUri, badgeColors, emblemDataUri, emblemPlacement, flipTheme, SIDE_TITLES, themeFor, type Theme } from './theme.js';
@@ -132,10 +132,10 @@ function badgeNode(badge: HypeBadge, top: number, right: number, baseSize: numbe
  * (0–1, default 1) draws an MP4 motion frame: the headline counted up, the chart and list partway in,
  * with every size taken from the finished card so nothing jumps.
  */
-export async function renderPng(card: Card, size: PngSize, progress = 1, genre: Genre = 'mixed', look: Look | null = null): Promise<Buffer> {
-  const kit = kitFor(genre, look);
-  const scene = kit && sceneFor(card, { format: size, kit, progress });
-  if (scene) return toPng(artboard(scene, size), DIMENSIONS[size].width, DIMENSIONS[size].height, await loadCoverFonts());
+export async function renderPng(card: Card, size: PngSize, progress = 1, genre: Genre = 'mixed'): Promise<Buffer> {
+  const kit = kitFor(genre);
+  if (kit) return drawScene(sceneFor(card, { format: size, kit, progress }), size, progress);
+  const sleeve = asSleeve(genre);
   const baseTheme = themeFor(genre);
   const t = card.flip ? flipTheme(baseTheme) : baseTheme;
   const { width, height } = DIMENSIONS[size];
@@ -153,8 +153,8 @@ export async function renderPng(card: Card, size: PngSize, progress = 1, genre: 
   const lineSize = lines.length > 6 && !story ? Math.round(k.line * 0.85) : solo ? Math.round(k.line * 1.2) : k.line;
   const vinyl = card.id === 'hero' || card.id === 'back-cover';
   const disc = story ? 900 : 760;
-  const emblem = vinyl ? emblemPlacement(genre, story) : null;
-  const backdrop = card.flip ? null : backdropDataUri(genre, width, height);
+  const emblem = vinyl ? emblemPlacement(sleeve, story) : null;
+  const backdrop = card.flip ? null : backdropDataUri(sleeve, width, height);
   // The chart stays clear of the corner emblem in the bottom-right corner.
   const visualWidth = vinyl ? Math.round(inner * 0.6) : inner;
   const shown = lines.slice(0, maxLines);
@@ -221,7 +221,7 @@ export async function renderPng(card: Card, size: PngSize, progress = 1, genre: 
       ...(backdrop ? [{ type: 'img', props: { src: backdrop, width, height, style: { position: 'absolute', left: 0, top: 0 } } } as Node] : []),
       ...flipFrame,
       ...ghostNode,
-      ...(emblem ? [{ type: 'img', props: { src: emblemDataUri(genre, emblem.width, emblem.height, emblemData), width: emblem.width, height: emblem.height, style: { position: 'absolute', right: emblem.right, bottom: emblem.bottom } } } as Node] : []),
+      ...(emblem ? [{ type: 'img', props: { src: emblemDataUri(sleeve, emblem.width, emblem.height, emblemData), width: emblem.width, height: emblem.height, style: { position: 'absolute', right: emblem.right, bottom: emblem.bottom } } } as Node] : []),
       ...(sticker ? [sticker] : []),
       ...head,
       // The body is centred in the space between the header and the pinned footer.
@@ -252,6 +252,12 @@ function loadCoverFonts(): Promise<Font[]> {
   return coverFonts;
 }
 
+const drawScene = async (scene: Scene, size: PngSize, progress: number) =>
+  toPng(artboard(scene, size, progress), DIMENSIONS[size].width, DIMENSIONS[size].height, await loadCoverFonts());
+
+/** The slide before a side, for the video. Only Cover Art decks have one. */
+export const renderDividerPng = (side: Side, cards: Card[], kit: Kit, progress = 1): Promise<Buffer> => drawScene(dividerScene(side, cards, kit), 'story', progress);
+
 async function toPng(tree: Node, width: number, height: number, faces?: Font[]): Promise<Buffer> {
   const svg = await satori(tree as unknown as Parameters<typeof satori>[0], { width, height, fonts: faces ?? (await loadFonts()) });
   return new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render().asPng();
@@ -261,18 +267,19 @@ async function toPng(tree: Node, width: number, height: number, faces?: Font[]):
  * The front cover as a story-size PNG, the MP4's first frame: the page's cover slide (year, your name,
  * your agents from the credits card, the sides), drawn from the same cards and nothing else.
  */
-export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number; genre?: Genre; look?: Look | null }): Promise<Buffer> {
+export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }, progress = 1): Promise<Buffer> {
   const genre = meta.genre ?? 'mixed';
-  const kit = kitFor(genre, meta.look);
-  if (kit) return toPng(artboard(coverScene(cards, meta, { kit, progress: 1 }), 'story'), DIMENSIONS.story.width, DIMENSIONS.story.height, await loadCoverFonts());
+  const kit = kitFor(genre);
+  if (kit) return drawScene(coverScene(cards, meta, { kit, progress }), 'story', progress);
+  const sleeve = asSleeve(genre);
   const t = themeFor(genre);
   const { width, height } = DIMENSIONS.story;
   const k = SCALE.story;
   const inner = width - k.pad * 2;
   const disc = 900;
-  const emblem = emblemPlacement(genre, true);
+  const emblem = emblemPlacement(sleeve, true);
   const emblemData = cards.find((c) => c.emblem)?.emblem;
-  const backdrop = backdropDataUri(genre, width, height);
+  const backdrop = backdropDataUri(sleeve, width, height);
   const title = `MERGETAPE '${String(meta.year).slice(-2)}`;
   const cat = `CAT. MT-${String(meta.year).slice(-2)}-${t.catalogCode}`;
   const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
@@ -285,7 +292,7 @@ export async function renderCoverPng(cards: Card[], meta: { displayName: string;
     { width, height, display: 'flex', flexDirection: 'column', padding: k.pad, backgroundColor: t.paper, color: t.ink, position: 'relative', overflow: 'hidden', fontFamily: SERIF },
     [
       ...(backdrop ? [{ type: 'img', props: { src: backdrop, width, height, style: { position: 'absolute', left: 0, top: 0 } } } as Node] : []),
-      { type: 'img', props: { src: emblemDataUri(genre, emblem.width, emblem.height, emblemData), width: emblem.width, height: emblem.height, style: { position: 'absolute', right: emblem.right, bottom: emblem.bottom } } } as Node,
+      { type: 'img', props: { src: emblemDataUri(sleeve, emblem.width, emblem.height, emblemData), width: emblem.width, height: emblem.height, style: { position: 'absolute', right: emblem.right, bottom: emblem.bottom } } } as Node,
       row({ justifyContent: 'space-between', borderBottom: `2px solid ${t.rule}`, paddingBottom: 14, fontFamily: MONO, fontSize: k.label, letterSpacing: 3, color: t.brown }, [
         el('span', {}, 'MERGETAPE'),
         el('span', {}, `${cat} · ${meta.year}`),

@@ -27,7 +27,7 @@ describe('renderPng', () => {
       expect(size(await renderPng(card, 'square'))).toEqual({ width: 1080, height: 1080 });
       expect(size(await renderPng(card, 'story'))).toEqual({ width: 1080, height: 1920 });
     }
-  }, 60_000);
+  });
 
   it('shrinks long values to fit instead of throwing', async () => {
     const long: Card = {

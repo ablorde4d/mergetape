@@ -3,6 +3,7 @@ import type { Node } from '../nodes.js';
 import { ARTBOARD, COMMAND, dataOf, footer, header, MONTH_NAMES, n, PAD, TRACK, WIDTH, type DataOf, type Format, type Scene, type SceneInput } from './frame.js';
 import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim } from './parts.js';
 import type { Kit } from './kit.js';
+import { inMotion } from './motion.js';
 import { SIDE_A } from './sideA.js';
 import { SIDE_B } from './sideB.js';
 import { cutType, fitType, inkHeight, inkSpan, STACK_GAP, stackName, textWidth } from './type.js';
@@ -23,7 +24,7 @@ function single(card: Card, { format, kit, progress }: SceneInput): Scene {
   const d = dataOf(card, 'hero');
   const { black, paper, red, yellow } = kit.inks;
   const story = format === 'story';
-  const head = header(card, kit, format, paper);
+  const head = header(card, format, paper);
   const foot = footer(card, format, paper, card.footer);
   const title = graffiti('The Single', story ? 132 : 92, PAD - 14, head.bottom + 22, { fill: yellow, block: red, outline: black });
   const burst = card.badge
@@ -62,11 +63,11 @@ function single(card: Card, { format, kit, progress }: SceneInput): Scene {
 }
 
 /** The musician you're most like. */
-function mostLike(card: Card, { format, kit }: SceneInput): Scene {
+function mostLike(card: Card, { format, kit, progress }: SceneInput): Scene {
   const d = dataOf(card, 'musician');
   const { black, red, blue, yellow } = kit.inks;
   const story = format === 'story';
-  const head = header(card, kit, format, black);
+  const head = header(card, format, black);
   const foot = footer(card, format, black, card.footer);
   const title = graffiti('Most Like', story ? 132 : 92, PAD - 14, head.bottom + 22, { fill: yellow, block: black, outline: black });
 
@@ -96,7 +97,7 @@ function mostLike(card: Card, { format, kit }: SceneInput): Scene {
   const nameTop = nameBottom - stack.height;
   let lineTop = nameTop;
   const names = stack.lines.flatMap((l) => {
-    const line = offsetText(l, stack.size, PAD - 6, lineTop, { color: black, under: blue });
+    const line = offsetText(l, stack.size, PAD - 6, lineTop, { color: black, under: blue, progress });
     lineTop += inkHeight(l, 'mega', stack.size) + STACK_GAP * stack.size;
     return line.nodes;
   });
@@ -125,11 +126,11 @@ function mostLike(card: Card, { format, kit }: SceneInput): Scene {
 }
 
 /** The whole year on one flyer. */
-function blockParty(card: Card, { format, kit, progress }: SceneInput): Scene {
+function blockParty(card: Card, { format, kit }: SceneInput): Scene {
   const d = dataOf(card, 'liner-sheet');
   const { black, paper, red, blue, yellow } = kit.inks;
   const story = format === 'story';
-  const head = header(card, kit, format, black);
+  const head = header(card, format, black);
   const foot = footer(card, format, black, 'everything on one sheet');
   const title = graffiti(kit.words.flyer, fitGraffiti(kit.words.flyer, story ? WIDTH + 40 : 700, story ? 240 : 150), PAD - 24, head.bottom + (story ? 30 : 14), { fill: red, block: black, outline: black });
   const line = story ? text(kit.words.flyerLine, 'mono', fitType(kit.words.flyerLine, 'mono', WIDTH, 34), PAD, title.bottom + 30, { color: black }) : null;
@@ -146,7 +147,7 @@ function blockParty(card: Card, { format, kit, progress }: SceneInput): Scene {
   const bottom = capTop - (story ? 62 : 26);
   const gap = story ? 24 : 16;
   const tiles = d.tiles.slice(0, 8);
-  const rows = Math.ceil(tiles.length / 2);
+  const rows = Math.max(1, Math.ceil(tiles.length / 2));
   const h = Math.min(story ? 330 : 260, (bottom - top - gap * (rows - 1)) / rows);
   const w = (WIDTH - gap) / 2;
   const nodes = tiles.map((t, i) => {
@@ -163,7 +164,7 @@ function blockParty(card: Card, { format, kit, progress }: SceneInput): Scene {
     // Letters are 0.7 of their size tall, plus a comma's tail.
     const size = fitType(value, 'mega', width - pad * 2, Math.floor((smallTop - pad - 12) / 0.9));
     const shown = withAnim(
-      box(0, 0, width, h, { transform: `rotate(${wide ? 0 : turns[i]}deg)`, ...(progress < 1 ? { opacity: Math.min(1, Math.max(0, progress * 2 - i / 8)) } : {}) }, [
+      box(0, 0, width, h, { transform: `rotate(${wide ? 0 : turns[i]}deg)` }, [
         box(0, 0, width, h, { backgroundColor: black }),
         box(4, 4, width - 8, h - 8, { backgroundColor: back }, [
           ...text(value, 'mega', size, pad - 4, pad - 4, { color: front }).nodes,
@@ -207,7 +208,7 @@ export function coverScene(cards: Card[], meta: { displayName: string; year: num
   const name = meta.displayName.toUpperCase();
   // Letters from other alphabets stand taller in their line, so height is capped as well as width.
   const nameSize = Math.min(fitType(name, 'mega', WIDTH - 10, 190), Math.floor((165 / inkHeight(name, 'mega', 1000)) * 1000));
-  const artist = offsetText(nameSize < 56 ? cutType(name, 'mega', 56, WIDTH - 10) : name, Math.max(56, nameSize), PAD - 4, logo.bottom + 30, { color: paper, under: red });
+  const artist = offsetText(nameSize < 56 ? cutType(name, 'mega', 56, WIDTH - 10) : name, Math.max(56, nameSize), PAD - 4, logo.bottom + 30, { color: paper, under: red, progress });
   const feat = agents.length > 3 ? `${agents.slice(0, 3).join(', ')} & more` : agents.length > 1 ? `${agents.slice(0, -1).join(', ')} & ${agents.at(-1)}` : agents[0];
   const guests = paragraph(feat ? `feat. ${feat}` : hero && hero.agentShare === null ? 'No features. All you.' : 'feat. your agents', 'voice', 60, PAD, artist.bottom + 28, WIDTH, 1, { color: paper });
 
@@ -255,17 +256,17 @@ export function dividerScene(side: Side, cards: Card[], kit: Kit): Scene {
 }
 
 type Draw = (card: Card, input: SceneInput) => Scene;
-/** The cards drawn so far. A card with no scene, or without the data for one, keeps the original drawing. */
+/** Every card's scene. */
 export const SCENES: Partial<Record<CardId, Draw>> = { hero: single, ...SIDE_A, ...SIDE_B, musician: mostLike, 'liner-sheet': blockParty };
 
-export const sceneFor = (card: Card, input: SceneInput): Scene | null => {
+export const sceneFor = (card: Card, input: SceneInput): Scene => {
   const draw = SCENES[card.id];
-  if (card.data?.id === 'liner-sheet' && card.data.tiles.length === 0) return null;
-  return draw && card.data && card.place ? draw(card, input) : null;
+  if (!draw || !card.data || !card.place) throw new Error(`The ${card.id} card was not built for Cover Art`);
+  return draw(card, input);
 };
 
-/** The artboard itself: the scene's nodes on its ground. */
-export function artboard(scene: Scene, format: Format): Node {
+/** The artboard itself: the scene's nodes on its ground, partway in for a frame of the video. */
+export function artboard(scene: Scene, format: Format, progress = 1): Node {
   const { width, height } = ARTBOARD[format];
-  return { type: 'div', props: { style: { display: 'flex', position: 'relative', width, height, overflow: 'hidden', backgroundColor: scene.ground }, children: scene.nodes } };
+  return { type: 'div', props: { style: { display: 'flex', position: 'relative', width, height, overflow: 'hidden', backgroundColor: scene.ground }, children: inMotion(scene.nodes, progress) } };
 }

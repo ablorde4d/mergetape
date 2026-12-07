@@ -7,6 +7,8 @@ import { MUSICIANS } from './musicians.js';
  */
 export const GENRES = ['mixed', 'hiphop', 'rnb', 'jazz', 'classical', 'rock', 'electronic'] as const;
 export type Genre = (typeof GENRES)[number];
+/** The genre when nobody picks one: its cards are drawn as album covers. `mixed` is the original liner-notes look. */
+export const DEFAULT_GENRE: Genre = 'hiphop';
 
 const ALIASES: Record<string, Genre> = {
   mixed: 'mixed', any: 'mixed', pop: 'mixed',

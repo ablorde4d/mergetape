@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Card, CardLine, HypeBadge, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countAt, countParts, countsUp } from './countUp.js';
-import { kitFor, type Look } from './coverArt/kit.js';
+import { asSleeve, kitFor, type SleeveGenre } from './coverArt/kit.js';
 import { cardSection, coverArtCss, coverSection, dividerSection } from './coverArt/page.js';
 import { toHtml } from './nodes.js';
 import { backdropSvg, badgeColors, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type EmblemData, type Theme } from './theme.js';
@@ -16,17 +16,19 @@ export const COUNT_MS = 1000;
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-/** The bundled fonts, inlined so the page makes no network requests. */
-function fontFaces(): string {
+/** The bundled fonts, inlined so the page makes no network requests. A Cover Art page brings its own and needs only the mono here. */
+function fontFaces(monoOnly: boolean): string {
   const face = (family: string, file: string, weight: number, style: 'normal' | 'italic') => {
     // assets/ sits two levels up from both src/render and dist/render.
     const data = readFileSync(new URL(`../../assets/${file}`, import.meta.url)).toString('base64');
     return `@font-face { font-family: "${family}"; src: url(data:font/woff;base64,${data}) format("woff"); font-weight: ${weight}; font-style: ${style}; }`;
   };
   return [
-    face('Source Serif 4', 'SourceSerif4-Regular.woff', 400, 'normal'),
-    face('Source Serif 4', 'SourceSerif4-Italic.woff', 400, 'italic'),
-    face('Source Serif 4', 'SourceSerif4-Semibold.woff', 600, 'normal'),
+    ...(monoOnly ? [] : [
+      face('Source Serif 4', 'SourceSerif4-Regular.woff', 400, 'normal'),
+      face('Source Serif 4', 'SourceSerif4-Italic.woff', 400, 'italic'),
+      face('Source Serif 4', 'SourceSerif4-Semibold.woff', 600, 'normal'),
+    ]),
     face('JetBrains Mono', 'JetBrainsMono-Regular.woff', 400, 'normal'),
   ].join('\n');
 }
@@ -113,9 +115,8 @@ const SCRIPT = `(() => {
 })();`;
 
 /** Motion CSS for the active genre's emblem (only emitted inside prefers-reduced-motion: no-preference). */
-function emblemMotionCss(genre: Genre): string {
+function emblemMotionCss(genre: SleeveGenre): string {
   if (genre === 'mixed') return '  section.on .vinyl svg { animation: spin 7s linear infinite; }\n';
-  if (genre === 'hiphop') return '  section.on .vinyl .reel-l, section.on .vinyl .reel-r { transform-box: fill-box; transform-origin: center; animation: spin 5s linear infinite; }\n';
   if (genre === 'electronic') return '  section.on .vinyl .strobe { transform-box: fill-box; transform-origin: center; animation: spin 24s linear infinite; }\n';
   if (genre === 'rock') return '  section.on .vinyl svg { animation: sway 4.5s ease-in-out infinite; }\n';
   if (genre === 'jazz') return '  section.on .vinyl svg { animation: sway 5.5s ease-in-out infinite; }\n';
@@ -141,7 +142,7 @@ const motionCss = (genre: Genre) => `@media (prefers-reduced-motion: no-preferen
   section.on.flip { animation: flipIn .42s cubic-bezier(.2,.8,.2,1); }
   section.cover.play h1 { animation: sweep 1.1s cubic-bezier(.2,.8,.2,1) both; }
   section.cover.play .artist { animation: fade .6s ease-out .6s both; }
-${emblemMotionCss(genre)}  body.paused section * { animation-play-state: paused !important; }
+${kitFor(genre) ? '' : emblemMotionCss(asSleeve(genre))}  body.paused section * { animation-play-state: paused !important; }
   @keyframes grow { from { transform: scaleY(0); } }
   @keyframes fill { from { transform: scaleX(0); } }
   @keyframes sweep { from { clip-path: inset(0 100% 0 0); } }
@@ -197,7 +198,7 @@ function visualHtml(c: Card, t: Theme, vars: Record<string, string>): string {
   return `<div class="viz${c.visual.kind === 'poster' ? ' viz-poster' : ''}">${toHtml(visualNode(c.visual, { width: c.visual.kind === 'poster' ? 560 : 340, height, text: 15 }, 1, t), vars)}</div>`;
 }
 
-function emblemDiv(genre: Genre, data?: Omit<EmblemData, 'progress'>): string {
+function emblemDiv(genre: SleeveGenre, data?: Omit<EmblemData, 'progress'>): string {
   return `<div class="vinyl" aria-hidden="true">${emblemSvg(genre, 600, 600, { print: true, data })}</div>`;
 }
 
@@ -206,7 +207,7 @@ function hypeBadgeHtml(b: HypeBadge): string {
 }
 
 function cardHtml(c: Card, t: Theme, vars: Record<string, string>, backdrop: string): string {
-  const emblem = c.id === 'hero' || c.id === 'back-cover' ? emblemDiv(t.genre, c.emblem) : '';
+  const emblem = c.id === 'hero' || c.id === 'back-cover' ? emblemDiv(asSleeve(t.genre), c.emblem) : '';
   const isPoster = c.visual?.kind === 'poster';
   const ghost = c.ghost ? `<div class="ghost" aria-hidden="true">${esc(c.ghost)}</div>` : '';
   const badge = c.badge ? hypeBadgeHtml(c.badge) : '';
@@ -232,7 +233,7 @@ function coverHtml(cards: Card[], meta: { displayName: string; year: number }, t
   const sides = [...new Set(cards.map((c) => c.side))].map((sd) => esc(SIDE_TITLES[sd])).join(' · ');
   const emblemData = cards.find((c) => c.emblem)?.emblem;
   const cat = `CAT. MT-${String(meta.year).slice(-2)}-${t.catalogCode}`;
-  return `<section class="cover" aria-label="Front cover">${backdrop}${emblemDiv(t.genre, emblemData)}
+  return `<section class="cover" aria-label="Front cover">${backdrop}${emblemDiv(asSleeve(t.genre), emblemData)}
   <header><span>MERGETAPE</span><span>${esc(cat)} · ${meta.year}</span></header>
   <div class="body"><p class="cmd">$ mergetape --year ${meta.year}</p><h1>${esc(`MERGETAPE '${String(meta.year).slice(-2)}`)}</h1>
   <p class="artist">${esc(meta.displayName)}</p><p class="caption">${esc(feat)}</p><p class="sides">${sides}</p></div>
@@ -240,12 +241,12 @@ function coverHtml(cards: Card[], meta: { displayName: string; year: number }, t
 }
 
 /** One self-contained HTML file: the deck as slides you click or arrow through, with a break before each side. */
-export function renderHtml(cards: Card[], meta: { displayName: string; year: number; genre?: Genre; look?: Look | null }): string {
+export function renderHtml(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }): string {
   const genre = meta.genre ?? 'mixed';
-  const kit = kitFor(genre, meta.look);
+  const kit = kitFor(genre);
   const t = themeFor(genre);
   const vars = colorVars(t);
-  const bg = backdropSvg(genre, 1080, 1080);
+  const bg = kit ? null : backdropSvg(asSleeve(genre), 1080, 1080);
   const backdrop = bg ? `<div class="backdrop" aria-hidden="true">${bg}</div>` : '';
   const slides: string[] = cards.length ? [kit ? coverSection(cards, meta, kit) : coverHtml(cards, meta, t, backdrop)] : [];
   let side: Side | null = null;
@@ -254,7 +255,7 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
       side = c.side;
       slides.push(kit ? dividerSection(side, cards, kit) : `<section class="break" aria-label="${esc(SIDE_TITLES[side])}">${backdrop}<p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
     }
-    slides.push((kit && cardSection(c, kit)) ?? cardHtml(c, t, vars, backdrop));
+    slides.push(kit ? cardSection(c, kit) : cardHtml(c, t, vars, backdrop));
   }
   const segs = slides.map(() => '<span class="seg"></span>').join('');
   const empty = cards.length
@@ -274,7 +275,7 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(meta.displayName)} · mergetape ${meta.year}</title>
 <style>
-${fontFaces()}
+${fontFaces(kit !== null && cards.length > 0)}
 :root { --paper: ${t.paper}; --ink: ${t.ink}; --brown: ${t.brown}; --rule: ${t.rule}; --accent: ${t.accent}; --scope: ${t.scope}; --blue: ${t.blue};
   ${t.shades.slice(0, 4).map((c, i) => `--s${i}: ${c};`).join(' ')} --s4: ${s4};
   --flip-ink: ${t.flipInk}; --flip-muted: ${t.flipMuted}; --flip-rule: ${t.flipRule}; --flip-track: ${t.flipTrack};
@@ -311,7 +312,7 @@ footer { display: flex; justify-content: space-between; gap: 1em; font: clamp(11
 .hash { color: var(--accent); }
 .backdrop { position: absolute; inset: 0; pointer-events: none; }
 .backdrop svg { width: 100%; height: 100%; display: block; }
-.vinyl { position: absolute; ${emblemHtmlCss(genre)} }
+.vinyl { position: absolute; ${kit ? '' : emblemHtmlCss(asSleeve(genre))} }
 .vinyl svg { width: 100%; height: 100%; display: block; }
 .card-hero footer, .card-back-cover footer { margin-right: 40vmin; }
 section.card.flip { --paper: var(--accent); --ink: var(--flip-ink); --brown: var(--flip-muted); --rule: var(--flip-rule); --s0: var(--flip-track); --s3: var(--flip-ink); --s4: var(--flip-ink); color: var(--ink); }

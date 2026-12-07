@@ -1,4 +1,5 @@
 import type { Genre } from '../genres.js';
+import type { SleeveGenre } from './coverArt/kit.js';
 
 export type Theme = {
   genre: Genre;
@@ -24,23 +25,23 @@ export type Theme = {
   flipRule: string;
   flipTrack: string;
   /**
-   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`hiphop`, `rock`, `jazz`,
-   * `rnb`, `electronic`) are already dark by design and set this to null.
+   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`rock`, `jazz`, `rnb`,
+   * `electronic`) and `hiphop` are already dark by design and set this to null.
    */
   darkOverride: string | null;
 };
 
 /** Data that personalises a genre's corner emblem and animates it across MP4 frames. */
 export type EmblemData = {
-  /** Top agent commit shares (0–1, summing to <= 1); sizes cassette stripes & label accents. */
+  /** Top agent commit shares (0–1, summing to <= 1); sizes the record label's accents. */
   agentShares?: number[];
-  /** 12-month commit values (normalised 0–1); draws a mini equalizer on the cassette / synth. */
+  /** 12-month commit values (normalised 0–1); draws a mini equalizer on the synth. */
   monthly?: number[];
-  /** Animation progress 0–1 for MP4 motion frames (rotates reels, vinyl, strobe dial). */
+  /** Animation progress 0–1 for MP4 motion frames (rotates the vinyl and strobe dial). */
   progress?: number;
 };
 
-/** Night colours for the default `mixed` liner-notes look. */
+/** Night colours for the `mixed` liner-notes look. */
 const MIXED_DARK =
   '--paper: #1c1712; --ink: #f3ead8; --brown: #b8a588; --rule: #4a3f33; --s0: #2a231b; --s1: #4a3f33; --s2: #7a6650; --s3: #b8a588; --s4: var(--ink); --blue: #7fa7c9;';
 
@@ -177,7 +178,7 @@ export const THEMES: Record<Genre, Theme> = {
   },
 };
 
-/** The default A×C look: liner notes written in git. Shared by the PNG cards and the HTML page. */
+/** The `mixed` A×C look: liner notes written in git. Shared by the PNG cards and the HTML page. */
 export const THEME = THEMES.mixed;
 
 export const themeFor = (genre: Genre = 'mixed'): Theme => THEMES[genre];
@@ -199,7 +200,6 @@ export function flipTheme(t: Theme): Theme {
 export function badgeColors(t: Theme): { bg: string; fg: string; border: string; shadow: string } {
   if (t.genre === 'mixed') return { bg: t.accent, fg: '#f3ead8', border: t.ink, shadow: t.ink };
   if (t.genre === 'classical') return { bg: t.accent, fg: t.flipInk, border: t.ink, shadow: t.ink };
-  if (t.genre === 'hiphop') return { bg: t.shades[4], fg: t.flipInk, border: t.paper, shadow: t.accent };
   if (t.genre === 'rock') return { bg: t.scope, fg: t.paper, border: t.paper, shadow: t.accent };
   return { bg: t.accent, fg: t.flipInk, border: t.paper, shadow: t.scope };
 }
@@ -247,82 +247,6 @@ export function vinylSvg(size: number, { print = false, data }: { print?: boolea
 }
 
 export const vinylDataUri = (size: number) => toDataUri(vinylSvg(size));
-
-/** Late-90s smoked mixtape cassette: pure geometric SVG (no `<text>` so satori/resvg never need fonts). */
-function cassetteSvg(width: number, height: number, data?: EmblemData): string {
-  const t = THEMES.hiphop;
-  const labelPaper = '#f3e5c4';
-  const gold = '#e6ac3c';
-  const rot = data?.progress !== undefined && data.progress < 1 ? Math.round(data.progress * 180) : 0;
-  const reel = (cx: number, cy: number, cls: string) => {
-    const teeth: string[] = [];
-    for (let a = 0; a < 360; a += 60) {
-      const rad = (a * Math.PI) / 180;
-      teeth.push(
-        `<line x1="${(cx + Math.cos(rad) * 14).toFixed(1)}" y1="${(cy + Math.sin(rad) * 14).toFixed(1)}" `
-        + `x2="${(cx + Math.cos(rad) * 20).toFixed(1)}" y2="${(cy + Math.sin(rad) * 20).toFixed(1)}" stroke="${labelPaper}" stroke-width="4" stroke-linecap="round"/>`,
-      );
-    }
-    return `<g class="${cls}"${rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : ''}><circle cx="${cx}" cy="${cy}" r="22" fill="${labelPaper}"/><circle cx="${cx}" cy="${cy}" r="14" fill="#14100e"/>${teeth.join('')}</g>`;
-  };
-  // Generative J-card stripe: when agent shares are present, segment widths reflect the user's actual band split.
-  const shares = data?.agentShares?.filter((s) => s > 0).slice(0, 3) ?? [];
-  const stripeColors = [t.accent, gold, t.scope];
-  let stripes: string;
-  if (shares.length >= 2) {
-    const total = shares.reduce((a, b) => a + b, 0) || 1;
-    let x = 44;
-    const segs = shares.map((s, i) => {
-      const w = i === shares.length - 1 ? Math.max(8, 376 - x) : Math.max(12, Math.round((s / total) * 332));
-      const rect = `<rect x="${x}" y="42" width="${w}" height="26" rx="${i === 0 || i === shares.length - 1 ? 4 : 0}" fill="${stripeColors[i % stripeColors.length]}"/>`;
-      x += w;
-      return rect;
-    });
-    stripes = segs.join('') + `<rect x="44" y="68" width="332" height="5" fill="#1a1510"/>`;
-  } else {
-    stripes = `<rect x="44" y="42" width="332" height="24" rx="8" fill="${t.accent}"/>`
-      + `<rect x="44" y="58" width="332" height="10" fill="${t.accent}"/>`
-      + `<rect x="44" y="68" width="332" height="7" fill="${gold}"/>`
-      + `<rect x="44" y="75" width="332" height="5" fill="${t.scope}"/>`;
-  }
-  // Generative 12-month mini equalizer right on the cassette label when monthly data is supplied.
-  const monthly = data?.monthly?.length === 12 && data.monthly.some((v) => v > 0) ? data.monthly : null;
-  const maxM = monthly ? Math.max(...monthly, 0.01) : 1;
-  const peakM = monthly ? monthly.indexOf(Math.max(...monthly)) : -1;
-  const labelDetail = monthly
-    ? monthly.map((v, i) => {
-        const h = Math.max(3, Math.round((v / maxM) * 18));
-        return `<rect x="${62 + i * 24}" y="${97 - h}" width="16" height="${h}" rx="1.5" fill="${i === peakM ? t.accent : '#1a1510'}" fill-opacity="${i === peakM ? '1' : '0.78'}"/>`;
-      }).join('')
-    : `<rect x="62" y="88" width="118" height="6" rx="3" fill="#1a1510" fill-opacity="0.82"/>`
-      + `<rect x="190" y="88" width="46" height="6" rx="3" fill="#1a1510" fill-opacity="0.45"/>`
-      + `<rect x="308" y="88" width="50" height="6" rx="3" fill="${t.accent}"/>`;
-
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 420 290">`
-    + `<g transform="rotate(-11 210 145)">`
-    + `<rect x="20" y="24" width="380" height="240" rx="18" fill="#28221d" stroke="#635342" stroke-width="3.5"/>`
-    + `<circle cx="38" cy="42" r="5" fill="#635342"/><circle cx="382" cy="42" r="5" fill="#635342"/>`
-    + `<circle cx="38" cy="246" r="5" fill="#635342"/><circle cx="382" cy="246" r="5" fill="#635342"/>`
-    + `<rect x="44" y="42" width="332" height="148" rx="8" fill="${labelPaper}"/>`
-    + stripes
-    + labelDetail
-    + `<line x1="62" y1="99" x2="358" y2="99" stroke="#c9b48a" stroke-width="1.8"/>`
-    + `<rect x="78" y="108" width="264" height="66" rx="33" fill="#14100e" stroke="#44382d" stroke-width="2"/>`
-    + `<circle cx="144" cy="141" r="46" fill="#2e231c" stroke="#47372c" stroke-width="1.5"/>`
-    + `<circle cx="276" cy="141" r="34" fill="#2e231c" stroke="#47372c" stroke-width="1.5"/>`
-    + `<rect x="176" y="122" width="68" height="38" rx="4" fill="#0d0a09" stroke="#4d3f34" stroke-width="1.5"/>`
-    + `<line x1="188" y1="156" x2="188" y2="148" stroke="${gold}" stroke-width="1.5"/>`
-    + `<line x1="200" y1="156" x2="200" y2="144" stroke="${gold}" stroke-width="1.5"/>`
-    + `<line x1="210" y1="156" x2="210" y2="140" stroke="${t.accent}" stroke-width="2"/>`
-    + `<line x1="220" y1="156" x2="220" y2="144" stroke="${gold}" stroke-width="1.5"/>`
-    + `<line x1="232" y1="156" x2="232" y2="148" stroke="${gold}" stroke-width="1.5"/>`
-    + reel(144, 141, 'reel-l') + reel(276, 141, 'reel-r')
-    + `<polygon points="82,264 102,210 318,210 338,264" fill="#322a24" stroke="#635342" stroke-width="2"/>`
-    + `<circle cx="132" cy="242" r="8" fill="#120f0d"/><circle cx="288" cy="242" r="8" fill="#120f0d"/>`
-    + `<rect x="166" y="234" width="12" height="12" rx="2" fill="#120f0d"/>`
-    + `<rect x="242" y="234" width="12" height="12" rx="2" fill="#120f0d"/>`
-    + `</g></svg>`;
-}
 
 /** Double-cutaway electric guitar for rock & punk. */
 function guitarSvg(size: number): string {
@@ -436,7 +360,7 @@ function electronicSvg(size: number, data?: EmblemData): string {
 export type EmblemPlacement = { width: number; height: number; right: number; bottom: number };
 
 /** Corner emblem geometry for PNG cards (square 1080×1080 and story 1080×1920), keeping clear of the footer. */
-export function emblemPlacement(genre: Genre, story: boolean): EmblemPlacement {
+export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlacement {
   const s = story ? 900 / 760 : 1;
   const px = (n: number) => Math.round(n * s);
   switch (genre) {
@@ -444,7 +368,6 @@ export function emblemPlacement(genre: Genre, story: boolean): EmblemPlacement {
       const disc = story ? 900 : 760;
       return { width: disc, height: disc, right: -disc * 0.42, bottom: -disc * 0.42 };
     }
-    case 'hiphop': return { width: px(530), height: px(366), right: px(-100), bottom: px(-96) };
     case 'rock': return { width: px(560), height: px(560), right: px(-130), bottom: px(-175) };
     case 'jazz': return { width: px(510), height: px(510), right: px(-70), bottom: px(-125) };
     case 'rnb': return { width: px(490), height: px(550), right: px(-95), bottom: px(-195) };
@@ -454,10 +377,9 @@ export function emblemPlacement(genre: Genre, story: boolean): EmblemPlacement {
 }
 
 /** Corner emblem SVG for a genre, drawn identically in PNGs and the HTML page. */
-export function emblemSvg(genre: Genre, width: number, height: number, { print = false, data }: { print?: boolean; data?: EmblemData } = {}): string {
+export function emblemSvg(genre: SleeveGenre, width: number, height: number, { print = false, data }: { print?: boolean; data?: EmblemData } = {}): string {
   switch (genre) {
     case 'mixed': return vinylSvg(width, { print, data });
-    case 'hiphop': return cassetteSvg(width, height, data);
     case 'rock': return guitarSvg(width);
     case 'jazz': return jazzSvg(width);
     case 'rnb': return rnbSvg(width, height);
@@ -466,14 +388,13 @@ export function emblemSvg(genre: Genre, width: number, height: number, { print =
   }
 }
 
-export const emblemDataUri = (genre: Genre, width: number, height: number, data?: EmblemData) =>
+export const emblemDataUri = (genre: SleeveGenre, width: number, height: number, data?: EmblemData) =>
   toDataUri(emblemSvg(genre, width, height, { data }));
 
 /** CSS positioning for the emblem container in the HTML story page. */
-export function emblemHtmlCss(genre: Genre): string {
+export function emblemHtmlCss(genre: SleeveGenre): string {
   switch (genre) {
     case 'mixed': return 'right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin;';
-    case 'hiphop': return 'right: -10vmin; bottom: -7vmin; width: 54vmin; height: 37vmin;';
     case 'rock': return 'right: -10vmin; bottom: -12vmin; width: 54vmin; height: 54vmin;';
     case 'jazz': return 'right: -5vmin; bottom: -8vmin; width: 50vmin; height: 50vmin;';
     case 'rnb': return 'right: -9vmin; bottom: -15vmin; width: 50vmin; height: 56vmin;';
@@ -482,19 +403,10 @@ export function emblemHtmlCss(genre: Genre): string {
   }
 }
 
-/** Subtle full-bleed sleeve backdrop SVG per genre; null for `mixed` so the default look stays untouched. */
-export function backdropSvg(genre: Genre, width: number, height: number): string | null {
+/** Subtle full-bleed sleeve backdrop SVG per genre; null for `mixed`. */
+export function backdropSvg(genre: SleeveGenre, width: number, height: number): string | null {
   const t = THEMES[genre];
   if (genre === 'mixed') return null;
-  if (genre === 'hiphop') {
-    const pad = Math.round(Math.min(width, height) * 0.026);
-    const bar = Math.round(Math.min(width, height) * 0.014);
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
-      + `<rect x="${pad}" y="${pad}" width="${width - pad * 2}" height="${height - pad * 2}" fill="none" stroke="${t.rule}" stroke-opacity="0.7" stroke-width="2" stroke-dasharray="16 10"/>`
-      + `<rect x="0" y="0" width="${width}" height="${bar}" fill="${t.accent}"/>`
-      + `<rect x="0" y="${bar}" width="${width}" height="${Math.max(4, Math.round(bar * 0.5))}" fill="#e6ac3c"/>`
-      + `</svg>`;
-  }
   if (genre === 'rock') {
     const slash = Math.round(width * 0.24);
     const dots = Array.from({ length: 14 }, (_, i) => `<circle cx="${Math.round(width * 0.06 + i * width * 0.07)}" cy="${Math.round(height * 0.03)}" r="2.5" fill="${t.rule}" fill-opacity="0.55"/>`).join('');
@@ -546,7 +458,7 @@ export function backdropSvg(genre: Genre, width: number, height: number): string
   return null;
 }
 
-export const backdropDataUri = (genre: Genre, width: number, height: number): string | null => {
+export const backdropDataUri = (genre: SleeveGenre, width: number, height: number): string | null => {
   const svg = backdropSvg(genre, width, height);
   return svg ? toDataUri(svg) : null;
 };

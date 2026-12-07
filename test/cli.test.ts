@@ -67,8 +67,9 @@ describe('main', () => {
     const code = await main(['--repo', repo, '--year', '2026', '--email', 'ada@example.com', '--no-github', '--no-agents', '--out', out], {}, capture().io, deps);
     expect(code).toBe(0);
     const html = readFileSync(join(out, 'index.html'), 'utf8');
-    expect(html).not.toContain('customer-x');
-    expect(html).not.toContain(repo.split('/').pop()!);
+    // Cards set some names in capitals, so privacy checks ignore case.
+    expect(html.toLowerCase()).not.toContain('customer-x');
+    expect(html.toLowerCase()).not.toContain(repo.split('/').pop()!.toLowerCase());
     expect(html).toContain('AFTER HOURS');
   });
 
@@ -487,12 +488,12 @@ describe('main', () => {
     };
     const minimal = await run('minimal');
     expect(canaries.filter((x) => minimal.text.toLowerCase().includes(x))).toEqual([]);
-    expect(minimal.html).toContain('Claude Opus 5.5');
-    expect(minimal.html).toContain('Other</span><span class="value">1 session</span>');
+    expect(minimal.html).toContain('CLAUDE OPUS 5.5');
+    expect(minimal.html).toContain('>OTHER<');
     expect(minimal.stdout).toMatch(/GitHub query failed/);
     const full = await run('full');
     expect(full.html).toContain('CANARY-CUSTOM-AGENT');
-    expect(full.html).toContain('Canarytoolz');
+    expect(full.html.toLowerCase()).toContain('canarytoolz');
     expect(full.stdout).toContain('CANARY-API-ERROR');
   });
 
@@ -702,8 +703,8 @@ describe('several sharing levels in one run', () => {
         expect(ids(both.byLevel[level]!)).not.toContain('night-owl');
         expect(ids(both.byLevel[level]!)).toContain('spend');
       }
-      expect(readFileSync(join(both.out, 'standard', 'index.html'), 'utf8')).toContain('customer-x');
-      expect(readFileSync(join(both.out, 'minimal', 'index.html'), 'utf8')).not.toContain('customer-x');
+      expect(readFileSync(join(both.out, 'standard', 'index.html'), 'utf8').toLowerCase()).toContain('customer-x');
+      expect(readFileSync(join(both.out, 'minimal', 'index.html'), 'utf8').toLowerCase()).not.toContain('customer-x');
       expect(existsSync(join(both.out, 'index.html'))).toBe(false);
       expect(existsSync(join(both.out, 'cards'))).toBe(false);
       expect(both.stdout).toContain(`Wrote one folder per level, each with index.html and PNG cards in cards/: minimal ${join(both.out, 'minimal')} · standard ${join(both.out, 'standard')}`);

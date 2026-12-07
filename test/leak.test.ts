@@ -167,7 +167,7 @@ const OPENING = 'feat: CANARY-SUBJECT opening CANARYTIX-77';
 describe('v0.2 leak test, end to end', () => {
   it.each([false, true])('minimal (partial clone: %s): no free-text canary of any kind', async (partial) => {
     const { run, prFilesRead } = await setup({ partial });
-    for (const extra of [[], ['--show-spend']]) {
+    for (const extra of [[], ['--show-spend'], ['--show-spend', '--genre', 'mixed']]) {
       const r = await run('minimal', extra);
       expect([...ALWAYS_PRIVATE, ...MINIMAL_ONLY, ...STANDARD_OK].filter((x) => r.text.includes(x))).toEqual([]);
     }
@@ -180,8 +180,8 @@ describe('v0.2 leak test, end to end', () => {
     // Positive control: the discography did read the session-only model, counted but unnamed.
     expect(r.cards.find((c) => c.id === 'discography')?.lines?.map((l) => l.text)).toContain('another model');
     expect(r.html).toContain('YOUR ALBUMS');
-    expect(r.html).toContain('group --by=ticket-project');
-    expect(r.html).toContain('project 1');
+    expect(r.cards.find((c) => c.id === 'projects')?.command).toContain('group --by=ticket-project');
+    expect(r.html).toContain('PROJECT 1');
   });
 
   it('minimal: the MP4 frames are drawn from the same cards, and no canary reaches any frame', async () => {
@@ -193,8 +193,8 @@ describe('v0.2 leak test, end to end', () => {
       find: async () => '/fake/ffmpeg',
       draw: async (shot, cards, meta) => {
         shots.push(shot);
-        // What the frame would show: the shot's card (headline counted to its progress), or the cover's cards and name.
-        const text = shot.kind === 'cover' ? JSON.stringify([cards, meta]) : JSON.stringify([shot.card, countAt(shot.card.big, shot.progress)]);
+        // What the frame would show: the shot's card (headline counted to its progress), or the cover's and dividers' cards and name.
+        const text = shot.kind !== 'card' ? JSON.stringify([cards, meta]) : JSON.stringify([shot.card, countAt(shot.card.big, shot.progress)]);
         frameText.push(text.toLowerCase());
         return Buffer.from(String(shots.length));
       },
@@ -213,7 +213,8 @@ describe('v0.2 leak test, end to end', () => {
     expect(encoded).toBe(2);
     // Positive control: the frames did include the albums card and the cover.
     expect(shots.some((s) => s.kind === 'card' && s.card.id === 'projects')).toBe(true);
-    expect(shots.filter((s) => s.kind === 'cover')).toHaveLength(2);
+    expect(shots.filter((s) => s.kind === 'cover' && s.progress === 1)).toHaveLength(2);
+    expect(shots.some((s) => s.kind === 'divider')).toBe(true);
   });
 
   it.each(['minimal,standard', 'minimal,full'])('%s in one run: nothing above minimal reaches the minimal folder, its MP4 frames or the terminal', async (share) => {
@@ -223,7 +224,7 @@ describe('v0.2 leak test, end to end', () => {
     const video: Deps['video'] = {
       find: async () => '/fake/ffmpeg',
       draw: async (shot, cards, meta) => {
-        const text = shot.kind === 'cover' ? JSON.stringify([cards, meta]) : JSON.stringify([shot.card, countAt(shot.card.big, shot.progress)]);
+        const text = shot.kind !== 'card' ? JSON.stringify([cards, meta]) : JSON.stringify([shot.card, countAt(shot.card.big, shot.progress)]);
         (frames[level] ??= []).push(text.toLowerCase());
         return Buffer.from(String(frames[level]!.length));
       },
@@ -276,7 +277,8 @@ describe('v0.2 leak test, end to end', () => {
     expect(off.html).not.toContain('STUDIO BILL');
     const on = await run(share, ['--show-spend']);
     expect(on.html).toContain('card-spend');
-    expect(on.html).toContain('would have cost $4.');
+    expect(on.html).toContain('AT API LIST PRICES');
+    expect(on.html).toContain('>$4<');
   });
 
   it('--opus-title is shown even at minimal; --no-artists names the archetype', async () => {
@@ -394,7 +396,7 @@ describe('projects card names at minimal', () => {
 
   it('a single repo: its folders are "project N" at minimal and named from standard', async () => {
     const r = await repos();
-    expect((await run([r.pub], 'minimal')).text).not.toContain('canary-folder');
+    expect((await run([r.pub], 'minimal')).text.toLowerCase()).not.toContain('canary-folder');
     const std = await run([r.pub], 'standard');
     expect((std.cards.find((k) => k.id === 'projects')!.visual as { rows: { label: string }[] }).rows[0]!.label).toBe('canary-folder-one');
   });

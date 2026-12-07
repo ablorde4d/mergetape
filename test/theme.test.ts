@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildCards, type Card } from '../src/cards.js';
 import { GENRES, type Genre } from '../src/genres.js';
+import type { SleeveGenre } from '../src/render/coverArt/kit.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderCoverPng, renderPng } from '../src/render/png.js';
-import { backdropSvg, badgeColors, emblemPlacement, emblemSvg, flipTheme, themeFor, THEMES } from '../src/render/theme.js';
+import { backdropSvg, badgeColors, emblemPlacement, emblemSvg, flipTheme, themeFor, THEMES, type EmblemData } from '../src/render/theme.js';
 import { filterStats } from '../src/share.js';
 import { sensitiveStats } from './fixtures/stats.js';
 
@@ -40,9 +41,12 @@ const sampleDeck: Card[] = [
   },
 ];
 
+/** Rap is drawn as album covers (coverArt.test.ts); these are the genres with a themed sleeve. */
+const SLEEVES = GENRES.filter((g): g is SleeveGenre => g !== 'hiphop');
+
 describe('genre themes', () => {
   it('defines a complete palette, Satori-safe emblem (no <text>) and placement for every genre', () => {
-    for (const genre of GENRES) {
+    for (const genre of SLEEVES) {
       const t = themeFor(genre);
       expect(t).toBe(THEMES[genre]);
       expect(t.shades).toHaveLength(5);
@@ -62,10 +66,10 @@ describe('genre themes', () => {
   });
 
   it('applies each genre palette, emblem, backdrop and dark-mode policy in renderHtml', () => {
-    const darkGenres: Genre[] = ['hiphop', 'rock', 'jazz', 'rnb', 'electronic'];
+    const darkGenres: Genre[] = ['rock', 'jazz', 'rnb', 'electronic'];
     const lightGenres: Genre[] = ['mixed', 'classical'];
 
-    for (const genre of GENRES) {
+    for (const genre of SLEEVES) {
       const t = themeFor(genre);
       const html = renderHtml(sampleDeck, { displayName: 'Ada Example', year: 2026, genre });
       expect(html).toContain(`--paper: ${t.paper};`);
@@ -84,7 +88,6 @@ describe('genre themes', () => {
     }
 
     // Genre-specific emblem animations inside prefers-reduced-motion: no-preference.
-    expect(renderHtml(sampleDeck, { displayName: 'Ada', year: 2026, genre: 'hiphop' })).toContain('.reel-l, section.on .vinyl .reel-r');
     expect(renderHtml(sampleDeck, { displayName: 'Ada', year: 2026, genre: 'electronic' })).toContain('section.on .vinyl .strobe');
     expect(renderHtml(sampleDeck, { displayName: 'Ada', year: 2026, genre: 'rock' })).not.toContain('section.on .vinyl svg { animation: spin');
   });
@@ -97,7 +100,7 @@ describe('genre themes', () => {
     const mixedCredits = await renderPng(credits, 'square', 1, 'mixed');
     const mixedCover = await renderCoverPng(deck, { displayName: 'Ada Example', year: 2026, genre: 'mixed' });
 
-    for (const genre of GENRES) {
+    for (const genre of SLEEVES) {
       const sq = await renderPng(hero, 'square', 1, genre);
       const st = await renderPng(hero, 'story', 1, genre);
       const cr = await renderPng(credits, 'square', 1, genre);
@@ -112,22 +115,22 @@ describe('genre themes', () => {
         expect(cov.equals(mixedCover)).toBe(false);
       }
     }
-  }, 60_000);
+  });
 
   it('generative emblems reflect agent shares, monthly EQ and MP4 rotation without <text>', () => {
-    const base = emblemSvg('hiphop', 530, 366);
-    const personalised = emblemSvg('hiphop', 530, 366, {
-      data: { agentShares: [0.85, 0.1, 0.05], monthly: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 0.8, 0.5] },
-    });
-    const rotating = emblemSvg('hiphop', 530, 366, {
-      data: { agentShares: [0.85, 0.1, 0.05], progress: 0.5 },
-    });
-    expect(personalised).not.toBe(base);
-    expect(rotating).not.toBe(personalised);
-    expect(rotating).toContain('rotate(90 144 141)');
-    expect(personalised).not.toContain('<text');
+    const agentShares = [0.85, 0.1, 0.05];
+    const monthly = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 0.8, 0.5];
+    for (const [genre, data] of [['mixed', { agentShares }], ['electronic', { monthly }]] as const) {
+      const base = emblemSvg(genre, 600, 600);
+      const personalised = emblemSvg(genre, 600, 600, { data: { ...data } as EmblemData });
+      const rotating = emblemSvg(genre, 600, 600, { data: { ...data, progress: 0.5 } as EmblemData });
+      expect(personalised, genre).not.toBe(base);
+      expect(rotating, genre).not.toBe(personalised);
+      expect(rotating, genre).toContain('rotate(');
+      expect(personalised, genre).not.toContain('<text');
+    }
 
-    for (const genre of GENRES) {
+    for (const genre of SLEEVES) {
       const t = themeFor(genre);
       const flipped = flipTheme(t);
       expect(flipped.paper).toBe(t.accent);

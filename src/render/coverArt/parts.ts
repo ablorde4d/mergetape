@@ -66,8 +66,10 @@ export function offsetText(value: string, size: number, x: number, y: number, o:
   const shown = o.count && (o.progress ?? 1) < 1 ? countAt(value, o.progress!) : value;
   const dx = Math.max(5, Math.round(size * 0.028));
   const dy = Math.max(4, Math.round(size * 0.022));
+  // The second ink arrives out of register and snaps into place.
+  const late = 1 + 3 * (1 - Math.min(1, Math.max(0, o.progress ?? 1)));
   const front: Node = { ...t.nodes[0]!, props: { ...t.nodes[0]!.props, children: shown, ...(o.count ? { count: true, shadow: `${dx}px ${dy}px 0 ${o.under}` } : {}) } };
-  return { ...t, nodes: [shifted(front, dx, dy, { color: o.under }), front], width: t.width + dx, bottom: t.bottom + dy };
+  return { ...t, nodes: [shifted(front, dx * late, dy * late, { color: o.under }), front], width: t.width + dx, bottom: t.bottom + dy };
 }
 
 /** How far a graffiti title leans and how deep its block shadow is, as shares of its size. */
@@ -198,7 +200,7 @@ export function ringArc(c: number, r: number, width: number, share: number, colo
 }
 
 /** A record: grooves, two glints of light, a label and the spindle hole. `rings` is drawn over the grooves, on a 1000-wide disc. */
-export function vinyl(d: number, x: number, y: number, kit: Kit, o: { label: string; labelSize?: number; rings?: string }): Node[] {
+export function vinyl(d: number, x: number, y: number, kit: Kit, o: { label: string; labelSize?: number; rings?: string; plain?: boolean }): Node[] {
   const i = kit.inks;
   const r = o.labelSize ?? 190;
   let grooves = '';
@@ -211,7 +213,9 @@ export function vinyl(d: number, x: number, y: number, kit: Kit, o: { label: str
     }
   }
   const disc = `<circle cx="500" cy="500" r="500" fill="${i.black}"/><g fill="none" stroke="${i.cone}" stroke-width="2">${grooves}</g>${o.rings ?? ''}${light}`;
-  return [art(svg(1000, 1000, disc), x, y, d, d), art(svg(1000, 1000, `<circle cx="500" cy="500" r="${r}" fill="${o.label}"/><circle cx="500" cy="500" r="13" fill="${i.paper}"/>`), x, y, d, d)];
+  // Two printed lines on the label, so you can see it turn.
+  const print = o.plain ? '' : `<g fill="${i.black}"><rect x="${500 - r * 0.45}" y="${500 - r * 0.62}" width="${r * 0.9}" height="${r * 0.1}"/><rect x="${500 - r * 0.28}" y="${500 - r * 0.44}" width="${r * 0.56}" height="${r * 0.06}"/></g>`;
+  return [art(svg(1000, 1000, disc), x, y, d, d), withAnim(art(svg(1000, 1000, `<circle cx="500" cy="500" r="${r}" fill="${o.label}"/>${print}<circle cx="500" cy="500" r="13" fill="${i.paper}"/>`), x, y, d, d), 'spin')];
 }
 
 /** Free-form SVG artwork filling an area; the drawing uses the area's own pixels from its top left. */

@@ -4,20 +4,22 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { buildCards, CARD_IDS, exactShare, type Card, type CardId } from '../src/cards.js';
 import { filterStats } from '../src/share.js';
-import { GENRES } from '../src/genres.js';
+import { DEFAULT_GENRE, GENRES } from '../src/genres.js';
 import { MUSICIANS } from '../src/musicians.js';
 import { kitFor } from '../src/render/coverArt/kit.js';
+import { inMotion } from '../src/render/coverArt/motion.js';
 import { MIN_TEXT } from '../src/render/coverArt/parts.js';
 import { ARTBOARD, artboard, coverScene, dividerScene, sceneFor, SCENES, type Format, type Scene } from '../src/render/coverArt/scenes.js';
 import { steps16 } from '../src/render/coverArt/sideB.js';
 import { assetUrl, cutType, FAMILY, FONT_FILE, inkSpan, textWidth, wrapType, type FontRole } from '../src/render/coverArt/type.js';
 import { renderHtml } from '../src/render/html.js';
-import { renderCoverPng, renderPng } from '../src/render/png.js';
+import { renderCoverPng, renderDividerPng, renderPng } from '../src/render/png.js';
+import { planVideo } from '../src/render/video.js';
 import type { Node } from '../src/render/nodes.js';
 import type { YearStats } from '../src/stats.js';
 import { CANARIES, sensitiveStats } from './fixtures/stats.js';
 
-const kit = kitFor('hiphop', 'cover-art')!;
+const kit = kitFor('hiphop')!;
 const roles = Object.keys(FAMILY) as FontRole[];
 const fonts = [
   ...roles.map((r) => ({ name: FAMILY[r], data: readFileSync(assetUrl(FONT_FILE[r])), weight: 400 as const, style: 'normal' as const })),
@@ -474,7 +476,7 @@ describe('frames of the video', () => {
       }
     }
     const hero = deck().find((c) => c.id === 'golden-hour')!;
-    expect((await renderPng(hero, 'story', 0.3, 'hiphop', 'cover-art')).equals(await renderPng(hero, 'story', 1, 'hiphop', 'cover-art'))).toBe(false);
+    expect((await renderPng(hero, 'story', 0.3, 'hiphop')).equals(await renderPng(hero, 'story', 1, 'hiphop'))).toBe(false);
   });
 
   it('the credits ring each name for its own share', () => {
@@ -557,33 +559,96 @@ describe('colours', () => {
   });
 });
 
-describe('the look is off unless asked for', () => {
+describe('which decks are album covers', () => {
   const cards = deck();
-  const hero = cards.find((c) => c.id === 'hero')!;
 
-  it('changes nothing without the flag, or for a genre with no kit', async () => {
-    const bare = (c: Card): Card => { const { data: _d, place: _p, ...rest } = c; return rest; };
+  it('rap is, and the other genres keep the original look', () => {
     for (const genre of GENRES) {
-      const meta = { displayName: 'Ada Example', year: 2026, genre };
-      const before = renderHtml(cards.map(bare), meta);
-      expect(renderHtml(cards, meta)).toBe(before);
-      if (genre !== 'hiphop') expect(renderHtml(cards, { ...meta, look: 'cover-art' })).toBe(before);
+      const html = renderHtml(cards, { displayName: 'Ada Example', year: 2026, genre });
+      expect(html.includes('class="card card-hero art"'), genre).toBe(genre === 'hiphop');
+      expect(html.includes('MT Title'), genre).toBe(genre === 'hiphop');
+      expect(kitFor(genre) !== null, genre).toBe(genre === 'hiphop');
     }
-    expect((await renderPng(hero, 'square', 1, 'hiphop')).equals(await renderPng(bare(hero), 'square', 1, 'hiphop'))).toBe(true);
-    expect((await renderPng(hero, 'square', 1, 'jazz', 'cover-art')).equals(await renderPng(hero, 'square', 1, 'jazz'))).toBe(true);
   });
 
-  it('draws the cover, the page and the PNGs when it is on; a card without its data keeps the original drawing', async () => {
+  it('rap is the default genre', () => expect(DEFAULT_GENRE).toBe('hiphop'));
+
+  it('a card built without its data is an error, not a half-drawn deck', async () => {
+    const { data: _data, ...bare } = cards.find((c) => c.id === 'hero')!;
+    await expect(renderPng(bare, 'square', 1, 'hiphop')).rejects.toThrow(/hero card was not built/);
+  });
+
+  it('there is no Block Party when every card it sums up was dropped', () => {
+    const drop = ['hero', 'streak', 'orchestra', 'studio-time', 'credits', 'tickets', 'biggest-day', 'musician'];
+    const ids = (genre: 'hiphop' | 'mixed') => buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop, cards: 'all', genre }).map((c) => c.id);
+    expect(ids('hiphop')).not.toContain('liner-sheet');
+    expect(ids('mixed')).toContain('liner-sheet');
+  });
+
+  it("a card's fingerprint changes with anything it draws, and other genres' fingerprints don't", () => {
+    const hash = (genre: 'hiphop' | 'mixed', over: Partial<YearStats> = {}, drop: string[] = []) =>
+      buildCards(filterStats({ ...sensitiveStats(), ...over }, 'minimal'), { displayName: 'Ada Example', drop, cards: 'all', genre }).find((c) => c.id === 'liner-sheet')!.hash;
+    const louder = { biggestDay: { date: '2026-03-10', commits: 999 } };
+    expect(hash('hiphop', louder)).not.toBe(hash('hiphop'));
+    expect(hash('hiphop', {}, ['streak'])).not.toBe(hash('hiphop'));
+    expect(hash('mixed', louder)).toBe(hash('mixed'));
+  });
+});
+
+describe('motion', () => {
+  const at = (id: string, progress: number) => {
+    const card = deck().find((c) => c.id === id)!;
+    return artboard(sceneFor(card, { format: 'story', kit, progress }), 'story', progress);
+  };
+  const tagged = (node: Node, anim: string): Node[] => [...(node.props.anim === anim ? [node] : []), ...(Array.isArray(node.props.children) ? (node.props.children as Node[]).flatMap((k) => tagged(k, anim)) : [])];
+
+  it('ends on the finished card, with nothing moved or faded', () => {
+    const scene = sceneFor(deck().find((c) => c.id === 'musician')!, { format: 'story', kit, progress: 1 });
+    expect(inMotion(scene.nodes, 1)).toBe(scene.nodes);
+  });
+
+  it('titles rise, records turn, speakers thump and pieces arrive one after another', () => {
+    const title = (p: number) => tagged(at('remixes', p), 'rise')[0]!.props.style!;
+    expect(title(0)).toMatchObject({ opacity: 0, transform: 'translateY(70px)' });
+    expect(title(0.8).opacity).toBe(1);
+    expect(tagged(at('remixes', 0.5), 'spin')[0]!.props.style!.transform).toBe('rotate(-75deg)');
+    expect(tagged(at('biggest-day', 0), 'thump')[0]!.props.style!.transform).toBe('scale(1.1)');
+    const tiles = tagged(at('liner-sheet', 0.4), 'fade').map((x) => x.props.style!.opacity as number);
+    expect(tiles).toHaveLength(8);
+    expect(tiles).toEqual([...tiles].sort((a, b) => b - a));
+    expect(tiles[0]).toBeGreaterThan(tiles[7]!);
+  });
+
+  it('a tilted piece keeps its tilt while it arrives', () => {
+    const strip = tagged(at('musician', 0.3), 'fade')[0]!;
+    expect(strip.props.style!.transform).toContain('rotate(-1.5deg)');
+  });
+
+  it('every card, the cover and the dividers draw different pictures partway in', async () => {
+    const cards = deck();
     const meta = { displayName: 'Ada Example', year: 2026, genre: 'hiphop' as const };
-    expect((await renderPng(hero, 'story', 1, 'hiphop', 'cover-art')).equals(await renderPng(hero, 'story', 1, 'hiphop'))).toBe(false);
-    expect((await renderCoverPng(cards, { ...meta, look: 'cover-art' })).equals(await renderCoverPng(cards, meta))).toBe(false);
-    const { data: _data, ...prompts } = cards.find((c) => c.id === 'prompts')!;
-    expect((await renderPng(prompts, 'square', 1, 'hiphop', 'cover-art')).equals(await renderPng(prompts, 'square', 1, 'hiphop'))).toBe(true);
+    for (const card of cards) expect((await renderPng(card, 'story', 0.2, 'hiphop')).equals(await renderPng(card, 'story', 1, 'hiphop')), card.id).toBe(false);
+    expect((await renderCoverPng(cards, meta, 0.2)).equals(await renderCoverPng(cards, meta))).toBe(false);
+    expect((await renderDividerPng('B', cards, kit, 0.2)).equals(await renderDividerPng('B', cards, kit))).toBe(false);
+  });
+
+  it('the video opens on a moving cover and gives each side its divider', () => {
+    const cards = deck();
+    const plan = planVideo(cards, 'hiphop');
+    const order = plan.map((f) => f.shot).filter((s) => s.progress === 1).map((s) => (s.kind === 'card' ? s.card.id : s.kind === 'divider' ? `side ${s.side}` : 'cover'));
+    expect(order.slice(0, 3)).toEqual(['cover', 'side A', 'hero']);
+    expect(order.filter((x) => x.startsWith('side'))).toEqual(['side A', 'side B', 'side bonus']);
+    expect(order).toHaveLength(1 + 3 + cards.length);
+    // Apps use the first frame as the thumbnail: the title is already there.
+    const first = plan[0]!.shot.progress!;
+    const opening = artboard(coverScene(cards, { displayName: 'Ada', year: 2026 }, { kit, progress: first }), 'story', first);
+    expect(tagged(opening, 'rise')[0]!.props.style!.opacity).toBe(1);
+    expect(planVideo(cards, 'jazz').some((f) => f.shot.kind === 'divider')).toBe(false);
   });
 });
 
 describe('the page', () => {
-  const html = renderHtml(deck(), { displayName: '<b>Ada</b>', year: 2026, genre: 'hiphop', look: 'cover-art' });
+  const html = renderHtml(deck(), { displayName: '<b>Ada</b>', year: 2026, genre: 'hiphop' });
 
   it('makes no network requests and stays under 1 MB', () => {
     expect(html).not.toMatch(/(?:src|href)="(?!data:)/);
@@ -622,7 +687,17 @@ describe('sharing levels', () => {
       for (const [id, scene] of scenesOf(deck(), format, 'Ada Example')) {
         const drawn = JSON.stringify(artboard(scene, format)).toLowerCase();
         for (const canary of CANARIES) expect(drawn, `${id} ${canary}`).not.toContain(canary.toLowerCase());
+        // Words are never drawn inside an image, where a scan for private names would miss them.
+        const images = (n: Node): string[] => [...(n.props.src ? [Buffer.from(n.props.src.split(',')[1]!, 'base64').toString()] : []), ...(Array.isArray(n.props.children) ? (n.props.children as Node[]).flatMap(images) : [])];
+        for (const svg of scene.nodes.flatMap(images)) expect(svg).not.toMatch(/<text|<title|<desc/);
       }
+    }
+  });
+
+  it('every card shows its fingerprint, at both sizes', () => {
+    for (const card of deck({}, 'Ada Example', true, 'full')) {
+      expect(card.hash).toMatch(/^[0-9a-f]{7}$/);
+      for (const format of ['story', 'square'] as const) expect(JSON.stringify(sceneFor(card, { format, kit, progress: 1 }).nodes), `${card.id} ${format}`).toContain(`"#${card.hash}"`);
     }
   });
 
