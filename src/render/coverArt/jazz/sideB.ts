@@ -1,7 +1,8 @@
 import type { Card } from '../../../cards.js';
 import { dataOf, n } from '../frame.js';
+import { moving } from '../loops.js';
 import { comeOn, eachOf, pack, partOf, r1 } from '../marks.js';
-import { drawing, MIN_TEXT, paragraph, ringArc, withAnim } from '../parts.js';
+import { drawing, MIN_TEXT, paragraph, ringArc, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
 import { cap, HOURS_A_YEAR, wholeHours, withSubagents } from '../words.js';
 import { block, legend, LINE, on, PAD, personnel, set, sleeve, WIDTH, type Area, type JazzInput, type JazzScenes, type Scene } from './frame.js';
@@ -160,7 +161,7 @@ function theCalls(card: Card, input: JazzInput): Scene {
     art: (area, panel) => {
       const r = Math.min(panel.height * 0.3, 190);
       const mark = (x: number, ink: string) => `<circle cx="${r1(x)}" cy="${r1(panel.height * 0.38)}" r="${r1(r)}" fill="${ink}"/><path d="M${r1(x + r)} ${r1(panel.height * 0.38)}C${r1(x + r)} ${r1(panel.height * 0.38 + r * 1.2)} ${r1(x + r * 0.2)} ${r1(panel.height * 0.38 + r * 1.75)} ${r1(x - r * 0.7)} ${r1(panel.height * 0.38 + r * 1.9)}C${r1(x - r * 0.05)} ${r1(panel.height * 0.38 + r * 1.4)} ${r1(x + r * 0.1)} ${r1(panel.height * 0.38 + r * 1.05)} ${r1(x)} ${r1(panel.height * 0.38)}Z" fill="${ink}"/>`;
-      return comeOn(panel, [mark(540 - r * 1.25, black), mark(540 + r * 1.25, mustard)]);
+      return comeOn(panel, [mark(540 - r * 1.25, black), mark(540 + r * 1.25, mustard)], { loop: 'bob' });
     },
   });
 }
@@ -195,7 +196,7 @@ function thePlayers(card: Card, input: JazzInput): Scene {
             const h = s.pct > 0 ? Math.max(2, (room * s.pct * part(input.progress)) / 100) : 0;
             const value = `${s.pct === 0 && main ? '<1' : s.pct}%`;
             return [
-              ...(h ? [withAnim(block(x, base - h, cell - 16, h, main ? rust : k % 2 ? teal : mustard), 'grow')] : []), ...set(value, 'mono', MIN_TEXT, x, base - (s.pct > 0 ? Math.max(2, (room * s.pct) / 100) : 0) - 28, black).nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, x, labels, main ? rust : black).nodes,
+              ...(h ? [withLoop(withAnim(block(x, base - h, cell - 16, h, main ? rust : k % 2 ? teal : mustard), 'grow'), 'shimmer', -k / p.shares.length)] : []), ...set(value, 'mono', MIN_TEXT, x, base - (s.pct > 0 ? Math.max(2, (room * s.pct) / 100) : 0) - 28, black).nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, x, labels, main ? rust : black).nodes,
             ];
           }),
         ];
@@ -277,7 +278,7 @@ function setList(card: Card, input: JazzInput): Scene {
         const y = top + i * slot;
         const no = String(i + 1);
         const line = cutType(t, 'voice', size, area.width - 110);
-        return [...(i ? [block(area.x, y, area.width, 2, cream)] : []), ...set(no, 'slab', size * 0.9, area.x, y + (slot - inkHeight(no, 'slab', size * 0.9)) / 2, mustard).nodes, ...set(line, 'voice', size, area.x + 100, y + (slot - inkHeight(line, 'voice', size)) / 2, cream).nodes];
+        return [...(i ? [block(area.x, y, area.width, 2, cream)] : []), moving(set(no, 'slab', size * 0.9, area.x, y + (slot - inkHeight(no, 'slab', size * 0.9)) / 2, mustard), 'step', -i / d.tracks.length), ...set(line, 'voice', size, area.x + 100, y + (slot - inkHeight(line, 'voice', size)) / 2, cream).nodes];
       }).map((x) => withAnim(x, 'fade'));
     },
   });

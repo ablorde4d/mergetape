@@ -185,7 +185,7 @@ describe('marks come from numbers', () => {
     return sceneFor(hero, { format: 'story', kit, progress: 1 })!.nodes.filter((x) => x.props.anim === 'grow').map((x) => x.props.style!.height as number);
   };
   const speakers = (monthly: number[]) =>
-    coverScene(deck({ monthly }), { displayName: 'Ada', year: 2026 }, { kit, progress: 1 }).nodes.filter((x) => x.props.anim === 'thump').map((x) => x.props.width!);
+    coverScene(deck({ monthly }), { displayName: 'Ada', year: 2026 }, { kit, progress: 1 }).nodes.filter((x) => x.props.loop === 'thump').map((x) => x.props.width!);
 
   it("The Single's bars are in proportion to the months, and an empty month has none", () => {
     const h = bars([100, 50, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -233,7 +233,7 @@ describe("side A's marks come from numbers", () => {
 
   it('days: each speaker covers an area in proportion to its day', () => {
     const week = [0, 0, 25, 100, 0, 0, 0].map((commits, i) => ({ date: `2026-03-${String(7 + i).padStart(2, '0')}`, commits }));
-    const d = draw('biggest-day', { biggestWeek: week }).filter((x) => x.props.anim === 'thump').map((x) => x.props.width!);
+    const d = draw('biggest-day', { biggestWeek: week }).filter((x) => x.props.loop === 'thump').map((x) => x.props.width!);
     expect(d).toHaveLength(2);
     expect((d[0]! / d[1]!) ** 2).toBeCloseTo(0.25, 2);
   });
@@ -262,7 +262,7 @@ describe("side A's marks come from numbers", () => {
   });
 
   it('reviews: a dot each, or one for several with the number said', () => {
-    const dots = (given: number) => Math.max(...svgs(draw('reviews', { reviews: { given, agentReviewedPrs: [] } })).map((x) => (x.match(/<circle/g) ?? []).length)) / 2;
+    const dots = (given: number) => (svgs(draw('reviews', { reviews: { given, agentReviewedPrs: [] } })).join('').match(/<circle/g) ?? []).length / 2;
     expect(dots(145)).toBe(145);
     expect(dots(1532)).toBe(154);
     const words = JSON.stringify(draw('reviews', { reviews: { given: 1532, agentReviewedPrs: [] } }));
@@ -283,7 +283,7 @@ describe("side B's marks come from numbers", () => {
   const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 
   it('agents at once: one lit channel each, one outlined channel per subagent, and the key says when a channel is several', () => {
-    const faders = (over: Partial<YearStats>) => { const desk = svg(draw('orchestra', over)).find((x) => x.includes('rx="3"'))!; return [count(desk, new RegExp(`rx="3" fill="${kit.inks.paper}"`, 'g')), count(desk, new RegExp(`rx="3" fill="${kit.inks.pad}"`, 'g'))]; };
+    const faders = (over: Partial<YearStats>) => { const desk = svg(draw('orchestra', over)).join(''); return [count(desk, new RegExp(`rx="3" fill="${kit.inks.paper}"`, 'g')), count(desk, new RegExp(`rx="3" fill="${kit.inks.pad}"`, 'g'))]; };
     expect(faders({ orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } } })).toEqual([9, 22]);
     const many = { orchestra: { top: { peak: 100, date: '2026-10-14' }, all: { peak: 160, date: '2026-10-14' } } };
     expect(faders(many)).toEqual([50, 30]);
@@ -313,8 +313,9 @@ describe("side B's marks come from numbers", () => {
   });
 
   it('models: one record each', () => {
-    const discs = svg(draw('discography', {})).sort((a, b) => b.length - a.length);
-    expect(Math.max(...discs.map((x) => count(x, /<circle/g) / 3).filter(Number.isInteger))).toBe(s.modelDebuts.length);
+    // The key's small dots are drawings of their own.
+    const discs = svg(draw('discography', {})).filter((x) => !x.includes('width="26"')).join('');
+    expect(count(discs, /<circle/g) / 3).toBe(s.modelDebuts.length);
   });
 
   it('magnum opus: weeks in proportion', () => {
@@ -444,12 +445,11 @@ describe('motion', () => {
     expect(inMotion(scene.nodes, 1)).toBe(scene.nodes);
   });
 
-  it('titles rise, records turn, speakers thump and pieces arrive one after another', () => {
+  it('titles rise, records turn and pieces arrive one after another', () => {
     const title = (p: number) => tagged(at('remixes', p), 'rise')[0]!.props.style!;
     expect(title(0)).toMatchObject({ opacity: 0, transform: 'translateY(70px)' });
     expect(title(0.8).opacity).toBe(1);
     expect(tagged(at('remixes', 0.5), 'spin')[0]!.props.style!.transform).toBe('rotate(-75deg)');
-    expect(tagged(at('biggest-day', 0), 'thump')[0]!.props.style!.transform).toBe('scale(1.1)');
     const tiles = tagged(at('liner-sheet', 0.4), 'fade').map((x) => x.props.style!.opacity as number);
     expect(tiles).toHaveLength(8);
     expect(tiles).toEqual([...tiles].sort((a, b) => b - a));
@@ -472,7 +472,7 @@ describe('motion', () => {
   it('the video opens on a moving cover and gives each side its divider', () => {
     const cards = deck();
     const plan = planVideo(cards, 'hiphop');
-    const order = plan.map((f) => f.shot).filter((s) => s.progress === 1).map((s) => (s.kind === 'card' ? s.card.id : s.kind === 'divider' ? `side ${s.side}` : 'cover'));
+    const order = plan.map((f) => f.shot).map((s) => (s.kind === 'card' ? s.card.id : s.kind === 'divider' ? `side ${s.side}` : 'cover')).filter((x, i, all) => x !== all[i - 1]);
     expect(order.slice(0, 3)).toEqual(['cover', 'side A', 'hero']);
     expect(order.filter((x) => x.startsWith('side'))).toEqual(['side A', 'side B', 'side bonus']);
     expect(order).toHaveLength(1 + 3 + cards.length);

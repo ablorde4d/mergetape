@@ -1,7 +1,9 @@
 import type { Card, CardId } from '../../cards.js';
 import type { Node } from '../nodes.js';
 import { dataOf, n, poster, TRACK, type Area, type Scene, type SceneInput } from './frame.js';
-import { barcode, box, drawing, MIN_TEXT, offsetText, paragraph, ringArc, text, vinyl, withAnim } from './parts.js';
+import { moving } from './loops.js';
+import { comeOn } from './marks.js';
+import { barcode, box, drawing, MIN_TEXT, offsetText, paragraph, ringArc, spinningLabel, text, vinyl, withAnim, withLoop } from './parts.js';
 import { columns, ROW, rows } from './sideA.js';
 import { cutType, fitType, inkHeight, textWidth, wrapType } from './type.js';
 import { cap, HOURS_A_YEAR, shareOut, wholeHours, withSubagents } from './words.js';
@@ -39,10 +41,10 @@ function mostAgents(card: Card, input: SceneInput): Scene {
         const meter = Array.from({ length: bars }, (_, k) => `<rect x="${x}" y="${y + k * 22}" width="${w}" height="15" fill="${on ? (k < 1 ? red : k < 3 ? yellow : paper) : 'none'}" ${on ? '' : `stroke="${rim}" stroke-width="2"`}/>`).join('');
         const top = y + bars * 22 + 10;
         return `${meter}<rect x="${x + w / 2 - 2}" y="${top}" width="4" height="${y + h - top}" fill="${pad}"/><rect x="${x}" y="${top + (y + h - top) * 0.35}" width="${w}" height="14" rx="3" fill="${on ? paper : pad}"/>`;
-      }).join('');
+      });
       return [
         box(area.x, area.y, area.width, area.height, { backgroundColor: casing, borderRadius: 20 }),
-        ...text(cutType(key, 'mono', MIN_TEXT, area.width - edge * 2), 'mono', MIN_TEXT, area.x + edge, area.y + edge, { color: yellow }).nodes, withAnim(drawing(inner, strips), 'fade'),
+        ...text(cutType(key, 'mono', MIN_TEXT, area.width - edge * 2), 'mono', MIN_TEXT, area.x + edge, area.y + edge, { color: yellow }).nodes, ...comeOn(inner, strips),
       ];
     },
   });
@@ -74,7 +76,7 @@ function hoursWith(card: Card, input: SceneInput): Scene {
       }).join('');
       return [
         box(area.x, top, signW, signH, { backgroundColor: black, borderRadius: 20 }),
-        drawing({ x: area.x + signH * 0.24, y: top + signH * 0.36, width: signH * 0.28, height: signH * 0.28 }, `<circle cx="${signH * 0.14}" cy="${signH * 0.14}" r="${signH * 0.13}" fill="${red}"/>`),
+        withLoop(drawing({ x: area.x + signH * 0.24, y: top + signH * 0.36, width: signH * 0.28, height: signH * 0.28 }, `<circle cx="${signH * 0.14}" cy="${signH * 0.14}" r="${signH * 0.13}" fill="${red}"/>`), 'blink'),
         ...text('ON AIR', 'wide', size, area.x + signH * 0.66, top + (signH - inkHeight('ON AIR', 'wide', size)) / 2, { color: red }).nodes,
         drawing({ x: area.x, y, width: area.width, height: strip }, filled),
         ...text('HOURS IN AN AVERAGE DAY · ONE BOX = 1 HOUR', 'mono', MIN_TEXT, area.x, y + strip + 20, { color: black }).nodes,
@@ -114,10 +116,11 @@ function agentHours(card: Card, input: SceneInput): Scene {
       const records = Array.from({ length: count }, (_, i) => {
         const share = Math.max(0, Math.min(1, (years / each) * Math.min(1, input.progress) - i));
         const grooves = Array.from({ length: 9 }, (_, k) => `<circle cx="500" cy="500" r="${200 + k * 26}" fill="none" stroke="${tile1}" stroke-width="3"/>`).join('');
-        const body = `<rect width="1000" height="1000" fill="${black}"/><rect x="26" y="26" width="948" height="948" fill="none" stroke="${yellow}" stroke-width="10"/><circle cx="500" cy="500" r="420" fill="${rim}" fill-opacity=".35"/>${ringArc(500, 300, 240, share, tile0)}<g opacity=".7">${grooves}</g><circle cx="500" cy="500" r="165" fill="${red}"/><circle cx="500" cy="500" r="14" fill="${paper}"/>`;
-        return drawing({ x: x0 + shift(i) + (i % cols) * (cell + 28), y: y0 + Math.floor(i / cols) * (cell + 28), width: cell, height: cell }, `<g transform="scale(${cell / 1000})">${body}</g>`);
+        const body = `<rect width="1000" height="1000" fill="${black}"/><rect x="26" y="26" width="948" height="948" fill="none" stroke="${yellow}" stroke-width="10"/><circle cx="500" cy="500" r="420" fill="${rim}" fill-opacity=".35"/>${ringArc(500, 300, 240, share, tile0)}<g opacity=".7">${grooves}</g>`;
+        const at = { x: x0 + shift(i) + (i % cols) * (cell + 28), y: y0 + Math.floor(i / cols) * (cell + 28) };
+        return [drawing({ ...at, width: cell, height: cell }, `<g transform="scale(${cell / 1000})">${body}</g>`), spinningLabel(165, red, input.kit, { ...at, d: cell })];
       });
-      return [...records, ...key.nodes];
+      return [...records.flat(), ...key.nodes];
     },
   });
 }
@@ -158,7 +161,10 @@ function factory(card: Card, input: SceneInput): Scene {
           return [
             ...text(name, 'mono', MIN_TEXT, area.x + edge, top + 12, { color: paper }).nodes,
             ...text(`${wholeHours(hours)} H`, 'mono', MIN_TEXT, area.x + area.width - edge, top + 12, { color: paper, align: 'right' }).nodes,
-            ...owner.map((o, k) => withAnim(box(area.x + edge + k * (cell + gap), top + 42, cell, tall, { borderRadius: 6, backgroundColor: o === i ? ink : pad }), 'fade')),
+            ...owner.map((o, k) => {
+              const pads = withAnim(box(area.x + edge + k * (cell + gap), top + 42, cell, tall, { borderRadius: 6, backgroundColor: o === i ? ink : pad }), 'fade');
+              return o === i ? withLoop(pads, 'shimmer', -k / 16) : pads;
+            }),
           ];
         }),
       ];
@@ -206,8 +212,8 @@ function features(card: Card, input: SceneInput): Scene {
       const discs = ordered.map((m, i) => {
         const [cx, cy] = [left + (i % cols) * step + step / 2, top + Math.floor(i / cols) * step + step / 2].map((v) => v.toFixed(1));
         return `<circle cx="${cx}" cy="${cy}" r="${(step * 0.45).toFixed(1)}" fill="${black}"/><circle cx="${cx}" cy="${cy}" r="${(step * 0.21).toFixed(1)}" fill="${inkOf(m.maker)}"/><circle cx="${cx}" cy="${cy}" r="${(step * 0.03).toFixed(1)}" fill="${black}"/>`;
-      }).join('');
-      return [withAnim(drawing(room, discs), 'fade'), ...key];
+      });
+      return [...comeOn(room, discs), ...key];
     },
   });
 }
@@ -226,11 +232,11 @@ function prompts(card: Card, input: SceneInput): Scene {
       const lines = ['ASK FOR IT ONCE,', 'ASK FOR IT RIGHT,', 'ASK IT AGAIN', 'TILL THE RECORD IS TIGHT.'];
       const size = Math.min(Math.round(step * 0.82), ...lines.map((l) => fitType(l, 'title', w - 210, 120)));
       return [
-        box(area.x + 30, area.y + 35, w, h, { transform: 'rotate(-2.5deg)' }, [
+        withLoop(box(area.x + 30, area.y + 35, w, h, { transform: 'rotate(-2.5deg)' }, [
           box(0, 0, w, h, { backgroundColor: paper }),
           drawing({ x: 0, y: 0, width: w, height: h }, `${rule}<rect x="110" y="0" width="4" height="${h}" fill="${red}"/>`),
           ...lines.flatMap((l, i) => text(l, 'title', size, 145, (i + 2) * step - inkHeight(l, 'title', size) - 6, { color: black }).nodes),
-        ]),
+        ]), 'float'),
       ];
     },
   });
@@ -264,7 +270,8 @@ function crew(card: Card, input: SceneInput): Scene {
           const on = c.role === p.role;
           const at = x;
           x += w + 8;
-          return [box(at, chipY, w, 46, { backgroundColor: on ? paper : pad }), ...text(c.label, 'mono', MIN_TEXT, at + 11, chipY + 14, { color: on ? black : paper }).nodes];
+          const chip = box(at, chipY, w, 46, { backgroundColor: on ? paper : pad }, text(c.label, 'mono', MIN_TEXT, 11, 14, { color: on ? black : paper }).nodes);
+          return [on || (at === area.x && !chips.some((q) => q.role === p.role)) ? withLoop(chip, 'step', -i / shown.length) : chip];
         });
         return [...big.nodes, ...cells, ...text(cutType(p.about, 'mono', MIN_TEXT, area.width), 'mono', MIN_TEXT, area.x, chipY + 64, { color: paper }).nodes];
       });
@@ -303,7 +310,7 @@ function studioBill(card: Card, input: SceneInput): Scene {
           const size = last ? 34 : 28;
           return [
             box(x + 48, ly - 24, w - 96, last ? 4 : 2, { backgroundColor: black }),
-            ...text(l.label.toUpperCase(), 'mono', size, x + 48, ly, { color: black }).nodes, ...text(l.value, 'mono', size, x + w - 48, ly, { color: black, align: 'right' }).nodes,
+            ...text(l.label.toUpperCase(), 'mono', size, x + 48, ly, { color: black }).nodes, moving(text(l.value, 'mono', size, x + w - 48, ly, { color: black, align: 'right' }), 'step', -i / lines.length),
           ];
         }),
         ...(code ? [barcode(card.hash, x + 48, under.bottom + 46 + lines.length * row, w - 96, 58, black)] : []),
@@ -361,7 +368,7 @@ function tracklist(card: Card, input: SceneInput): Scene {
         const no = String(i + 1).padStart(2, '0');
         return [
           box(area.x, y, area.width, 2, { backgroundColor: pad }),
-          ...text(no, 'mega', size, area.x, y + (slot - inkHeight(no, 'mega', size)) / 2, { color: i % 2 ? red : yellow }).nodes,
+          moving(text(no, 'mega', size, area.x, y + (slot - inkHeight(no, 'mega', size)) / 2, { color: i % 2 ? red : yellow }), 'step', -i / d.tracks.length),
           ...text(cutType(t, 'voice', size, area.width - 100), 'voice', size, area.x + 92, y + (slot - inkHeight(t, 'voice', size)) / 2, { color: paper }).nodes,
         ];
       });

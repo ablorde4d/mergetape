@@ -1,5 +1,5 @@
 import { countAt } from '../countUp.js';
-import type { Anim, Node } from '../nodes.js';
+import type { Anim, Loop, Node } from '../nodes.js';
 import type { RapKit } from './kit.js';
 import { cutType, FAMILY, inkSpan, textWidth, wrapType, type FontRole } from './type.js';
 
@@ -19,6 +19,8 @@ export const box = (x: number, y: number, width: number, height: number, style: 
   props: { style: { display: 'flex', position: 'absolute', left: px(x), top: px(y), width: px(width), height: px(height), ...style }, children: children ?? [] },
 });
 export const withAnim = (node: Node, anim: Anim): Node => ({ ...node, props: { ...node.props, anim } });
+/** A piece that keeps moving. `phase` is how far round its cycle it starts, so neighbours can take turns. */
+export const withLoop = (node: Node, loop: Loop, phase = 0): Node => ({ ...node, props: { ...node.props, loop, ...(phase ? { phase: Math.round((((phase % 1) + 1) % 1) * 1000) / 1000 } : {}) } });
 
 export type TextOptions = { color: string; align?: 'left' | 'center' | 'right'; tracking?: number; anim?: Anim };
 
@@ -126,7 +128,7 @@ export function cone(d: number, x: number, y: number, kit: RapKit, lit?: string)
   const i = kit.inks;
   const ring = (r: number, fill: string) => `<circle cx="100" cy="100" r="${r}" fill="${fill}"/>`;
   const body = ring(100, i.black) + ring(94, lit ?? i.rim) + ring(84, i.black) + ring(74, i.cone) + ring(56, i.well) + ring(34, i.black) + ring(26, i.rim) + ring(20, i.cone);
-  return withAnim(art(svg(200, 200, body), x - d / 2, y - d / 2, d, d), 'thump');
+  return withLoop(art(svg(200, 200, body), x - d / 2, y - d / 2, d, d), 'thump');
 }
 
 /** A starburst sticker with centred lines of text; text is sized to stay inside the burst. */
@@ -154,7 +156,7 @@ export function sticker(lines: { text: string; role: 'mono' | 'wide' | 'mega'; m
   });
   const scale = p >= 1 ? '' : ` scale(${px(1.6 - 0.6 * p)})`;
   const turned = box(0, 0, d, d, { transform: `rotate(${o.turn}deg)${scale}`, ...(p < 1 ? { opacity: px(p) } : {}) }, [art(svg(200, 200, `<polygon points="${points}" fill="${o.fill}"/>`), 0, 0, d, d), ...words]);
-  return { nodes: [withAnim(box(x, y, d, d, {}, [turned]), 'slap')], x, y, width: d, bottom: y + d };
+  return { nodes: [withLoop(withAnim(box(x, y, d, d, {}, [turned]), 'slap'), 'sway')], x, y, width: d, bottom: y + d };
 }
 
 /** A barcode drawn from the card's fingerprint, so it differs from card to card. Decoration only. */
@@ -187,7 +189,7 @@ export function rim(d: number, x: number, y: number, kit: RapKit): Node[] {
   const back = `<circle cx="330" cy="330" r="330" fill="${i.casing}"/><circle cx="330" cy="330" r="312" fill="${i.black}" stroke="${i.paper}" stroke-width="6"/>${bolts}`;
   return [
     art(svg(660, 660, back), x, y, d, d),
-    withAnim(art(svg(660, 660, `${spokes}<circle cx="330" cy="330" r="70" fill="${i.yellow}" stroke="${i.paper}" stroke-width="12"/>`), x, y, d, d), 'spin'),
+    withLoop(withAnim(art(svg(660, 660, `${spokes}<circle cx="330" cy="330" r="70" fill="${i.yellow}" stroke="${i.paper}" stroke-width="12"/>`), x, y, d, d), 'spin'), 'roll'),
   ];
 }
 
@@ -197,6 +199,16 @@ export function ringArc(c: number, r: number, width: number, share: number, colo
   if (share >= 0.9999) return `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
   const a = share * 2 * Math.PI;
   return `<path d="M${c} ${c - r}A${r} ${r} 0 ${share > 0.5 ? 1 : 0} 1 ${px(c + r * Math.sin(a))} ${px(c - r * Math.cos(a))}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+}
+
+/** A record's label of radius `r` on a 1000-wide disc, with two printed lines so you can see it turn. */
+export function spinningLabel(r: number, ink: string, kit: RapKit, at: { x: number; y: number; d: number }, plain = false): Node {
+  const i = kit.inks;
+  const c = r + 2;
+  const print = plain ? '' : `<g fill="${i.black}"><rect x="${px(c - r * 0.45)}" y="${px(c - r * 0.62)}" width="${px(r * 0.9)}" height="${px(r * 0.1)}"/><rect x="${px(c - r * 0.28)}" y="${px(c - r * 0.44)}" width="${px(r * 0.56)}" height="${px(r * 0.06)}"/></g>`;
+  const k = at.d / 1000;
+  const label = withAnim(art(svg(c * 2, c * 2, `<circle cx="${c}" cy="${c}" r="${r}" fill="${ink}"/>${print}<circle cx="${c}" cy="${c}" r="13" fill="${i.paper}"/>`), at.x + (500 - c) * k, at.y + (500 - c) * k, c * 2 * k, c * 2 * k), 'spin');
+  return plain ? label : withLoop(label, 'spin');
 }
 
 /** A record: grooves, two glints of light, a label and the spindle hole. `rings` is drawn over the grooves, on a 1000-wide disc. */
@@ -213,9 +225,7 @@ export function vinyl(d: number, x: number, y: number, kit: RapKit, o: { label: 
     }
   }
   const disc = `<circle cx="500" cy="500" r="500" fill="${i.black}"/><g fill="none" stroke="${i.cone}" stroke-width="2">${grooves}</g>${o.rings ?? ''}${light}`;
-  // Two printed lines on the label, so you can see it turn.
-  const print = o.plain ? '' : `<g fill="${i.black}"><rect x="${500 - r * 0.45}" y="${500 - r * 0.62}" width="${r * 0.9}" height="${r * 0.1}"/><rect x="${500 - r * 0.28}" y="${500 - r * 0.44}" width="${r * 0.56}" height="${r * 0.06}"/></g>`;
-  return [art(svg(1000, 1000, disc), x, y, d, d), withAnim(art(svg(1000, 1000, `<circle cx="500" cy="500" r="${r}" fill="${o.label}"/>${print}<circle cx="500" cy="500" r="13" fill="${i.paper}"/>`), x, y, d, d), 'spin')];
+  return [art(svg(1000, 1000, disc), x, y, d, d), spinningLabel(r, o.label, kit, { x, y, d }, o.plain)];
 }
 
 /** Free-form SVG artwork filling an area; the drawing uses the area's own pixels from its top left. */

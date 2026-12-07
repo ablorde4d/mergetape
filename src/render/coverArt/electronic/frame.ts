@@ -2,8 +2,9 @@ import type { Card, CardId } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { ARTBOARD, COMMAND, MONTH_NAMES, SIDE_NAME, type Area, type Format, type Scene } from '../frame.js';
 import type { ElectronicKit } from '../kit.js';
+import { moving } from '../loops.js';
 import { r1 } from '../marks.js';
-import { box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, type TextOptions } from '../parts.js';
+import { box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, withLoop, type TextOptions } from '../parts.js';
 import { cutType, fitType, inkHeight, wrapType, type FontRole } from '../type.js';
 
 export { MONTH_NAMES, type Area, type Format, type Scene };
@@ -56,11 +57,12 @@ export function poster(card: Card, format: Format, inks: Inks, ground: Ground, t
   const size = fitType(title, 'wideset', long, story ? 118 : 80);
   const line = set(title, 'wideset', size, long / 2, (strip - inkHeight(title, 'wideset', size)) / 2, tone.name, 'center');
   const turned = box(strip / 2 - long / 2, height / 2 - strip / 2, long, strip, { transform: 'rotate(-90deg)' }, line.nodes);
+  const code = set(`MT-${String(year).slice(-2)} / ${SIDE_NAME[card.side]} / ${String(no).padStart(2, '0')}`, 'mono', MIN_TEXT, x, top, tone.ink);
   return {
     tone, x, width: w, strip, top: top + 24 + (story ? 60 : 38), bottom: command - (story ? 44 : 20),
     nodes: [
       box(0, 0, strip, height, { backgroundColor: tone.back }), withAnim(box(0, 0, strip, height, {}, [turned]), 'slide'),
-      ...set(`MT-${String(year).slice(-2)} / ${SIDE_NAME[card.side]} / ${String(no).padStart(2, '0')}`, 'mono', MIN_TEXT, x, top, tone.ink).nodes, ...set(`#${card.hash}`, 'mono', MIN_TEXT, x + w, top, tone.ink, 'right').nodes, box(x, top + 38, w, 4, { backgroundColor: tone.ink }),
+      ...code.nodes, withLoop(box(code.x + code.width + 12, top, 14, code.bottom - top, { backgroundColor: tone.loud }), 'blink'), ...set(`#${card.hash}`, 'mono', MIN_TEXT, x + w, top, tone.ink, 'right').nodes, box(x, top + 38, w, 4, { backgroundColor: tone.ink }),
       ...set(COMMAND, 'mono', story ? 30 : MIN_TEXT, x, command, tone.ink).nodes, ...(story ? small(command + 50).nodes : []),
     ],
   };
@@ -115,7 +117,7 @@ export function readout(list: Entry[], area: Area, tone: Tone, line = LINE): Nod
     const share = r.share ? set(r.share, 'grotesk', 38, area.x + area.width, mid(r.share, 'grotesk', 38), tone.loud, 'right') : null;
     const name = cutType(r.name, 'grotesk', 34, r.about ? 350 : area.width - (share?.width ?? 0) - 30);
     const about = r.about ? cutType(r.about, 'mono', MIN_TEXT, area.width - 370 - (share?.width ?? 0) - 20) : null;
-    return [...set(name, 'grotesk', 34, area.x, mid(name, 'grotesk', 34), tone.ink).nodes, ...(about ? set(about, 'mono', MIN_TEXT, area.x + 370, mid(about, 'mono', MIN_TEXT), tone.ink).nodes : []), ...(share?.nodes ?? []), box(area.x, y + line - 4, area.width, 3, { backgroundColor: tone.dim })];
+    return [...set(name, 'grotesk', 34, area.x, mid(name, 'grotesk', 34), tone.ink).nodes, ...(about ? set(about, 'mono', MIN_TEXT, area.x + 370, mid(about, 'mono', MIN_TEXT), tone.ink).nodes : []), ...(share ? [moving(share, 'step', -i / list.length)] : []), box(area.x, y + line - 4, area.width, 3, { backgroundColor: tone.dim })];
   });
 }
 

@@ -4,7 +4,7 @@ import type { Genre } from '../genres.js';
 import { countAt, countParts, countsUp } from './countUp.js';
 import { asSleeve, kitFor, type SleeveGenre } from './coverArt/kit.js';
 import { cardSection, coverArtCss, coverSection, dividerSection } from './coverArt/page.js';
-import { toHtml } from './nodes.js';
+import { toHtml, type Loop } from './nodes.js';
 import { badgeColors, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type EmblemData, type Theme } from './theme.js';
 import { visualNode } from './visuals.js';
 
@@ -321,7 +321,7 @@ section.cover .sides { font: clamp(12px, 1.7vw, 17px) var(--mono); color: var(--
 section.cover footer { margin-right: 40vmin; }
 .empty { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 0 max(6vw, 16px); }
 @media (prefers-reduced-motion: reduce) { section.on { animation: none; } }
-${motionCss(genre)}${kit ? `\n${coverArtCss(kit)}` : ''}
+${motionCss(genre)}${kit ? `\n${coverArtCss(kit, [...new Set([...slides.join('').matchAll(/data-loop="(\w+)"/g)].map((m) => m[1] as Loop))])}` : ''}
 </style>
 <noscript><style>${NOSCRIPT_CSS}</style></noscript>
 </head>

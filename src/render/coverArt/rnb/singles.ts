@@ -1,6 +1,6 @@
 import type { Card } from '../../../cards.js';
 import { ARTBOARD, COMMAND, dataOf, header, n } from '../frame.js';
-import { box, drawing, MIN_TEXT, offsetText, paragraph, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, offsetText, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, STACK_GAP, stackName } from '../type.js';
 import { singleCaption } from '../words.js';
 import { across, bud, comeOn, dusk, eachOf, leaves, lin, pack, partOf, r1, rad, ROSE, satin } from './brush.js';
@@ -156,7 +156,7 @@ export function letter(card: Card, input: RnbInput): Scene {
     const big = set(shown, 'didoneText', size, x, y + (row - inkHeight(shown, 'didoneText', size)) / 2, i % 2 ? violet : rose);
     const small = story ? 40 : 30;
     const label = cutType(t.label, 'didoneText', small, colW - big.width - 20);
-    return [withAnim(box(0, 0, page.w, page.h, {}, [box(x, y, colW, 2, { backgroundColor: '#d9c3ad' }), ...big.nodes, ...set(label, 'didoneText', small, x + colW, y + (row - inkHeight(label, 'didoneText', small)) / 2, plum, 'right').nodes]), 'fade')];
+    return [withLoop(withAnim(box(0, 0, page.w, page.h, {}, [box(x, y, colW, 2, { backgroundColor: '#d9c3ad' }), ...big.nodes, ...set(label, 'didoneText', small, x + colW, y + (row - inkHeight(label, 'didoneText', small)) / 2, plum, 'right').nodes]), 'fade'), 'glow', -i / tiles.length)];
   });
   const s = story ? 200 : 130;
   const seal = `<g transform="translate(${s / 2} ${s / 2}) scale(${s / 200})"><circle r="92" fill="#871d1d"/><circle cx="6" cy="4" r="86" fill="#aa2c2c"/><circle r="66" fill="none" stroke="#871d1d" stroke-width="5"/>${bud(0, 2, 1.1, ROSE.deep)}</g>`;

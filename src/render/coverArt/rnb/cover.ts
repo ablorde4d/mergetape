@@ -65,7 +65,7 @@ export function rnbDivider(side: Side, cards: Card[], kit: RnbKit): Scene {
   return {
     ground: of.ground,
     nodes: [
-      backdrop('story', paint), ...comeOn(all, marks), ...title.nodes, ...who.nodes.map((x) => withAnim(x, 'rise')),
+      backdrop('story', paint), ...comeOn(all, marks, side === 'bonus' ? { loop: 'drift' } : {}), ...title.nodes, ...who.nodes.map((x) => withAnim(x, 'rise')),
       ...(tracks ? set(tracks, 'mono', 34, 540, who.bottom + 44, gold, 'center').nodes : []), ...set(COMMAND, 'mono', 28, 540, 1814, cream, 'center').nodes,
     ],
   };

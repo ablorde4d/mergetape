@@ -1,6 +1,7 @@
 import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import { ALL_KITS } from '../src/render/coverArt/kit.js';
+import { inMotion } from '../src/render/coverArt/motion.js';
 import { ARTBOARD, artboard, type Format, type Scene } from '../src/render/coverArt/scenes.js';
 import { FAMILY } from '../src/render/coverArt/type.js';
 import type { Node } from '../src/render/nodes.js';
@@ -18,11 +19,14 @@ describe.each(ALL_KITS.filter((k) => k.genre !== 'hiphop').map((k) => [k.genre, 
   };
 
   for (const year of ['usual', 'a wild year', 'round the clock', 'missing pieces']) {
-    for (const format of ['story', 'square'] as const) {
-      it(`${year}, ${format}: at least 4.5:1, or 3:1 for headlines`, async () => {
+    // `moving` is the tall card partway round its loops, as the page and the video show it.
+    for (const shown of ['story', 'square', 'moving'] as const) {
+      const format = shown === 'square' ? 'square' : 'story';
+      it(`${year}, ${shown}: at least 4.5:1, or 3:1 for headlines`, async () => {
         const { stats, level } = YEARS[year]!;
         const weak: string[] = [];
-        for (const [id, scene] of scenesOf(kit, deck(stats, 'Ada Example', true, level ?? 'full'), format, 'Ada Example')) {
+        for (const [id, finished] of scenesOf(kit, deck(stats, 'Ada Example', true, level ?? 'full'), format, 'Ada Example')) {
+          const scene = shown === 'moving' ? { ...finished, nodes: inMotion(finished.nodes, 1, { cycles: 0.3, beats: kit.tempo.beats }) } : finished;
           const at = await behind(scene, format);
           for (const { text, color, size, turned: t } of await inkOf(scene, format)) {
             const seen: number[] = [];

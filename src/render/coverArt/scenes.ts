@@ -1,11 +1,11 @@
 import type { Card, CardData, CardId, Side } from '../../cards.js';
 import type { Node } from '../nodes.js';
 import { ARTBOARD, COMMAND, dataOf, footer, header, MONTH_NAMES, n, PAD, TRACK, WIDTH, type DataOf, type Format, type Scene, type SceneInput } from './frame.js';
-import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim } from './parts.js';
+import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim, withLoop } from './parts.js';
 import { CLASSICAL_SCENES, classicalCover, classicalDivider } from './classical/index.js';
 import { ELECTRONIC_SCENES, electronicCover, electronicDivider } from './electronic/index.js';
 import type { Kit, RapKit } from './kit.js';
-import { inMotion } from './motion.js';
+import { inMotion, type Clock } from './motion.js';
 import { JAZZ_SCENES, jazzCover, jazzDivider } from './jazz/index.js';
 import { RNB_SCENES, rnbCover, rnbDivider } from './rnb/index.js';
 import { ROCK_SCENES, rockCover, rockDivider } from './rock/index.js';
@@ -51,7 +51,7 @@ function single(card: Card, { format, kit, progress }: SceneInput): Scene {
       const h = Math.max(v > 0 ? 4 : 0, ((chartBottom - chartTop) * v * Math.min(1, progress)) / peak);
       const color = v === peak ? red : paper;
       const x = PAD + i * (w + gap);
-      if (h > 0) chart.push(withAnim(box(x, chartBottom - h, w, h, { backgroundColor: color }), 'grow'));
+      if (h > 0) chart.push(withLoop(withAnim(box(x, chartBottom - h, w, h, { backgroundColor: color }), 'grow'), 'shimmer', -i / 12));
       chart.push(...text(MONTH_NAMES[i]![0]!, 'mono', MIN_TEXT, x + w / 2, chartBottom + 16, { color, align: 'center' }).nodes);
     });
   }
@@ -169,7 +169,7 @@ function blockParty(card: Card, { format, kit }: SceneInput): Scene {
       ]),
       'fade',
     );
-    return box(PAD + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), width, h, {}, [shown]);
+    return withLoop(box(PAD + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), width, h, {}, [shown]), 'float', i * 0.3);
   });
   return { ground: yellow, nodes: [...head.nodes, ...title.nodes, ...(line?.nodes ?? []), ...nodes, ...caption.nodes, ...foot.nodes] };
 }
@@ -283,7 +283,7 @@ export const dividerScene = (side: Side, cards: Card[], kit: Kit): Scene => look
  * The artboard itself: the scene's nodes on its ground, partway in for a frame of the video. An image ends at its own
  * edge and the page clips in CSS; hiding overflow here would make the image engine mask every word, and cut off glows.
  */
-export function artboard(scene: Scene, format: Format, progress = 1): Node {
+export function artboard(scene: Scene, format: Format, progress = 1, clock?: Clock): Node {
   const { width, height } = ARTBOARD[format];
-  return { type: 'div', props: { style: { display: 'flex', position: 'relative', width, height, backgroundColor: scene.ground }, children: inMotion(scene.nodes, progress) } };
+  return { type: 'div', props: { style: { display: 'flex', position: 'relative', width, height, backgroundColor: scene.ground }, children: inMotion(scene.nodes, progress, clock) } };
 }

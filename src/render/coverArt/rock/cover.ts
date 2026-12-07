@@ -3,7 +3,7 @@ import * as facts from '../facts.js';
 import { COMMAND, dataOf, n, type DataOf } from '../frame.js';
 import type { RockKit } from '../kit.js';
 import { comeOn, mark, r1, scaled } from '../marks.js';
-import { box, drawing, MIN_TEXT, paragraph, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, stackName, STACK_GAP } from '../type.js';
 import { halftone, label, MONTH_NAMES, odd, PAD, ransom, set, sheet, strip, tape, torn, typedList, WIDTH, type RockInput, type Scene } from './frame.js';
 
@@ -131,7 +131,7 @@ export function theZine(card: Card, { format, kit }: RockInput): Scene {
         const size = Math.max(MIN_TEXT, fitType(value, face, width - 48, Math.floor(((h - under - pad * 3) / inkHeight(value, face, 1000)) * 1000)));
         const shown = cutType(value, face, size, width - 48);
         const piece = box(0, 0, width, h, { backgroundColor: back, border: `4px solid ${inks.black}`, transform: `rotate(${r1(odd(i, 3) * 2)}deg)` }, [...set(shown, face, size, 20, pad, ink).nodes, ...set(words, 'marker', small, 20, h - pad - under - 6, ink).nodes]);
-        return withAnim(box(PAD + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), width, h, {}, [piece]), 'fade');
+        return withLoop(withAnim(box(PAD + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), width, h, {}, [piece]), 'fade'), 'jitter', (i * 3) / 8);
       }),
     ],
   };

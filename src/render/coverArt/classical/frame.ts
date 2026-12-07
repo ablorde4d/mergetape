@@ -2,8 +2,9 @@ import type { Card, CardId } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { ARTBOARD, COMMAND, MONTH_NAMES, SIDE_NAME, TRACK, type Area, type Format, type Scene } from '../frame.js';
 import type { ClassicalKit } from '../kit.js';
+import { moving } from '../loops.js';
 import { r1 } from '../marks.js';
-import { box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, type Placed, type TextOptions } from '../parts.js';
+import { box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, withLoop, type Placed, type TextOptions } from '../parts.js';
 import { cutType, fitType, inkHeight, type FontRole } from '../type.js';
 
 export { MONTH_NAMES, type Area, type Format, type Scene };
@@ -58,7 +59,7 @@ export function heading(value: string, format: Format, y: number, color: string,
   const story = format === 'story';
   const t = set(value, 'capitals', fitType(value, 'capitals', WIDTH, story ? 96 : 58), 540, y, color, 'center');
   const at = t.bottom + (story ? 34 : 20);
-  return { ...t, nodes: [...t.nodes, withAnim(drawing({ x: 540 - 220, y: at - 16, width: 440, height: 32 }, flourish(220, 16, story ? 420 : 320, line)), 'fade')], bottom: at + (story ? 14 : 12) };
+  return { ...t, nodes: [...t.nodes, withLoop(withAnim(drawing({ x: 540 - 220, y: at - 16, width: 440, height: 32 }, flourish(220, 16, story ? 420 : 320, line)), 'fade'), 'breathe')], bottom: at + (story ? 14 : 12) };
 }
 
 type Program = {
@@ -130,7 +131,7 @@ export function listing(list: Entry[], area: Area, tone: { ink: string; loud: st
     const about = r.about ? set(cutType(r.about, 'mono', MIN_TEXT, area.width - 410 - (share?.width ?? 0) - 24), 'mono', MIN_TEXT, area.x + 410, mid(r.about, 'mono', MIN_TEXT), tone.ink) : null;
     const from = area.x + (about ? 410 + about.width : name.width) + 16;
     const to = area.x + area.width - (share?.width ?? 0) - 16;
-    return [...set(cutType(r.name, 'garamond', 46, r.about ? 390 : area.width - (share?.width ?? 0) - 70), 'garamond', 46, area.x, nameY, tone.ink).nodes, ...(about?.nodes ?? []), ...(share?.nodes ?? []), ...(to - from > 30 ? [drawing({ x: from, y: y + line * 0.66, width: to - from, height: 6 }, Array.from({ length: Math.floor((to - from) / 14) }, (_, k) => `<circle cx="${k * 14 + 5}" cy="3" r="2" fill="${tone.line}"/>`).join(''))] : [])];
+    return [...set(cutType(r.name, 'garamond', 46, r.about ? 390 : area.width - (share?.width ?? 0) - 70), 'garamond', 46, area.x, nameY, tone.ink).nodes, ...(about?.nodes ?? []), ...(share ? [moving(share, 'step', -i / list.length)] : []), ...(to - from > 30 ? [drawing({ x: from, y: y + line * 0.66, width: to - from, height: 6 }, Array.from({ length: Math.floor((to - from) / 14) }, (_, k) => `<circle cx="${k * 14 + 5}" cy="3" r="2" fill="${tone.line}"/>`).join(''))] : [])];
   });
 }
 
