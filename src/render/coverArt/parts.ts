@@ -188,3 +188,31 @@ export function rim(d: number, x: number, y: number, kit: Kit): Node[] {
     withAnim(art(svg(660, 660, `${spokes}<circle cx="330" cy="330" r="70" fill="${i.yellow}" stroke="${i.paper}" stroke-width="12"/>`), x, y, d, d), 'spin'),
   ];
 }
+
+/** A sector of a ring, from 12 o'clock clockwise, as an SVG path. `share` is of the full turn. */
+export function ringArc(c: number, r: number, width: number, share: number, color: string): string {
+  if (share <= 0) return '';
+  if (share >= 0.9999) return `<circle cx="${c}" cy="${c}" r="${r}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+  const a = share * 2 * Math.PI;
+  return `<path d="M${c} ${c - r}A${r} ${r} 0 ${share > 0.5 ? 1 : 0} 1 ${px(c + r * Math.sin(a))} ${px(c - r * Math.cos(a))}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
+}
+
+/** A record: grooves, two glints of light, a label and the spindle hole. `rings` is drawn over the grooves, on a 1000-wide disc. */
+export function vinyl(d: number, x: number, y: number, kit: Kit, o: { label: string; labelSize?: number; rings?: string }): Node[] {
+  const i = kit.inks;
+  const r = o.labelSize ?? 190;
+  let grooves = '';
+  for (let g = 492; g > r + 8; g -= 9) grooves += `<circle cx="500" cy="500" r="${g}"/>`;
+  let light = '';
+  for (const [from, strength] of [[-62, 0.2], [118, 0.15]] as const) {
+    for (let k = 0; k < 32; k += 2) {
+      const [a, b] = [from + k, from + k + 2.2].map((v) => (v * Math.PI) / 180) as [number, number];
+      light += `<path d="M500 500L${px(500 + 500 * Math.cos(a))} ${px(500 + 500 * Math.sin(a))}A500 500 0 0 1 ${px(500 + 500 * Math.cos(b))} ${px(500 + 500 * Math.sin(b))}Z" fill="${i.paper}" fill-opacity="${px(strength * (1 - Math.abs(k - 16) / 16))}"/>`;
+    }
+  }
+  const disc = `<circle cx="500" cy="500" r="500" fill="${i.black}"/><g fill="none" stroke="${i.cone}" stroke-width="2">${grooves}</g>${o.rings ?? ''}${light}`;
+  return [art(svg(1000, 1000, disc), x, y, d, d), art(svg(1000, 1000, `<circle cx="500" cy="500" r="${r}" fill="${o.label}"/><circle cx="500" cy="500" r="13" fill="${i.paper}"/>`), x, y, d, d)];
+}
+
+/** Free-form SVG artwork filling an area; the drawing uses the area's own pixels from its top left. */
+export const drawing = (area: { x: number; y: number; width: number; height: number }, body: string) => art(svg(Math.round(area.width), Math.round(area.height), body), area.x, area.y, Math.round(area.width), Math.round(area.height));

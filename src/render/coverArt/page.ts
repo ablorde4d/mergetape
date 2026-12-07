@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import type { Card } from '../../cards.js';
+import type { Card, Side } from '../../cards.js';
+import { SIDE_TITLES } from '../theme.js';
 import type { Child, Node } from '../nodes.js';
 import type { Kit } from './kit.js';
-import { artboard, coverScene, sceneFor, type Scene } from './scenes.js';
+import { artboard, coverScene, dividerScene, sceneFor, type Scene } from './scenes.js';
 import { assetUrl, FAMILY, FONT_FILE, type FontRole } from './type.js';
 
 /**
@@ -43,6 +44,8 @@ const section = (kind: string, label: string, scene: Scene) => {
 
 export const coverSection = (cards: Card[], meta: { displayName: string; year: number }, kit: Kit) =>
   section('cover', 'Front cover', coverScene(cards, meta, { kit, progress: 1 }));
+
+export const dividerSection = (side: Side, cards: Card[], kit: Kit) => section('break', SIDE_TITLES[side], dividerScene(side, cards, kit));
 
 /** The card as a slide, or null when it has no scene yet. */
 export function cardSection(card: Card, kit: Kit): string | null {

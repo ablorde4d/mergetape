@@ -1,65 +1,13 @@
-import type { Card, CardData, CardId } from '../../cards.js';
+import type { Card, CardData, CardId, Side } from '../../cards.js';
 import type { Node } from '../nodes.js';
+import { ARTBOARD, COMMAND, dataOf, footer, header, MONTH_NAMES, n, PAD, TRACK, WIDTH, type DataOf, type Format, type Scene, type SceneInput } from './frame.js';
+import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim } from './parts.js';
 import type { Kit } from './kit.js';
-import { barcode, box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, withAnim, type Placed } from './parts.js';
+import { SIDE_A } from './sideA.js';
 import { cutType, fitType, inkHeight, inkSpan, STACK_GAP, stackName, textWidth } from './type.js';
 
-/**
- * Cover Art scenes: one drawing per card, on a 1080×1920 or 1080×1080 artboard, used as it is by the
- * PNGs, the video and the page. Every mark that looks like a chart is drawn from a number in the card.
- */
-export type Format = 'story' | 'square';
-export const ARTBOARD: Record<Format, { width: number; height: number }> = {
-  story: { width: 1080, height: 1920 },
-  square: { width: 1080, height: 1080 },
-};
-export type Scene = { ground: string; nodes: Node[] };
-export type SceneInput = { format: Format; kit: Kit; progress: number };
+export { ARTBOARD, type Format, type Scene, type SceneInput } from './frame.js';
 
-/** How people make their own, as it runs today. */
-export const COMMAND = 'npx github:ablorde4d/mergetape';
-const PAD = 72;
-const WIDTH = 1080 - PAD * 2;
-const TRACK = 1.5;
-const SIDE_NAME: Record<Card['side'], string> = { A: 'SIDE A', B: 'SIDE B', bonus: 'BONUS' };
-const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-const n = (v: number) => v.toLocaleString('en-US');
-
-/** The line across the top: the record, the side and the track. */
-function header(card: Card, kit: Kit, format: Format, color: string): Placed {
-  const { no, year } = card.place!;
-  const y = format === 'story' ? 92 : 52;
-  const yy = String(year).slice(-2);
-  const left = text(`MERGETAPE '${yy} · ${SIDE_NAME[card.side]} · ${String(no).padStart(2, '0')}`, 'mono', MIN_TEXT, PAD, y, { color, tracking: TRACK });
-  const right = text(`MT-${yy}-HH`, 'mono', MIN_TEXT, 1080 - PAD, y, { color, tracking: TRACK, align: 'right' });
-  return { ...left, nodes: [...left.nodes, ...right.nodes] };
-}
-
-/** The foot of a card: how to make your own, a barcode, and how the number was counted. Returns where it starts. */
-function footer(card: Card, format: Format, color: string, note: string): { nodes: Node[]; top: number } {
-  if (format === 'square') {
-    const y = 1004;
-    return { nodes: [...text(COMMAND, 'mono', MIN_TEXT, PAD, y, { color }).nodes, barcode(card.hash, 848, y - 8, 160, 36, color)], top: y - 8 };
-  }
-  const small = paragraph(note, 'mono', MIN_TEXT, PAD, 0, WIDTH, 2, { color, leading: 1.35 });
-  const noteTop = 1920 - 72 - small.bottom;
-  const command = noteTop - 62;
-  return {
-    nodes: [
-      ...text('MAKE YOUR OWN', 'mono', MIN_TEXT, PAD, command - 42, { color, tracking: TRACK }).nodes,
-      ...text(COMMAND, 'mono', 30, PAD, command, { color }).nodes,
-      barcode(card.hash, 798, command - 42, 210, 66, color),
-      ...paragraph(note, 'mono', MIN_TEXT, PAD, noteTop, WIDTH, 2, { color, leading: 1.35 }).nodes,
-    ],
-    top: command - 42,
-  };
-}
-
-type DataOf<K extends CardData['id']> = Extract<CardData, { id: K }>;
-const dataOf = <K extends CardData['id']>(card: Card, id: K): DataOf<K> => {
-  if (card.data?.id !== id) throw new Error(`The ${id} card has no scene data`);
-  return card.data as DataOf<K>;
-};
 
 function singleCaption(d: DataOf<'hero'>): string {
   if (d.commits === 1) return d.agentShare ? 'One take, feat. your agents.' : 'One take, on the record.';
@@ -284,9 +232,30 @@ export function coverScene(cards: Card[], meta: { displayName: string; year: num
   };
 }
 
+/** The slide before each side: a record half out of its sleeve, and which tracks follow. */
+export function dividerScene(side: Side, cards: Card[], kit: Kit): Scene {
+  const { black, paper, red, blue, yellow } = kit.inks;
+  const of = { A: { title: 'Side A', who: 'YOU', ground: red, ink: black, label: yellow }, B: { title: 'Side B', who: 'THE BAND', ground: blue, ink: paper, label: red }, bonus: { title: 'Bonus', who: 'EXTRAS', ground: yellow, ink: black, label: red } }[side];
+  const nos = cards.filter((c) => c.side === side).flatMap((c) => (c.place ? [c.place.no] : []));
+  const two = (v: number) => String(v).padStart(2, '0');
+  const tracks = nos.length > 1 ? `TRACKS ${two(Math.min(...nos))}–${two(Math.max(...nos))}` : nos.length ? `TRACK ${two(nos[0]!)}` : '';
+  const d = 900;
+  const title = graffiti(of.title, fitGraffiti(of.title, 900, 320), 50, 180, { fill: side === 'bonus' ? red : yellow, block: side === 'B' ? red : black, outline: black, lean: 6 });
+  const who = text(of.who, 'wide', 100, PAD, 1440, { color: of.ink });
+  return {
+    ground: of.ground,
+    nodes: [
+      ...vinyl(d, 360, title.bottom - 110, kit, { label: of.label }),
+      ...title.nodes, ...who.nodes,
+      ...(tracks ? text(tracks, 'mono', 34, PAD, who.bottom + 44, { color: of.ink, tracking: 2 }).nodes : []),
+      ...text(COMMAND, 'mono', 28, PAD, 1806, { color: of.ink }).nodes,
+    ],
+  };
+}
+
 type Draw = (card: Card, input: SceneInput) => Scene;
 /** The cards drawn so far. A card with no scene, or without the data for one, keeps the original drawing. */
-export const SCENES: Partial<Record<CardId, Draw>> = { hero: single, musician: mostLike, 'liner-sheet': blockParty };
+export const SCENES: Partial<Record<CardId, Draw>> = { hero: single, ...SIDE_A, musician: mostLike, 'liner-sheet': blockParty };
 
 export const sceneFor = (card: Card, input: SceneInput): Scene | null => {
   const draw = SCENES[card.id];

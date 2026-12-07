@@ -2,13 +2,13 @@ import { Resvg } from '@resvg/resvg-js';
 import satori from 'satori';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildCards, exactShare, type Card, type CardData } from '../src/cards.js';
+import { buildCards, CARD_IDS, exactShare, type Card, type CardId } from '../src/cards.js';
 import { filterStats } from '../src/share.js';
 import { GENRES } from '../src/genres.js';
 import { MUSICIANS } from '../src/musicians.js';
 import { kitFor } from '../src/render/coverArt/kit.js';
 import { MIN_TEXT } from '../src/render/coverArt/parts.js';
-import { ARTBOARD, artboard, coverScene, sceneFor, SCENES, type Format, type Scene } from '../src/render/coverArt/scenes.js';
+import { ARTBOARD, artboard, coverScene, dividerScene, sceneFor, SCENES, type Format, type Scene } from '../src/render/coverArt/scenes.js';
 import { assetUrl, cutType, FAMILY, FONT_FILE, inkSpan, textWidth, wrapType, type FontRole } from '../src/render/coverArt/type.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderCoverPng, renderPng } from '../src/render/png.js';
@@ -23,18 +23,40 @@ const fonts = [
   { name: 'Inter', data: readFileSync(assetUrl('Inter-Regular.ttf')), weight: 400 as const, style: 'normal' as const },
 ];
 const toSvg = (node: Node, width: number, height: number) => satori(node as unknown as Parameters<typeof satori>[0], { width, height, fonts });
-const deck = (over: Partial<YearStats> = {}, name = 'Ada Example', artists = true, level: 'minimal' | 'standard' = 'minimal') =>
+const deck = (over: Partial<YearStats> = {}, name = 'Ada Example', artists = true, level: 'minimal' | 'standard' | 'full' = 'minimal') =>
   buildCards(filterStats({ ...sensitiveStats(), ...over }, level), { displayName: name, drop: [], cards: 'all', genre: 'hiphop', artists });
 
 /** Years at the edges: tiny, huge, no agents, long and non-Latin names. */
 const s = sensitiveStats();
-const YEARS: Record<string, { stats?: Partial<YearStats>; name?: string; artists?: boolean }> = {
+const YEARS: Record<string, { stats?: Partial<YearStats>; name?: string; artists?: boolean; level?: 'standard' | 'full' }> = {
   usual: {},
   'one commit': {
     stats: {
       commits: { ...s.commits, total: 1, solo: 1, withAgents: 0, agentAuthored: 0, unnamedAgent: 0 }, agentsCredited: [], agentCommits: [], minutesPerCommit: null,
       monthly: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], longestStreak: null, orchestra: null, studioTime: null, agentSessions: null, factory: null, tickets: null,
-      biggestDay: { date: '2026-03-10', commits: 1 },
+      biggestDay: { date: '2026-03-10', commits: 1 }, biggestWeek: [0, 0, 0, 1, 0, 0, 0].map((commits, i) => ({ date: `2026-03-${String(7 + i).padStart(2, '0')}`, commits })),
+      goldenHour: { hour: 23, commits: 1 }, nightOwl: { commits: 1, pct: 100 }, hourly: Array.from({ length: 24 }, (_, i) => (i === 23 ? 1 : 0)), activeDays: 1,
+      remixes: 1, bSides: 1, lines: { written: 1, deleted: 0 }, reviews: { given: 1, agentReviewedPrs: [] }, projects: { source: 'repos', total: 1, rows: s.projects!.rows.slice(0, 1) },
+    },
+  },
+  'a wild year': {
+    level: 'full',
+    stats: {
+      longestStreak: { days: 365, start: '2026-01-01', end: '2026-12-31' }, activeDays: 365, biggestWeek: s.biggestWeek.map((d, i) => ({ ...d, commits: i === 3 ? 5000 : i })),
+      goldenHour: { hour: 11, commits: 123_456 }, nightOwl: { commits: 123_456, pct: 0 }, lines: { written: 98_765_432, deleted: 123_456_789 }, remixes: 12_345, bSides: 23_456,
+      genre: [{ prefix: 'refactor', pct: 99 }, { prefix: 'perf', pct: 0.4 }], topLanguages: [{ language: 'Jupyter Notebook', commits: 9 }],
+      reviews: { given: 45_678, agentReviewedPrs: [{ agent: 'Antigravity', prs: 12_345 }] },
+      tickets: { ...s.tickets!, completed: 45_678, withAgents: 0, medianDays: 1234.5, bugs: 1, features: 45_677, projects: Array.from({ length: 6 }, (_, i) => ({ name: `A very long project name number ${i}, with commas`, tickets: 9999 })) },
+      topAreas: [{ path: 'a-really-long-folder-name-that-goes-on-and-on-forever', commits: 5 }, ...Array.from({ length: 9 }, (_, i) => ({ path: `another-rather-long-folder-name-${i}-here`, commits: 4 }))],
+      projects: { source: 'tickets', total: 345, rows: Array.from({ length: 5 }, (_, i) => ({ name: `Quarterly platform migration workstream ${i}`, public: false, commits: 15_400, agentShare: 100, firstMonth: 9, lastMonth: 12, leadAgent: 'Antigravity' })) },
+      openingClosing: { opening: { date: '2026-01-01', time: '00:00', subject: 'fix: a subject line that is far too long to fit beside another one on a card' }, closing: { date: '2026-12-31', time: '23:59', subject: 'Supercalifragilisticexpialidocious-and-then-some-more' } },
+      agentCommits: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'].map((agent, i) => ({ agent, commits: 9000 - i })), agentsCredited: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'],
+    },
+  },
+  'missing pieces': {
+    stats: {
+      biggestWeek: [], hourly: [], weeklyGrid: [], monthly: [], longestStreak: { days: 1, start: '2026-03-01', end: '2026-03-01' }, lines: { written: 0, deleted: 40 }, topLanguages: [],
+      tickets: { ...s.tickets!, completed: 1, withAgents: 1, medianDays: 0.2, timed: 1, fromCreated: 1, bugs: 3, features: 0 }, reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] },
     },
   },
   millions: { stats: { commits: { ...s.commits, total: 1_234_567, withAgents: 1_234_000, solo: 567 }, minutesPerCommit: 1, biggestDay: { date: '2026-11-28', commits: 98_765 } } },
@@ -44,7 +66,8 @@ const YEARS: Record<string, { stats?: Partial<YearStats>; name?: string; artists
   'archetypes only': { artists: false },
   'a name in other letters': { name: 'Иван' },
   'a name no font has': { name: '李小龙' },
-  'a long custom agent': { stats: { agentsCredited: ['Platform Team Autonomous Coding Assistant For Everyone'] } },
+  // Custom agent names only show from standard.
+  'a long custom agent': { level: 'standard', stats: { agentsCredited: ['Platform Team Autonomous Coding Assistant For Everyone'], agentCommits: [{ agent: 'Platform Team Autonomous Coding Assistant For Everyone', commits: 9000 }] } },
 };
 
 const overlap = (a: Box, b: Box) => Math.min(Math.min(a.right, b.right) - Math.max(a.x, b.x), Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y));
@@ -56,38 +79,60 @@ type Box = { x: number; y: number; right: number; bottom: number };
 /** `turned` is the box on the card; `flat` ignores the tilt of `parent`, for comparing words on the same tilted piece. */
 type Ink = { text: string; role: string; size: number; parent: Node | null; turned: Box; flat: Box };
 
-/** Every piece of real text in a scene, with the box its ink really covers when the image engine draws it alone. */
-async function inkOf(scene: Scene, format: Format): Promise<Ink[]> {
-  const { width, height } = ARTBOARD[format];
-  const found: { path: Node[]; leaf: Node }[] = [];
-  const walk = (node: Node, path: Node[]) => {
-    if (typeof node.props.children === 'string') {
-      if (!node.props.hidden) found.push({ path, leaf: node });
-      return;
-    }
-    for (const k of (node.props.children ?? []) as Node[]) walk(k, [...path, node]);
+/** The bounds of an SVG path's ink: its points, and its curves sampled finely. */
+function pathBox(d: string, m: number[]): Box {
+  const out: Box = { x: Infinity, y: Infinity, right: -Infinity, bottom: -Infinity };
+  const add = (x: number, y: number) => {
+    const [X, Y] = [m[0]! * x + m[2]! * y + m[4]!, m[1]! * x + m[3]! * y + m[5]!];
+    out.x = Math.min(out.x, X); out.right = Math.max(out.right, X); out.y = Math.min(out.y, Y); out.bottom = Math.max(out.bottom, Y);
   };
-  for (const node of scene.nodes) walk(node, []);
-  const out: Ink[] = [];
-  for (const { path, leaf } of found) {
-    // Drawing holds the thread; let the test runner breathe between pieces.
-    await new Promise((r) => setImmediate(r));
-    // The text alone on a larger, empty sheet, so ink past the card's edge is seen too; parents only place and turn it.
-    const measure = async (tilt: boolean): Promise<Box> => {
-      const alone = path.reduceRight<Node>((child, parent) => {
-        const { backgroundColor: _b, transform, ...style } = parent.props.style!;
-        return { type: 'div', props: { style: { ...style, ...(tilt && transform ? { transform } : {}) }, children: [child] } };
-      }, leaf);
-      const M = 600;
-      const sheet: Node = { type: 'div', props: { style: { display: 'flex', position: 'relative', width: width + M * 2, height: height + M * 2 }, children: [{ type: 'div', props: { style: { display: 'flex', position: 'absolute', left: M, top: M, width, height }, children: [alone] } }] } };
-      const b = new Resvg(await toSvg(sheet, width + M * 2, height + M * 2)).getBBox()!;
-      return { x: b.x - M, y: b.y - M, right: b.x - M + b.width, bottom: b.y - M + b.height };
-    };
-    const tilted = path.some((p) => p.props.style!.transform);
-    const turned = await measure(true);
-    out.push({ text: leaf.props.children as string, role: leaf.props.style!.fontFamily as string, size: leaf.props.style!.fontSize as number, parent: path.at(-1) ?? null, turned, flat: tilted ? await measure(false) : turned });
+  let at = [0, 0];
+  for (const [, cmd, args] of d.matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
+    const v = (args!.match(/-?[\d.]+/g) ?? []).map(Number);
+    if (cmd === 'Z' || v.length < 2) continue;
+    const points = [at, ...Array.from({ length: v.length / 2 }, (_, i) => [v[i * 2]!, v[i * 2 + 1]!])];
+    for (const t of cmd === 'M' || cmd === 'L' ? [1] : [0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
+      let p = points.slice(cmd === 'M' ? 1 : 0);
+      while (p.length > 1) p = p.slice(1).map((q, i) => [p[i]![0]! + (q[0]! - p[i]![0]!) * t, p[i]![1]! + (q[1]! - p[i]![1]!) * t]);
+      add(p[0]![0]!, p[0]![1]!);
+    }
+    at = points.at(-1)!;
   }
   return out;
+}
+
+/** Every piece of real text in a scene, with the box its ink covers when the image engine draws it. */
+async function inkOf(scene: Scene, format: Format): Promise<Ink[]> {
+  const { width, height } = ARTBOARD[format];
+  const found: { leaf: Node; parent: Node | null }[] = [];
+  // Only the text, in its place: parents position and turn it but draw nothing.
+  const textOnly = (tilt: boolean) => {
+    found.length = 0;
+    const walk = (node: Node, parent: Node | null): Node[] => {
+      const { backgroundColor: _b, border: _r, transform, opacity: _o, WebkitTextStroke: _s, ...style } = node.props.style ?? {};
+      if (node.type === 'img' || node.props.hidden) return [];
+      if (typeof node.props.children === 'string') {
+        found.push({ leaf: node, parent });
+        return [node];
+      }
+      const kids = ((node.props.children ?? []) as Node[]).flatMap((k) => walk(k, node));
+      return kids.length ? [{ type: 'div', props: { style: { ...style, ...(tilt && transform ? { transform } : {}) }, children: kids } }] : [];
+    };
+    return scene.nodes.flatMap((x) => walk(x, null));
+  };
+  const boxes = async (tilt: boolean) => {
+    const nodes = textOnly(tilt);
+    const drawn = await toSvg({ type: 'div', props: { style: { display: 'flex', position: 'relative', width, height }, children: nodes } }, width, height);
+    const paths = [...drawn.matchAll(/<path ([^>]*)\/>/g)].map(([, attrs]) => pathBox(/ d="([^"]*)"/.exec(` ${attrs}`)![1]!, /transform="matrix\(([^)]*)\)"/.exec(attrs!)?.[1]!.split(',').map(Number) ?? [1, 0, 0, 1, 0, 0]));
+    // One path per piece of text, in order: if the engine ever changes that, say so instead of comparing the wrong boxes.
+    expect(paths).toHaveLength(found.length);
+    return paths;
+  };
+  const flat = await boxes(false);
+  const turned = await boxes(true);
+  // Drawing holds the thread; let the test runner breathe.
+  await new Promise((r) => setImmediate(r));
+  return found.map(({ leaf, parent }, i) => ({ text: leaf.props.children as string, role: leaf.props.style!.fontFamily as string, size: leaf.props.style!.fontSize as number, parent, turned: turned[i]!, flat: flat[i]! }));
 }
 
 const scenesOf = (cards: Card[], format: Format, name: string): [string, Scene][] => [
@@ -95,13 +140,13 @@ const scenesOf = (cards: Card[], format: Format, name: string): [string, Scene][
     const scene = sceneFor(c, { format, kit, progress: 1 });
     return scene ? [[c.id, scene]] : [];
   }),
-  ...(format === 'story' ? [['cover', coverScene(cards, { displayName: name, year: 2026 }, { kit, progress: 1 })] as [string, Scene]] : []),
+  ...(format === 'story' ? ([['cover', coverScene(cards, { displayName: name, year: 2026 }, { kit, progress: 1 })], ...(['A', 'B', 'bonus'] as const).map((side) => [`side ${side}`, dividerScene(side, cards, kit)])] as [string, Scene][]) : []),
 ];
 
 /** What is wrong with a drawn scene: small, cut off or colliding text, and text across a frame or the wheel. */
 async function problemsIn(id: string, scene: Scene, format: Format): Promise<string[]> {
   const ink = await inkOf(scene, format);
-  expect(ink.length).toBeGreaterThan(4);
+  expect(ink.length).toBeGreaterThan(2);
   const { width, height } = ARTBOARD[format];
   const out: string[] = [];
   for (const { text, size, turned: t } of ink) {
@@ -125,14 +170,15 @@ async function problemsIn(id: string, scene: Scene, format: Format): Promise<str
 }
 
 describe('every scene, at both sizes, in ordinary and extreme years', () => {
-  for (const [label, { stats, name, artists }] of Object.entries(YEARS)) {
+  for (const [label, { stats, name, artists, level }] of Object.entries(YEARS)) {
     for (const format of ['story', 'square'] as const) {
       it(`${label}, ${format}: text stays on the card, is at least ${MIN_TEXT}px and never overlaps`, async () => {
-        // Custom agent names only show from standard.
-        const cards = deck(stats, name, artists, label.includes('custom') ? 'standard' : 'minimal');
+        const cards = deck(stats, name, artists, level);
         const scenes = scenesOf(cards, format, name ?? 'Ada Example');
-        expect(scenes.length).toBeGreaterThanOrEqual(format === 'story' ? 4 : 3);
-        expect((await Promise.all(scenes.map(([id, scene]) => problemsIn(id, scene, format)))).flat()).toEqual([]);
+        expect(scenes.length).toBeGreaterThanOrEqual(12);
+        const problems: string[] = [];
+        for (const [id, scene] of scenes) problems.push(...(await problemsIn(id, scene, format)));
+        expect(problems).toEqual([]);
       });
     }
   }
@@ -171,6 +217,38 @@ describe('the words are true', () => {
     expect(scene(deck({ commits: one }), 'hero')).toContain('One take, feat. your agents.');
     const sliver = { ...s.commits, total: 1000, solo: 999, withAgents: 1, agentAuthored: 0 };
     expect(scene(deck({ commits: sliver, minutesPerCommit: null }), 'hero')).toContain('Under 1% of them feat. your agents.');
+  });
+
+  it("side A's captions hold for edge cases", () => {
+    const say = (id: string, over: Partial<YearStats>) => scene(deck(over), id);
+    expect(say('golden-hour', { goldenHour: { hour: 23, commits: 1 } })).toContain('1 commit landed between 11 and midnight');
+    expect(say('golden-hour', { goldenHour: { hour: 11, commits: 2 } })).toContain('between 11 and noon');
+    expect(say('golden-hour', { goldenHour: { hour: 0, commits: 2 } })).toContain('between midnight and 1');
+    expect(say('night-owl', { nightOwl: { commits: 3, pct: 0 } })).toContain('Under 1% of your year');
+    expect(say('night-owl', { nightOwl: { commits: 15_390, pct: 100 } })).toContain('99.9% of your year');
+    expect(say('genre', { genre: [{ prefix: 'fix', pct: 99.9 }, { prefix: 'feat', pct: 0.1 }] })).toContain('99.9% of your changes were fixes');
+    expect(say('bug-feature', { tickets: { ...s.tickets!, bugs: 999, features: 1 } })).toContain('99.9% bugs.');
+    expect(say('lines', { lines: { written: 812_345, deleted: 1 } })).toContain('812,345 lines written for every one');
+    expect(say('lines', { lines: { written: 0, deleted: 0 } })).toContain('Nothing written, nothing cut.');
+    expect(say('tickets', { tickets: { ...s.tickets!, completed: 1, withAgents: 1 } })).toContain('Shipped with your agents.');
+    expect(say('cycle', { tickets: { ...s.tickets!, medianDays: 17.5 } })).toContain('FIRST 16 DAYS');
+    expect(say('lines', { lines: { written: 5, deleted: 9 } })).toContain('You cut more than you wrote.');
+    expect(say('lines', { lines: { written: 5, deleted: 0 } })).toContain('And not one of them cut.');
+    expect(say('bug-feature', { tickets: { ...s.tickets!, bugs: 0, features: 4 } })).toContain('No bugs.');
+    expect(say('tickets', { tickets: { ...s.tickets!, withAgents: 0 } })).toContain('None with an agent on record.');
+    expect(say('reviews', { reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] } })).toContain('Copilot reviewed 4 of yours.');
+  });
+
+  it('folders carry no share of commits, because they are counted on merged commits only', () => {
+    const full = deck({ projects: { source: 'folders', total: 1, rows: [{ name: 'web', public: false, commits: 10, agentShare: 0, firstMonth: 1, lastMonth: 2, leadAgent: null }] } }, 'Ada Example', true, 'full');
+    expect(scene(full, 'areas')).not.toContain('%');
+    expect(scene(full, 'projects')).not.toContain('%');
+    expect(scene(deck(), 'projects')).toContain('58%');
+  });
+
+  it('a square reviews card says what a dot stands for', () => {
+    const card = deck().find((c) => c.id === 'reviews')!;
+    expect(words(sceneFor(card, { format: 'square', kit, progress: 1 })!).join(' ')).toContain('One dot for every 10.');
   });
 
   it('Block Party leaves out what you dropped, and rounds nothing up to 100% or down to 0', () => {
@@ -223,6 +301,100 @@ describe('marks come from numbers', () => {
   });
 });
 
+describe("side A's marks come from numbers", () => {
+  const draw = (id: string, over: Partial<YearStats>, progress = 1) => sceneFor(deck(over).find((c) => c.id === id)!, { format: 'story', kit, progress })!.nodes;
+  const heights = (nodes: Node[]) => nodes.filter((x) => x.props.anim === 'grow').map((x) => x.props.style!.height as number);
+  const hourly = (at: Record<number, number>) => Array.from({ length: 24 }, (_, i) => at[i] ?? 0);
+
+  it('hours: columns in proportion, none for an empty hour', () => {
+    for (const id of ['golden-hour', 'night-owl']) {
+      const h = heights(draw(id, { hourly: hourly({ 2: 50, 22: 100 }), goldenHour: { hour: 22, commits: 100 } }));
+      expect(h, id).toHaveLength(2);
+      expect(h[0]! / h[1]!, id).toBeCloseTo(0.5, 2);
+    }
+  });
+
+  it('lines: the two meters share one scale', () => {
+    const [w, del] = heights(draw('lines', { lines: { written: 1000, deleted: 250 } }));
+    expect(del! / w!).toBeCloseTo(0.25, 2);
+    expect(heights(draw('lines', { lines: { written: 1000, deleted: 0 } }))).toHaveLength(1);
+  });
+
+  it('days: each speaker covers an area in proportion to its day', () => {
+    const week = [0, 0, 25, 100, 0, 0, 0].map((commits, i) => ({ date: `2026-03-${String(7 + i).padStart(2, '0')}`, commits }));
+    const d = draw('biggest-day', { biggestWeek: week }).filter((x) => x.props.anim === 'thump').map((x) => x.props.width!);
+    expect(d).toHaveLength(2);
+    expect((d[0]! / d[1]!) ** 2).toBeCloseTo(0.25, 2);
+  });
+
+  it('kinds of commit: bars in proportion', () => {
+    const w = draw('genre', { genre: [{ prefix: 'fix', pct: 60 }, { prefix: 'feat', pct: 30 }] }).filter((x) => x.props.anim === 'fill').map((x) => x.props.style!.width as number);
+    expect(w[1]! / w[0]!).toBeCloseTo(0.5, 2);
+  });
+
+  it('days per ticket: one pad a day, and part of a pad for part of a day', () => {
+    const pads = (medianDays: number) => {
+      const w = draw('cycle', { tickets: { ...s.tickets!, medianDays } }).filter((x) => x.props.anim === 'fade').map((x) => x.props.style!.width as number);
+      return w.reduce((a, b) => a + b, 0) / Math.max(...w);
+    };
+    expect(pads(3.5)).toBeCloseTo(3.5, 2);
+    expect(pads(2)).toBeCloseTo(2, 2);
+  });
+
+  const svgs = (nodes: Node[]) => nodes.filter((x) => x.type === 'img').map((x) => Buffer.from(x.props.src!.split(',')[1]!, 'base64').toString());
+
+  it('bugs and features: records whose areas are the counts, and none for zero', () => {
+    const discs = (bugs: number, features: number) => draw('bug-feature', { tickets: { ...s.tickets!, bugs, features } }).filter((x) => x.type === 'img' && x.props.width === x.props.height).map((x) => x.props.width!);
+    const [a, , b] = discs(25, 100);
+    expect((a! / b!) ** 2).toBeCloseTo(0.25, 2);
+    expect(discs(0, 10)).toHaveLength(2);
+  });
+
+  it('reviews: a dot each, or one for several with the number said', () => {
+    const dots = (given: number) => Math.max(...svgs(draw('reviews', { reviews: { given, agentReviewedPrs: [] } })).map((x) => (x.match(/<circle/g) ?? []).length)) / 2;
+    expect(dots(145)).toBe(145);
+    expect(dots(1532)).toBe(154);
+    const words = JSON.stringify(draw('reviews', { reviews: { given: 1532, agentReviewedPrs: [] } }));
+    expect(words).toContain('one dot for every 10 reviews');
+  });
+
+  it('streak: a tile for every day of the grid, in its shade', () => {
+    const grid = [[0, 1, 2, 3, 4, 0, 0], [4, 4, 4, 4, 4, 4, 4]];
+    const tiles = svgs(draw('streak', { weeklyGrid: grid })).find((x) => x.includes('rx="3"'))!;
+    expect(tiles.match(/<rect/g)).toHaveLength(14);
+    expect(tiles.split(kit.inks.black)).toHaveLength(9);
+  });
+});
+
+describe('frames of the video', () => {
+  it('every scene draws partway in, with no size below zero and nothing past its finished size', async () => {
+    const sizes = (nodes: Node[]): number[] => nodes.flatMap((x) => [x.props.style?.width, x.props.style?.height, ...(Array.isArray(x.props.children) ? sizes(x.props.children as Node[]) : [])].filter((v): v is number => typeof v === 'number'));
+    for (const year of [YEARS.usual!, YEARS['one commit']!, YEARS['a wild year']!, YEARS['missing pieces']!]) {
+      for (const card of deck(year.stats, year.name, year.artists, year.level)) {
+        for (const progress of [0, 0.01, 0.3, 0.6, 1]) {
+          const scene = sceneFor(card, { format: 'story', kit, progress });
+          if (!scene) continue;
+          for (const v of sizes(scene.nodes)) expect(v >= 0 && v <= 1920, `${card.id} at ${progress}: ${v}`).toBe(true);
+          expect(JSON.stringify(scene.nodes.map((x) => (x.props.src ? Buffer.from(x.props.src.split(',')[1]!, 'base64').toString() : ''))), card.id).not.toMatch(/NaN|Infinity|undefined|r="-|width="-|height="-/);
+        }
+      }
+    }
+    const hero = deck().find((c) => c.id === 'golden-hour')!;
+    expect((await renderPng(hero, 'story', 0.3, 'hiphop', 'cover-art')).equals(await renderPng(hero, 'story', 1, 'hiphop', 'cover-art'))).toBe(false);
+  });
+
+  it('the credits ring each name for its own share', () => {
+    const rings = (share: number) => {
+      const commits = Math.round(share * s.commits.total);
+      const nodes = sceneFor(deck({ agentCommits: [{ agent: 'Claude', commits }] }).find((c) => c.id === 'credits')!, { format: 'story', kit, progress: 1 })!.nodes;
+      const d = /<path d="M500 40A460 460 0 ([01]) 1 ([\d.]+) ([\d.]+)"/.exec(nodes.filter((x) => x.type === 'img').map((x) => Buffer.from(x.props.src!.split(',')[1]!, 'base64').toString()).join(''))!;
+      const a = Math.atan2(Number(d[2]) - 500, 500 - Number(d[3])) / (2 * Math.PI);
+      return a < 0 ? a + 1 : a;
+    };
+    for (const share of [0.25, 0.5, 0.66]) expect(rings(share)).toBeCloseTo(share, 2);
+  });
+});
+
 describe('type is measured from the fonts', () => {
   it('matches the ink and width the image engine draws, in every face', async () => {
     for (const role of roles) {
@@ -255,11 +427,20 @@ describe('colours', () => {
     return (hi + 0.05) / (lo + 0.05);
   };
 
+  const under = (before: Node[], node: Node): string | undefined => {
+    const { left, top } = node.props.style as { left: number; top: number };
+    const covers = (b: Node) => {
+      const st = b.props.style as { left: number; top: number; width?: number; height?: number; backgroundColor?: string };
+      return st.backgroundColor && left >= st.left && top + 12 >= st.top && left < st.left + (st.width ?? 0) && top < st.top + (st.height ?? 0);
+    };
+    return before.filter(covers).at(-1)?.props.style!.backgroundColor as string | undefined;
+  };
+
   it('every ink comes from the kit, and all text but the outlined titles reads at 4.5:1 or better', () => {
     const inks = new Set(Object.values(kit.inks));
     const weak: string[] = [];
     for (const format of ['story', 'square'] as const) {
-      for (const [id, scene] of scenesOf(deck(), format, 'Ada Example')) {
+      for (const [id, scene] of scenesOf(deck({}, 'Ada Example', true, 'full'), format, 'Ada Example')) {
         const walk = (node: Node, ground: string) => {
           const st = node.props.style ?? {};
           for (const c of [st.color, st.backgroundColor]) if (c !== undefined) expect(inks.has(c as string), `${id} ${String(c)}`).toBe(true);
@@ -270,10 +451,12 @@ describe('colours', () => {
           } else {
             // A sticker's words sit on its burst, the first child.
             const burst = kids?.[0] && kids[0].type === 'img' ? /fill="(#[0-9a-f]{6})"/.exec(Buffer.from(kids[0].props.src!.split(',')[1]!, 'base64').toString())?.[1] : undefined;
-            for (const k of kids ?? []) walk(k, burst ?? back);
+            // What is really behind a word is the last box drawn before it that covers where it starts.
+            const list = kids ?? [];
+            list.forEach((k, i) => walk(k, under(list.slice(0, i), k) ?? burst ?? back));
           }
         };
-        for (const node of scene.nodes) walk(node, scene.ground);
+        scene.nodes.forEach((node, i) => walk(node, under(scene.nodes.slice(0, i), node) ?? scene.ground));
       }
     }
     expect(weak).toEqual([]);
@@ -300,8 +483,8 @@ describe('the look is off unless asked for', () => {
     const meta = { displayName: 'Ada Example', year: 2026, genre: 'hiphop' as const };
     expect((await renderPng(hero, 'story', 1, 'hiphop', 'cover-art')).equals(await renderPng(hero, 'story', 1, 'hiphop'))).toBe(false);
     expect((await renderCoverPng(cards, { ...meta, look: 'cover-art' })).equals(await renderCoverPng(cards, meta))).toBe(false);
-    const streak = cards.find((c) => c.id === 'streak')!;
-    expect((await renderPng(streak, 'square', 1, 'hiphop', 'cover-art')).equals(await renderPng(streak, 'square', 1, 'hiphop'))).toBe(true);
+    const prompts = cards.find((c) => c.id === 'prompts')!;
+    expect((await renderPng(prompts, 'square', 1, 'hiphop', 'cover-art')).equals(await renderPng(prompts, 'square', 1, 'hiphop'))).toBe(true);
   });
 });
 
@@ -349,8 +532,10 @@ describe('sharing levels', () => {
     }
   });
 
-  it('every scene has the data it draws', () => {
-    const ids = new Set(deck().flatMap((c) => (c.data ? [c.data.id] : [])));
-    for (const id of Object.keys(SCENES)) expect(ids.has(id as CardData['id']), id).toBe(true);
+  it('every card of side A has a scene, and every scene has the data it draws', () => {
+    const cards = deck({}, 'Ada Example', true, 'full');
+    const sideA = cards.filter((c) => c.side === 'A').map((c) => c.id);
+    expect(sideA).toEqual(CARD_IDS.slice(0, CARD_IDS.indexOf('reviews') + 1));
+    for (const id of [...sideA, ...(Object.keys(SCENES) as CardId[])]) expect(sceneFor(cards.find((c) => c.id === id)!, { format: 'story', kit, progress: 1 }), id).not.toBeNull();
   });
 });
