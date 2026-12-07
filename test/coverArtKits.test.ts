@@ -13,6 +13,11 @@ import { sensitiveStats } from './fixtures/stats.js';
  * Each says here what its keys are: the line that tells you what a mark stands for.
  */
 const KEYS: Partial<Record<Kit['genre'], Record<string, string>>> = {
+  classical: {
+    hero: 'a pipe a month', credits: 'would be every commit', 'biggest-day': 'a column a day', 'golden-hour': 'a string an hour', 'night-owl': 'gold is midnight to 5 AM', streak: 'a note a day', genre: 'the whole fan is all your changes', projects: 'a leaf a project', lines: 'on one scale',
+    'b-sides': 'a page a pull request', cycle: 'a measure a day', 'bug-feature': 'as big as its count', reviews: 'a pair of opera glasses for every 20 pull requests', orchestra: 'the peak with subagents', 'hours-with': 'a window an hour', 'studio-time': 'one whole violin = a year of hours',
+    factory: 'the whole ring is all the hours', discography: 'Claude 2', 'band-roles': '% of sessions', 'magnum-opus': 'commits + agent sessions, week by week',
+  },
   rock: {
     hero: 'a peak a month', credits: 'would be every commit', 'biggest-day': 'a stack a day', 'golden-hour': 'a stroke an hour', 'night-owl': 'pink is midnight to 5 AM', streak: 'a stroke a day', genre: 'as big as its share', projects: 'a record a project', lines: 'on one scale',
     'b-sides': 'a ball of paper a pull request', cycle: 'out of 28', 'bug-feature': 'as big as its count', reviews: 'a guitar pick for every 20 pull requests', orchestra: 'the peak with subagents', 'hours-with': 'the hours of your average day', 'studio-time': 'tape right across = a year of hours',

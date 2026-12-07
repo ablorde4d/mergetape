@@ -67,7 +67,7 @@ describe('genre themes', () => {
 
   it('applies each genre palette, emblem, backdrop and dark-mode policy in renderHtml', () => {
     const darkGenres: Genre[] = ['electronic'];
-    const lightGenres: Genre[] = ['mixed', 'classical'];
+    const lightGenres: Genre[] = ['mixed'];
 
     for (const genre of SLEEVES) {
       const t = themeFor(genre);
@@ -89,7 +89,6 @@ describe('genre themes', () => {
 
     // Genre-specific emblem animations inside prefers-reduced-motion: no-preference.
     expect(renderHtml(sampleDeck, { displayName: 'Ada', year: 2026, genre: 'electronic' })).toContain('section.on .vinyl .strobe');
-    expect(renderHtml(sampleDeck, { displayName: 'Ada', year: 2026, genre: 'classical' })).not.toContain('section.on .vinyl svg { animation: spin');
   });
 
   it('renders distinct valid PNGs and covers for every genre', async () => {

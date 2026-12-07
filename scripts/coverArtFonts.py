@@ -24,16 +24,21 @@ FONTS = {
     # The same face cut for reading: its thin strokes survive small sizes, so a 4 never looks like a 1.
     "didoneText": ("BodoniModa-TextItalic.woff", "ofl/bodonimoda/BodoniModa-Italic%5Bopsz%2Cwght%5D.ttf", {"opsz": 6, "wght": 500}),
     "script": ("Yellowtail-Regular.woff", "apache/yellowtail/Yellowtail-Regular.ttf", None),
-    # Its licence reserves the name "Alfa Slab", so our cut-down copy is renamed (see RENAMED).
+    # The licences of Alfa Slab One and Playfair Display reserve their names, so our cut-down copies are renamed (see RENAMED).
     "slab": ("MergetapeSlab-Regular.woff", "ofl/alfaslabone/AlfaSlabOne-Regular.ttf", None),
     "lower": ("Syne-ExtraBold.woff", "ofl/syne/Syne%5Bwght%5D.ttf", {"wght": 800}),
     "poster": ("ArchivoBlack-Regular.woff", "ofl/archivoblack/ArchivoBlack-Regular.ttf", None),
     "marker": ("PermanentMarker-Regular.woff", "apache/permanentmarker/PermanentMarker-Regular.ttf", None),
     "typed": ("SpecialElite-Regular.woff", "apache/specialelite/SpecialElite-Regular.ttf", None),
+    "capitals": ("Cinzel-Bold.woff", "ofl/cinzel/Cinzel%5Bwght%5D.ttf", {"wght": 700}),
+    "figures": ("MergetapeFigures-ExtraBold.woff", "ofl/playfairdisplay/PlayfairDisplay%5Bwght%5D.ttf", {"wght": 800}),
+    "garamond": ("CormorantGaramond-BoldItalic.woff", "ofl/cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf", {"wght": 700}),
     "voice": ("InstrumentSerif-Italic.woff", "ofl/instrumentserif/InstrumentSerif-Italic.ttf", None),
 }
 # JetBrains Mono Bold is already bundled; only its measurements are needed.
-RENAMED = {"slab": "Mergetape Slab"}
+RENAMED = {"slab": "Mergetape Slab", "figures": "Mergetape Figures"}
+# Faces whose digits hang below the line by default: a 1 reads as an I, so the upright ones are made the default.
+LINING = {"figures", "garamond"}
 BUNDLED = {"mono": "JetBrainsMono-Bold.woff"}
 CHARS = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2212, 0x2192]
 
@@ -64,6 +69,18 @@ for role, (name, path, axes) in FONTS.items():
     font = TTFont(io.BytesIO(sources[path]))
     if axes:
         font = instancer.instantiateVariableFont(font, axes)
+    if role in LINING:
+        gsub = font["GSUB"].table
+        swaps = {}
+        for feature in gsub.FeatureList.FeatureRecord:
+            if feature.FeatureTag == "lnum":
+                for i in feature.Feature.LookupListIndex:
+                    for table in gsub.LookupList.Lookup[i].SubTable:
+                        swaps.update(getattr(getattr(table, "ExtSubTable", table), "mapping", {}))
+        for cmap in font["cmap"].tables:
+            for code in range(0x30, 0x3A):
+                if code in cmap.cmap:
+                    cmap.cmap[code] = swaps.get(cmap.cmap[code], cmap.cmap[code])
     options = subset.Options()
     options.layout_features = ["kern", "mark", "mkmk", "ccmp"]
     cut = subset.Subsetter(options)
