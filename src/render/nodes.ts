@@ -6,12 +6,14 @@
 export type Child = Node | string;
 export type Node = {
   type: string;
-  /** `anim` names how the page animates this element (a `data-anim` attribute); satori ignores it. */
-  props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; anim?: Anim; children?: Child[] | Child };
+  /** `anim` names how the page animates this element (a `data-anim` attribute); satori ignores it.
+   * `hidden` marks a decorative copy and `count` a number that counts up; `shadow` is that number's second ink as CSS: the page
+   * draws it instead of the copy, so the two can't fall out of step. All for the Cover Art page. */
+  props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; anim?: Anim; hidden?: boolean; count?: boolean; shadow?: string; children?: Child[] | Child };
 };
 
 /** The page's motions: bars grow up, fills grow right, bars sweep in, dots pop, rows fade in, stamps slam in. */
-export type Anim = 'grow' | 'fill' | 'sweep' | 'pop' | 'fade' | 'stamp';
+export type Anim = 'grow' | 'fill' | 'sweep' | 'pop' | 'fade' | 'stamp' | 'rise' | 'slap' | 'thump' | 'spin';
 export const animated = (anim: Anim, node: Node): Node => ({ ...node, props: { ...node.props, anim } });
 
 export const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });

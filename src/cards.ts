@@ -81,6 +81,16 @@ export type Visual =
       band: PosterTile & { parts?: number[] };
     };
 
+/**
+ * The numbers and names a Cover Art scene draws, for the cards that have one. Built from the same
+ * share-filtered stats as the rest of the card, and not part of the fingerprint: it repeats what the card says.
+ */
+export type CardData =
+  | { id: 'hero'; commits: number; everyMinutes: number | null; agentShare: string | null; monthly: number[] }
+  | { id: 'credits'; agents: string[] }
+  | { id: 'musician'; archetype: string | null; touch: string | null; runnersUp: { name: string; match: number; archetype: string | null }[] }
+  | { id: 'liner-sheet'; tiles: { big: string; label: string }[]; host: string };
+
 export type HypeBadge = { top: string; big: string; sub: string };
 
 export type Card = {
@@ -110,6 +120,9 @@ export type Card = {
   hash: string;
   /** This card's line on the back cover. */
   track?: string;
+  data?: CardData;
+  /** Where the card sits in its deck: its number from 1, and the deck's year. */
+  place?: { no: number; year: number };
 };
 
 export type CardSelection = 'default' | 'all' | CardId[];
@@ -247,7 +260,15 @@ export function fingerprint(id: string, values: unknown[]): string {
   return createHash('sha256').update(JSON.stringify([id, ...values])).digest('hex').slice(0, 7);
 }
 
-type Draft = Omit<Card, 'side' | 'tag' | 'hash'>;
+/** A share that only says 100% when it is all of them: 9,960 of 10,000 is "99.6%". Null when there are none. */
+export function exactShare(part: number, total: number): string | null {
+  if (part <= 0 || total <= 0) return null;
+  const pct = (part / total) * 100;
+  if (part < total && pct >= 99.5) return `${Math.min(99.9, Math.floor(pct * 10) / 10)}%`;
+  return pct < 1 ? 'under 1%' : `${Math.round(pct)}%`;
+}
+
+type Draft = Omit<Card, 'side' | 'tag' | 'hash' | 'place'>;
 
 function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   const out: Draft[] = [];
@@ -265,6 +286,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'hero', label: 'THE SINGLE', command: `$ git log --author=me ${since} | wc -l`,
       big: fmt(c.total), caption: ['commits', every, pct > 0 ? `${pct}% feat. your agents` : null].filter(Boolean).join(' · '),
       footer: `${fmt(c.withAgents + c.agentAuthored)} with agents · ${fmt(c.solo)} with no agent on record${s.repoCount > 1 ? ` · across ${fmt(s.repoCount)} repos` : ''}`, track: `${plural(c.total, 'commit')}`,
+      data: { id: 'hero', commits: c.total, everyMinutes: s.minutesPerCommit, agentShare: exactShare(c.withAgents + c.agentAuthored, c.total), monthly: s.monthly },
       ...(badge ? { badge } : {}),
       ...(emblem ? { emblem } : {}),
       ...(s.monthly.some((n) => n > 0) ? { visual: peakBars(s.monthly, (i) => 'JFMAMJJASOND'[i]) } : {}),
@@ -287,6 +309,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         ...(c.solo > 0 ? { footnote: NO_AGENT_NOTE } : {}),
       },
       footer: `${plural(s.agentsCredited.length, 'guest')} on the record`, track: `feat. ${s.agentsCredited.slice(0, 3).join(', ')}`,
+      data: { id: 'credits', agents: s.agentsCredited },
     });
   }
 
@@ -683,6 +706,14 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
             },
           }
         : {}),
+      data: {
+        id: 'musician',
+        archetype: opts.artists === false ? null : archetypeFor(winner.id, genre),
+        touch: runnerUp,
+        runnersUp: best > 0
+          ? runnersUp.map((x) => ({ name: who(x.id)!, match: Math.round((x.score / best) * 100), archetype: opts.artists === false ? null : archetypeFor(x.id, genre) }))
+          : [],
+      },
       footer: 'names only; no artist endorses mergetape', track: `Most like: ${who(winner.id)}`,
     });
   }
@@ -718,6 +749,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       : `${fmt(s.activeDays)} ACTIVE DAYS`;
     const topAgents = s.agentCommits.filter((x) => x.commits > 0).slice(0, 2)
       .map((x) => `${sharePct(x.commits, c.total)} ${x.agent}`).join(' · ');
+    const topAgent = s.agentCommits.find((x) => x.commits > 0);
+    const dropped = new Set(opts.drop);
     const bandHours = s.studioTime?.topHours ?? s.agentSessions?.hours ?? 0;
     const factoryKnown = s.factory ? s.factory.you.hours + s.factory.agent.hours + s.factory.auto.hours : 0;
     const factoryLine = s.factory && factoryKnown > 0
@@ -760,6 +793,21 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         },
         band: bandTile,
       },
+      data: {
+        id: 'liner-sheet',
+        host: opts.displayName,
+        // A card you dropped is left off the summary too.
+        tiles: [
+          dropped.has('hero') ? null : { big: fmt(c.total), label: c.total === 1 ? 'commit' : 'commits' },
+          s.longestStreak && !dropped.has('streak') ? { big: fmt(s.longestStreak.days), label: 'day streak' } : null,
+          s.orchestra && !dropped.has('orchestra') ? { big: fmt(s.orchestra.top.peak), label: s.orchestra.top.peak === 1 ? 'agent at once' : 'agents at once' } : null,
+          bandHours > 0 && !dropped.has('studio-time') ? { big: bandHours < 1 ? '<1' : compact(bandHours), label: bandHours < 1.5 ? 'agent hour' : 'agent hours' } : null,
+          topAgent && !dropped.has('credits') ? { big: exactShare(topAgent.commits, c.total)!.replace('under ', '<'), label: `feat. ${topAgent.agent}` } : null,
+          s.tickets?.completed && !dropped.has('tickets') ? { big: fmt(s.tickets.completed), label: s.tickets.completed === 1 ? 'ticket shipped' : 'tickets shipped' } : null,
+          s.biggestDay && !dropped.has('biggest-day') ? { big: shortDate(s.biggestDay.date), label: `hit single · ${fmt(s.biggestDay.commits)}` } : null,
+          winner && !dropped.has('musician') ? { big: who(winner.id)!, label: 'most like' } : null,
+        ].filter((x) => x !== null),
+      },
       footer: opts.displayName,
     });
   }
@@ -796,9 +844,9 @@ export function buildCards(s: Shareable, opts: CardOptions): Card[] {
       footer: plural(tracks.length, 'track'),
     });
   }
-  return drafts.map((d) => {
+  return drafts.map((d, i) => {
     const side = SIDE[d.id];
-    const card: Card = { ...d, side, tag: `${SIDE_TAG[side]} · ${s.year}`, hash: '' };
+    const card: Card = { ...d, side, tag: `${SIDE_TAG[side]} · ${s.year}`, hash: '', place: { no: i + 1, year: s.year } };
     card.hash = fingerprint(d.id, [d.big, d.caption, d.lines ?? [], d.grid ?? [], d.footer, d.visual ?? null]);
     return card;
   });

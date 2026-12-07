@@ -1,0 +1,67 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["fonttools[woff]"]
+# ///
+"""Builds the Cover Art fonts in assets/ and their measurements (assets/cover-art-metrics.json).
+
+Run by hand when a font or the character set changes:  uv run scripts/coverArtFonts.py
+Sources are the Google Fonts repository's files (SIL Open Font License), cut to Latin and the symbols the cards use.
+"""
+import io, json, pathlib, urllib.request
+from fontTools import subset
+from fontTools.pens.boundsPen import BoundsPen
+from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
+
+ASSETS = pathlib.Path(__file__).parent.parent / "assets"
+RAW = "https://raw.githubusercontent.com/google/fonts/main/ofl/"
+ARCHIVO = "archivo/Archivo%5Bwdth%2Cwght%5D.ttf"
+FONTS = {
+    "mega": ("Archivo-CondensedBlack.woff", ARCHIVO, {"wdth": 62, "wght": 900}),
+    "wide": ("Archivo-ExpandedExtraBold.woff", ARCHIVO, {"wdth": 125, "wght": 800}),
+    "title": ("SedgwickAveDisplay-Regular.woff", "sedgwickavedisplay/SedgwickAveDisplay-Regular.ttf", None),
+    "voice": ("InstrumentSerif-Italic.woff", "instrumentserif/InstrumentSerif-Italic.ttf", None),
+}
+# JetBrains Mono Bold is already bundled; only its measurements are needed.
+BUNDLED = {"mono": "JetBrainsMono-Bold.woff"}
+CHARS = [*range(0x20, 0x7F), *range(0xA0, 0x180), 0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x2212, 0x2192]
+
+
+# Letters the faces lack are drawn in Inter, so Greek and Cyrillic names are measured from it.
+FALLBACK_CHARS = [*CHARS, *range(0x370, 0x530)]
+
+
+def measure(font: TTFont, chars=CHARS) -> dict:
+    upm, hhea, cmap, glyphs = font["head"].unitsPerEm, font["hhea"], font.getBestCmap(), font.getGlyphSet()
+    out = {}
+    for code in chars:
+        if code not in cmap:
+            continue
+        pen = BoundsPen(glyphs)
+        glyphs[cmap[code]].draw(pen)
+        _, low, _, high = pen.bounds or (0, 0, 0, 0)
+        # advance, lowest ink, highest ink, in thousandths of the font size from the baseline
+        out[chr(code)] = [round(v * 1000 / upm) for v in (font["hmtx"][cmap[code]][0], low, high)]
+    return {"ascent": round(hhea.ascent * 1000 / upm), "descent": round(-hhea.descent * 1000 / upm), "glyphs": out}
+
+
+metrics, sources = {}, {}
+for role, (name, path, axes) in FONTS.items():
+    if path not in sources:
+        with urllib.request.urlopen(RAW + path) as r:
+            sources[path] = r.read()
+    font = TTFont(io.BytesIO(sources[path]))
+    if axes:
+        font = instancer.instantiateVariableFont(font, axes)
+    options = subset.Options()
+    options.layout_features = ["kern", "mark", "mkmk", "ccmp"]
+    cut = subset.Subsetter(options)
+    cut.populate(unicodes=CHARS)
+    cut.subset(font)
+    font.flavor = "woff"
+    font.save(ASSETS / name)
+    metrics[role] = measure(TTFont(ASSETS / name))
+for role, name in BUNDLED.items():
+    metrics[role] = measure(TTFont(ASSETS / name))
+metrics["fallback"] = measure(TTFont(ASSETS / "Inter-Regular.ttf"), FALLBACK_CHARS)
+(ASSETS / "cover-art-metrics.json").write_text(json.dumps(metrics, ensure_ascii=False, separators=(",", ":")) + "\n")

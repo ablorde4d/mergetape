@@ -900,5 +900,8 @@ npx tsc --noEmit
 
 MIT. Bundled fonts, all under the SIL Open Font License: Source Serif 4
 ([`assets/OFL-SourceSerif4.txt`](assets/OFL-SourceSerif4.txt)), JetBrains Mono
-([`assets/OFL-JetBrainsMono.txt`](assets/OFL-JetBrainsMono.txt)) and Inter, used for symbols the other two
+([`assets/OFL-JetBrainsMono.txt`](assets/OFL-JetBrainsMono.txt)), Archivo
+([`assets/OFL-Archivo.txt`](assets/OFL-Archivo.txt)), Sedgwick Ave Display
+([`assets/OFL-SedgwickAveDisplay.txt`](assets/OFL-SedgwickAveDisplay.txt)), Instrument Serif
+([`assets/OFL-InstrumentSerif.txt`](assets/OFL-InstrumentSerif.txt)) and Inter, used for symbols the others
 lack ([`assets/OFL.txt`](assets/OFL.txt)).
