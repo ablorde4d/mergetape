@@ -87,7 +87,22 @@ export type Visual =
  */
 export type CardData =
   | { id: 'hero'; commits: number; everyMinutes: number | null; agentShare: string | null; monthly: number[] }
-  | { id: 'credits'; agents: string[] }
+  | { id: 'credits'; agents: string[]; shares: { name: string; share: number; label: string }[] }
+  | { id: 'biggest-day'; date: string; commits: number; week: { day: string; commits: number; peak: boolean }[] }
+  | { id: 'golden-hour'; hour: number; commits: number; hourly: number[] }
+  | { id: 'night-owl'; commits: number; share: string; hourly: number[] }
+  | { id: 'streak'; days: number; start: string; end: string; activeDays: number; grid: number[][] }
+  | { id: 'genre'; top: string; pct: number; rows: { prefix: string; pct: number }[]; language: string | null }
+  | { id: 'areas'; rows: { name: string }[] }
+  | { id: 'projects'; total: number; rows: { name: string; about: string; share?: string }[] }
+  | { id: 'lines'; written: number; deleted: number }
+  | { id: 'opening-closing'; opening: { date: string; time: string; subject?: string }; closing: { date: string; time: string; subject?: string } }
+  | { id: 'remixes'; count: number }
+  | { id: 'b-sides'; count: number }
+  | { id: 'tickets'; completed: number; agentShare: string | null; projects: { name: string; tickets: number }[] }
+  | { id: 'cycle'; days: number }
+  | { id: 'bug-feature'; bugs: number; features: number; bugShare: string | null }
+  | { id: 'reviews'; given: number; topReviewer: { agent: string; prs: number } | null }
   | { id: 'musician'; archetype: string | null; touch: string | null; runnersUp: { name: string; match: number; archetype: string | null }[] }
   | { id: 'liner-sheet'; tiles: { big: string; label: string }[]; host: string };
 
@@ -309,7 +324,14 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         ...(c.solo > 0 ? { footnote: NO_AGENT_NOTE } : {}),
       },
       footer: `${plural(s.agentsCredited.length, 'guest')} on the record`, track: `feat. ${s.agentsCredited.slice(0, 3).join(', ')}`,
-      data: { id: 'credits', agents: s.agentsCredited },
+      data: {
+        id: 'credits', agents: s.agentsCredited,
+        shares: [
+          ...s.agentCommits.filter((a) => a.commits > 0).slice(0, 5).map((a) => ({ name: a.agent, commits: a.commits })),
+          ...(c.unnamedAgent > 0 ? [{ name: 'An agent', commits: c.unnamedAgent }] : []),
+          ...(c.solo > 0 ? [{ name: 'No agent on record', commits: c.solo }] : []),
+        ].map((r) => ({ name: r.name, share: c.total > 0 ? r.commits / c.total : 0, label: exactShare(r.commits, c.total)!.replace('under ', '<') })),
+      },
     });
   }
 
@@ -318,6 +340,10 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'biggest-day', label: 'YOUR HIT SINGLE', command: `$ git log --author=me ${since} --format=%ad --date=short | uniq -c | sort -rn | head -1`,
       big: shortDate(s.biggestDay.date), caption: `${plural(s.biggestDay.commits, 'commit')} in one day`,
       footer: 'your biggest day of the year', track: `Hit single: ${shortDate(s.biggestDay.date)}, ${plural(s.biggestDay.commits, 'commit')}`,
+      data: {
+        id: 'biggest-day', date: s.biggestDay.date, commits: s.biggestDay.commits,
+        week: s.biggestWeek.length === 7 ? s.biggestWeek.map((d, i) => ({ day: WEEKDAYS[new Date(`${d.date}T00:00:00Z`).getUTCDay()]!, commits: d.commits, peak: i === 3 })) : [],
+      },
       ...(s.biggestWeek.length === 7
         ? {
             visual: {
@@ -336,6 +362,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'golden-hour', label: 'WHEN YOU PEAK', command: `$ git log --author=me ${since} --format=%ad --date=format:%H | sort | uniq -c`,
       big: hourLabel(s.goldenHour.hour), caption: `${plural(s.goldenHour.commits, 'commit')} landed in this hour`,
       footer: 'by your own clock', track: `Golden hour: ${hourLabel(s.goldenHour.hour)}`,
+      data: { id: 'golden-hour', hour: s.goldenHour.hour, commits: s.goldenHour.commits, hourly: s.hourly },
       ...(s.hourly.length === 24
         ? {
             visual: {
@@ -359,6 +386,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'night-owl', label: 'AFTER HOURS', command: `$ git log --author=me ${since} --format=%ad --date=format:%H | awk '$1 < 5'`,
       big: fmt(s.nightOwl.commits), caption: `commits between midnight and 5 AM · ${s.nightOwl.pct}% of the year`,
       footer: 'by your own clock, agents excluded', track: `After hours: ${plural(s.nightOwl.commits, 'commit')}`,
+      data: { id: 'night-owl', commits: s.nightOwl.commits, share: exactShare(s.nightOwl.commits, c.total) ?? '0%', hourly: s.hourly },
       ...(s.hourly.length === 24
         ? {
             visual: {
@@ -385,6 +413,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       ghost: String(st.days),
       ...(s.weeklyGrid.length ? { grid: s.weeklyGrid } : {}),
       footer: `one square a day, ${darkSleeve ? 'brighter' : 'darker'} is busier`, track: `Longest streak: ${plural(st.days, 'day')}`,
+      data: { id: 'streak', days: st.days, start: shortDate(st.start), end: shortDate(st.end), activeDays: s.activeDays, grid: s.weeklyGrid },
     });
   }
 
@@ -396,6 +425,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: topGenre.prefix, caption: s.genre.slice(0, 4).map((g) => `${Math.round(g.pct)}% ${g.prefix}`).join(' · '),
       footer: s.topLanguages[0] ? `top language: ${s.topLanguages[0].language}` : 'conventional commits',
       track: `Genre: ${topGenre.prefix}`,
+      data: { id: 'genre', top: topGenre.prefix, pct: topGenre.pct, rows: s.genre.filter((g) => g.prefix !== 'other').slice(0, 4), language: s.topLanguages[0]?.language ?? null },
     });
   }
 
@@ -404,6 +434,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'areas', label: 'WHERE YOU LIVED', command: `$ git log --author=me ${since} --name-only | cut -d/ -f1 | sort | uniq -c`,
       big: `${topArea.path}/`, caption: otherAreas.map((x) => `${x.path}/`).join(' · '), footer: 'top-level folders by commits',
+      // Names only: folders are counted on merged commits, a squash merge once, so a share of all commits would be wrong.
+      data: { id: 'areas', rows: (s.topAreas ?? []).map((x) => ({ name: `${x.path}/` })) },
     });
   }
 
@@ -429,6 +461,10 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       },
       // With the agent share added, the source stays in the command line (--by=…) so the footer fits a story card.
       footer: together ? `by commits · ${together}` : `by your commits, from ${unit}`, track: `${plural(pr.total, 'album')}`,
+      data: {
+        id: 'projects', total: pr.total,
+        rows: pr.rows.map((r) => ({ name: r.name, ...(pr.source === 'folders' ? {} : { share: sharePct(r.commits, c.total) }), about: [span(r), r.leadAgent ? `feat. ${r.leadAgent}` : null].filter(Boolean).join(' · ') })),
+      },
     });
   }
 
@@ -448,6 +484,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
           }
         : {}),
       footer: 'lock files, vendored, built and generated files excluded', track: `${plural(s.lines.written, 'line')} written`,
+      data: { id: 'lines', written: s.lines.written, deleted: s.lines.deleted },
     });
   }
 
@@ -460,6 +497,11 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'opening-closing', label: 'OPENING & CLOSING TRACK', command: `$ git log --author=me ${since} --reverse | sed -n '1p;$p'`,
       big: `${shortDate(opening.date)} → ${shortDate(closing.date)}`, caption: 'your first and last commits of the year',
       lines: [row('opening', opening), row('closing', closing)], footer: 'local time of each commit',
+      data: {
+        id: 'opening-closing',
+        opening: { ...opening, date: shortDate(opening.date), time: clock(opening.time) },
+        closing: { ...closing, date: shortDate(closing.date), time: clock(closing.time) },
+      },
     });
   }
 
@@ -468,6 +510,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'remixes', label: 'REMIXES', command: `$ git log --author=me ${since} --format=%s | grep -E '^(Revert |revert:)'`,
       big: fmt(s.remixes), caption: `${s.remixes === 1 ? 'revert' : 'reverts'}: takes you sent back to the studio`,
       footer: 'commits starting "Revert " or "revert:"', track: `${fmt(s.remixes)} ${s.remixes === 1 ? 'remix' : 'remixes'}`,
+      data: { id: 'remixes', count: s.remixes },
     });
   }
 
@@ -476,6 +519,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'b-sides', label: 'B-SIDES', command: `$ gh search prs --author=@me --state=closed --unmerged --created=${s.year}`,
       big: fmt(s.bSides), caption: `pull ${s.bSides === 1 ? 'request' : 'requests'} closed without merging`,
       footer: 'not every song makes the album', track: `${plural(s.bSides, 'B-side')}`,
+      data: { id: 'b-sides', count: s.bSides },
     });
   }
 
@@ -486,6 +530,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: fmt(t.completed), caption: `tickets shipped · ${sharePct(t.withAgents, t.completed)} with your agents`,
       ...(t.projects?.length ? { lines: t.projects.map((p) => ({ text: p.name, value: plural(p.tickets, 'ticket') })) } : {}),
       footer: 'done this year; with agents: named by an agent commit or session', track: `${plural(t.completed, 'ticket')} shipped`,
+      data: { id: 'tickets', completed: t.completed, agentShare: exactShare(t.withAgents, t.completed), projects: t.projects ?? [] },
     });
   }
 
@@ -495,6 +540,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'cycle', label: 'FROM TICKET TO MERGE', command: '$ mergetape --tickets <export> | median --done-minus-start',
       big: t.medianDays === 1 ? '1 day' : `${t.medianDays.toLocaleString('en-US')} days`, caption: `median from ${from} to done`,
       footer: `over ${plural(t.timed, 'ticket')}`, track: `Ticket to merge: ${t.medianDays} days`,
+      data: { id: 'cycle', days: t.medianDays },
     });
   }
 
@@ -510,6 +556,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         ],
       },
       footer: 'from ticket labels and types', track: `${plural(t.bugs, 'bug')}, ${plural(t.features, 'feature')}`,
+      data: { id: 'bug-feature', bugs: t.bugs, features: t.features, bugShare: exactShare(t.bugs, t.bugs + t.features) },
     });
   }
 
@@ -523,6 +570,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         .filter(Boolean).join(' · '),
       ...(rv.agentReviewedPrs.length ? { lines: rv.agentReviewedPrs.slice(0, 5).map((r) => ({ text: r.agent, value: `${plural(r.prs, 'pull request')} of yours` })) } : {}),
       footer: 'pull requests opened this year, by GitHub search', track: `${plural(rv.given, 'review')} given`,
+      data: { id: 'reviews', given: rv.given, topReviewer: topReviewer ?? null },
     });
   }
 

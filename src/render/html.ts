@@ -3,7 +3,7 @@ import type { Card, CardLine, HypeBadge, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countAt, countParts, countsUp } from './countUp.js';
 import { kitFor, type Look } from './coverArt/kit.js';
-import { cardSection, coverArtCss, coverSection } from './coverArt/page.js';
+import { cardSection, coverArtCss, coverSection, dividerSection } from './coverArt/page.js';
 import { toHtml } from './nodes.js';
 import { backdropSvg, badgeColors, emblemHtmlCss, emblemSvg, SIDE_TITLES, themeFor, type EmblemData, type Theme } from './theme.js';
 import { visualNode } from './visuals.js';
@@ -252,7 +252,7 @@ export function renderHtml(cards: Card[], meta: { displayName: string; year: num
   for (const c of cards) {
     if (c.side !== side) {
       side = c.side;
-      slides.push(`<section class="break" aria-label="${esc(SIDE_TITLES[side])}">${backdrop}<p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
+      slides.push(kit ? dividerSection(side, cards, kit) : `<section class="break" aria-label="${esc(SIDE_TITLES[side])}">${backdrop}<p class="cmd">$ mergetape --side ${side}</p><h2>${esc(SIDE_TITLES[side])}</h2></section>`);
     }
     slides.push((kit && cardSection(c, kit)) ?? cardHtml(c, t, vars, backdrop));
   }
