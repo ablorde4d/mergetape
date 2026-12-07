@@ -23,6 +23,9 @@ export function inMotion(nodes: Node[], progress: number): Node[] {
       also(`translateY(${round(70 * (1 - p))}px)`);
       // A title is a stack of copies, which would show through each other half faded: it is there or it isn't.
       style.opacity = p < 0.05 ? 0 : 1;
+    } else if (anim === 'flicker') {
+      // A neon sign catching: it stays put, and is never fully off, so the first frame has its title.
+      style.opacity = p < 0.08 ? 0.45 : p < 0.16 ? 1 : p < 0.26 ? 0.55 : 1;
     } else if (anim === 'thump') {
       also(`scale(${round(1 + 0.1 * (1 - ((p * BEATS) % 1)) ** 2 * (1 - p))})`);
     } else if (anim === 'spin') {

@@ -13,7 +13,7 @@ export type Node = {
 };
 
 /** The page's motions: bars grow up, fills grow right, bars sweep in, dots pop, rows fade in, stamps slam in. */
-export type Anim = 'grow' | 'fill' | 'sweep' | 'pop' | 'fade' | 'stamp' | 'rise' | 'slap' | 'thump' | 'spin';
+export type Anim = 'grow' | 'fill' | 'sweep' | 'pop' | 'fade' | 'stamp' | 'rise' | 'slap' | 'thump' | 'spin' | 'flicker';
 export const animated = (anim: Anim, node: Node): Node => ({ ...node, props: { ...node.props, anim } });
 
 export const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });
