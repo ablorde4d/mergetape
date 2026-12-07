@@ -103,6 +103,16 @@ export type CardData =
   | { id: 'cycle'; days: number }
   | { id: 'bug-feature'; bugs: number; features: number; bugShare: string | null }
   | { id: 'reviews'; given: number; topReviewer: { agent: string; prs: number } | null }
+  | { id: 'orchestra'; peak: number; all: number | null; date: string }
+  | { id: 'hours-with'; hours: number; perDay: number; daily: string; agents: { name: string; sessions: number }[] }
+  | { id: 'studio-time'; hours: number; all: number | null }
+  | { id: 'factory'; share: string | null; alone: boolean; hours: { you: number; agent: number; auto: number; unknown: number }; typed: number; sent: number }
+  | { id: 'discography'; models: { name: string; date: string; maker: string }[]; makers: { name: string; count: number }[] }
+  | { id: 'prompts'; total: number; perDay: number }
+  | { id: 'band-roles'; players: { agent: string; role: string; about: string; shares: { role: string; pct: number }[] }[]; total: number; guests: string | null }
+  | { id: 'spend'; rows: { label: string; value: string }[]; total: string; saved: string | null; savedShare: string | null }
+  | { id: 'magnum-opus'; title: string | null; commits: number; weeks: number; sessions: number | null; open: boolean; weekly: number[]; first: string; last: string; note: string }
+  | { id: 'back-cover'; tracks: string[] }
   | { id: 'musician'; archetype: string | null; touch: string | null; runnersUp: { name: string; match: number; archetype: string | null }[] }
   | { id: 'liner-sheet'; tiles: { big: string; label: string }[]; host: string };
 
@@ -580,6 +590,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'orchestra', label: 'MOST AGENTS AT ONCE', command: '$ agentsview sessions | sweep --max-concurrent',
       big: fmt(top.peak), caption: `agents at once on ${shortDate(top.date)}${all ? ` · ${fmt(all.peak)} counting subagents` : ''}`,
       footer: 'sessions capped at 12 hours', track: `Orchestra: ${plural(top.peak, 'agent')} at once`,
+      data: { id: 'orchestra', peak: top.peak, all: all?.peak ?? null, date: shortDate(top.date) },
       visual: { kind: 'dots', solid: top.peak, faded: all ? Math.max(0, all.peak - top.peak) : 0 },
     });
   }
@@ -592,6 +603,10 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: fmt(a.hours), caption: `hours with at least one agent open · ${dailyShare(a.hours, s.daysElapsed)}`,
       lines: agents.slice(0, 5).map(([name, n]) => ({ text: name, value: plural(n, 'session') })),
       footer: `overlapping sessions counted once · ${plural(a.count, 'session')}`, track: `${plural(a.hours, 'hour')} with your agents`,
+      data: {
+        id: 'hours-with', hours: a.hours, perDay: Math.min(24, a.hours / Math.max(1, s.daysElapsed)), daily: dailyShare(a.hours, s.daysElapsed).replace(/^about 1 hours /, 'about 1 hour '),
+        agents: agents.slice(0, 5).map(([name, sessions]) => ({ name, sessions })),
+      },
     });
   }
 
@@ -602,6 +617,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: fmt(st.topHours),
       caption: `agent hours: ${years(st.topHours)} years of round-the-clock work${st.allHours === null ? '' : ` · ${fmt(st.allHours)} with subagents`}`,
       footer: 'every session added up, each capped at 12 hours', track: `Studio time: ${plural(st.topHours, 'agent hour')}`,
+      data: { id: 'studio-time', hours: st.topHours, all: st.allHours !== null && st.allHours > st.topHours ? st.allHours : null },
       visual: {
         kind: 'split', unit: 'hours',
         parts: [
@@ -628,6 +644,10 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       // Under the bar in small type, where the whole sentence fits on one line.
       visual: { kind: 'split', unit: 'plain-hours', parts, footnote: `${plural(f.typedPrompts, 'prompt')} you typed · ${fmt(f.agentPrompts)} sent by your agents and automations` },
       footer: "unknown = the source doesn't say who started it",
+      data: {
+        id: 'factory', share: exactShare(f.agent.hours + f.auto.hours, total), alone: f.agent.sessions + f.auto.sessions + f.agentPrompts === 0 && f.unknown.hours === 0, typed: f.typedPrompts, sent: f.agentPrompts,
+        hours: { you: f.you.hours, agent: f.agent.hours, auto: f.auto.hours, unknown: f.unknown.hours },
+      },
     });
   }
 
@@ -642,6 +662,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: plural(debuts.length, 'model'), caption: 'debuted on your record this year',
       lines: debuts.slice(-MAX_RECENT_DEBUTS).reverse().map((d) => ({ accent: shortDate(d.date), text: d.model })),
       footer: 'first commit or session per model', track: `Discography: ${plural(debuts.length, 'model')}`,
+      data: { id: 'discography', models: debuts.map((d) => ({ name: d.model, date: shortDate(d.date), maker: MAKERS[d.tone]! })), makers: groups.map((g) => ({ name: g.label, count: g.count })) },
       visual: { kind: 'timeline', points: debuts.map((d) => ({ at: yearFraction(d.date), label: d.model, tone: d.tone })), groups },
     });
   }
@@ -651,6 +672,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'prompts', label: 'PROMPTS SENT', command: '$ agentsview sessions | sum --user-messages',
       big: fmt(s.prompts.total), caption: `prompts sent · ${fmt(s.prompts.perDay)} a day`,
       footer: 'top-level sessions', track: `${plural(s.prompts.total, 'prompt')} sent`,
+      data: { id: 'prompts', total: s.prompts.total, perDay: s.prompts.perDay },
     });
   }
 
@@ -672,6 +694,14 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
           : {}),
       },
       footer: 'typical = median session; roles from first-prompt keywords', track: `${lead!.agent} on ${lead!.role}`,
+      data: {
+        id: 'band-roles', total: s.bandRoles.length,
+        players: s.bandRoles.slice(0, 5).map((r) => ({
+          agent: r.agent, role: r.role, about: `typical session ${duration(r.medianMinutes)}${r.medianPrompts === null ? '' : ` · ${plural(r.medianPrompts, 'prompt')}`}`,
+          shares: ROLE_ORDER.map((role) => ({ role, pct: r.shares[role] })),
+        })),
+        guests: s.bandGuests.length ? s.bandGuests.slice(0, MAX_GUESTS).map((g) => `${g.agent} (${plural(g.sessions, 'session')})`).join(', ') : null,
+      },
     });
   }
 
@@ -698,6 +728,10 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       },
       footer: `list prices of ${sp.priceDate}${sp.unpricedModels ? ` · excludes ${plural(sp.unpricedModels, 'unpriced model')}` : ''}`,
       track: `Studio bill: ${usd(sp.usd)}`,
+      data: {
+        id: 'spend', total: sp.usd < 0.5 ? '<$1' : usd(sp.usd), saved: sp.savedUsd >= 0.5 ? usd(sp.savedUsd) : null, savedShare: sp.savedUsd >= 0.5 ? exactShare(sp.savedUsd, gross) : null,
+        rows: sp.savedUsd >= 0.5 ? [{ label: 'Without caching', value: usd(gross) }, { label: 'Cache discount', value: `−${usd(sp.savedUsd)}` }] : [],
+      },
     });
   }
 
@@ -713,6 +747,10 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big, caption: [title ? plural(m.commits, 'commit') : 'one project', ...rest].filter(Boolean).join(' · '),
       ...(m.title && m.key ? { lines: [{ accent: 'ticket', text: m.key }] } : {}),
       footer: `${shortDate(m.first)} → ${shortDate(m.last)}${m.project ? ` · ${m.project}` : ''}`, track: `Magnum opus: ${big}`,
+      data: {
+        id: 'magnum-opus', title, commits: m.commits, weeks: m.weeks, sessions: m.sessions, open: !!m.open, weekly: m.weekly, first: shortDate(m.first), last: shortDate(m.last),
+        note: [m.title && m.key ? m.key : null, `${shortDate(m.first)} to ${shortDate(m.last)}`, m.project ?? null].filter(Boolean).join(' · '),
+      },
       ...(m.weekly.length > 1 ? { visual: peakBars(m.weekly) } : {}),
     });
   }
@@ -890,6 +928,7 @@ export function buildCards(s: Shareable, opts: CardOptions): Card[] {
       lines: tracks.map((t, i) => ({ accent: String(i + 1).padStart(2, '0'), text: t })),
       ...(emblem ? { emblem } : {}),
       footer: plural(tracks.length, 'track'),
+      data: { id: 'back-cover', tracks },
     });
   }
   return drafts.map((d, i) => {

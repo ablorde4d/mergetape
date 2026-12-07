@@ -13,7 +13,7 @@ import { assetUrl, FAMILY, FONT_FILE, type FontRole } from './type.js';
  */
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const UNITLESS = new Set(['opacity', 'lineHeight', 'fontWeight']);
-const unit = (v: string | number) => `calc(${v} * var(--u))`;
+const unit = (v: string | number) => `calc(${Number(Number(v).toFixed(1))}*var(--u))`;
 
 function css(style: Record<string, unknown>): string {
   return Object.entries(style)

@@ -11,7 +11,7 @@ const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** Columns for 24 hours or any run of numbers, the tallest filling the area. Zero draws nothing. */
-function columns(values: number[], area: Area, gap: number, colorOf: (i: number) => string, progress: number): Node[] {
+export function columns(values: number[], area: Area, gap: number, colorOf: (i: number) => string, progress: number): Node[] {
   const peak = Math.max(0, ...values);
   const w = (area.width - gap * (values.length - 1)) / values.length;
   return values.flatMap((v, i) => {
@@ -24,10 +24,10 @@ function columns(values: number[], area: Area, gap: number, colorOf: (i: number)
 const hourMarks = (area: Area, y: number, color: string): Node[] =>
   ([[0, '12A'], [6, '6A'], [12, '12P'], [18, '6P']] as const).flatMap(([h, label]) => text(label, 'mono', MIN_TEXT, area.x + (area.width * h) / 24, y, { color }).nodes);
 
-type Row = { name: string; about?: string; share?: string };
-const ROW = 74;
-/** Numbered rows with a rule above each: name, a word about it, and its share. */
-function rows(list: Row[], area: Area, color: string, accent: string, rule: string): Node[] {
+export type Row = { name: string; about?: string; share?: string };
+export const ROW = 74;
+/** Rows with a rule above each, numbered unless told not to: name, a word about it, and its share. */
+export function rows(list: Row[], area: Area, color: string, accent: string, rule: string, numbered = true): Node[] {
   return list.flatMap((r, i) => {
     const y = area.y + i * ROW;
     const mid = y + 24;
@@ -36,8 +36,8 @@ function rows(list: Row[], area: Area, color: string, accent: string, rule: stri
     const about = r.about ? cutType(r.about, 'mono', MIN_TEXT, area.width - 60 - 420 - share.width - 24) : null;
     return [
       box(area.x, y, area.width, 2, { backgroundColor: rule }),
-      ...text(String(i + 1), 'mega', 44, area.x, mid, { color: accent }).nodes,
-      ...text(name, 'wide', 28, area.x + 46, mid + 5, { color }).nodes,
+      ...(numbered ? text(String(i + 1), 'mega', 44, area.x, mid, { color: accent }).nodes : []),
+      ...text(name, 'wide', 28, area.x + (numbered ? 46 : 0), mid + 5, { color }).nodes,
       ...(about ? text(about, 'mono', MIN_TEXT, area.x + 46 + 420, mid + 7, { color }).nodes : []),
       ...(r.share ? share.nodes : []),
     ];

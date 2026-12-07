@@ -215,4 +215,4 @@ export function vinyl(d: number, x: number, y: number, kit: Kit, o: { label: str
 }
 
 /** Free-form SVG artwork filling an area; the drawing uses the area's own pixels from its top left. */
-export const drawing = (area: { x: number; y: number; width: number; height: number }, body: string) => art(svg(Math.round(area.width), Math.round(area.height), body), area.x, area.y, Math.round(area.width), Math.round(area.height));
+export const drawing = (area: { x: number; y: number; width: number; height: number }, body: string) => art(svg(Math.round(area.width), Math.round(area.height), body.replace(/\d+\.\d{4,}/g, (v) => String(Number(Number(v).toFixed(3))))), area.x, area.y, Math.round(area.width), Math.round(area.height));
