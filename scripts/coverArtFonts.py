@@ -5,7 +5,7 @@
 """Builds the Cover Art fonts in assets/ and their measurements (assets/cover-art-metrics.json).
 
 Run by hand when a font or the character set changes:  uv run scripts/coverArtFonts.py
-Sources are the Google Fonts repository's files (SIL Open Font License; Yellowtail is Apache 2.0), cut to Latin and the symbols the cards use.
+Sources are the Google Fonts repository's files (SIL Open Font License; Yellowtail, Permanent Marker and Special Elite are Apache 2.0), cut to Latin and the symbols the cards use.
 """
 import io, json, pathlib, urllib.request
 from fontTools import subset
@@ -27,6 +27,9 @@ FONTS = {
     # Its licence reserves the name "Alfa Slab", so our cut-down copy is renamed (see RENAMED).
     "slab": ("MergetapeSlab-Regular.woff", "ofl/alfaslabone/AlfaSlabOne-Regular.ttf", None),
     "lower": ("Syne-ExtraBold.woff", "ofl/syne/Syne%5Bwght%5D.ttf", {"wght": 800}),
+    "poster": ("ArchivoBlack-Regular.woff", "ofl/archivoblack/ArchivoBlack-Regular.ttf", None),
+    "marker": ("PermanentMarker-Regular.woff", "apache/permanentmarker/PermanentMarker-Regular.ttf", None),
+    "typed": ("SpecialElite-Regular.woff", "apache/specialelite/SpecialElite-Regular.ttf", None),
     "voice": ("InstrumentSerif-Italic.woff", "ofl/instrumentserif/InstrumentSerif-Italic.ttf", None),
 }
 # JetBrains Mono Bold is already bundled; only its measurements are needed.

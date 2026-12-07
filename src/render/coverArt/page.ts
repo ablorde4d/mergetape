@@ -32,9 +32,10 @@ export function sceneHtml(node: Child): string {
   const style = ` style="${esc(css({ ...p.style, ...(p.shadow ? { textShadow: p.shadow } : {}) }))}"`;
   const anim = p.anim ? ` data-anim="${p.anim}"` : '';
   if (node.type === 'img') return `<img alt="" src="${esc(p.src ?? '')}"${anim}${style}>`;
+  const said = p.label ? ` role="img" aria-label="${esc(p.label)}"` : '';
   const kids = (Array.isArray(p.children) ? p.children : p.children === undefined ? [] : [p.children]).map(sceneHtml).join('');
   // The player counts up `.big[data-count]`; the type sizes come from the inline style.
-  return `<div${p.count ? ' class="big" data-count' : ''}${p.hidden ? ' aria-hidden="true"' : ''}${anim}${style}>${kids}</div>`;
+  return `<div${p.count ? ' class="big" data-count' : ''}${p.hidden ? ' aria-hidden="true"' : ''}${said}${anim}${style}>${kids}</div>`;
 }
 
 const section = (kind: string, label: string, scene: Scene, after = '') => {

@@ -13,7 +13,7 @@ import { sensitiveStats } from '../test/fixtures/stats.js';
 
 it('writes the example cards', async () => {
   const stats = filterStats(sensitiveStats(), 'minimal', { showSpend: false });
-  const shown = [[DEFAULT_GENRE, '', ['hero', 'golden-hour', 'musician', 'orchestra', 'streak', 'liner-sheet']], ['rnb', 'rnb-', ['hero', 'streak', 'hours-with']], ['jazz', 'jazz-', ['hero', 'golden-hour', 'orchestra']]] as const;
+  const shown = [[DEFAULT_GENRE, '', ['hero', 'golden-hour', 'musician', 'orchestra', 'streak', 'liner-sheet']], ['rnb', 'rnb-', ['hero', 'streak', 'hours-with']], ['jazz', 'jazz-', ['hero', 'golden-hour', 'orchestra']], ['rock', 'rock-', ['hero', 'hours-with', 'streak']]] as const;
   for (const [genre, prefix, ids] of shown) {
     const cards = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all', genre });
     for (const id of ids) {

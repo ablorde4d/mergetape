@@ -25,8 +25,8 @@ export type Theme = {
   flipRule: string;
   flipTrack: string;
   /**
-   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`rock`,
-   * `electronic`) `hiphop`, `rnb` and `jazz` are already dark by design and set this to null.
+   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`electronic`)
+   * and the genres drawn with a kit are already dark by design and set this to null.
    */
   darkOverride: string | null;
 };
@@ -248,31 +248,6 @@ export function vinylSvg(size: number, { print = false, data }: { print?: boolea
 
 export const vinylDataUri = (size: number) => toDataUri(vinylSvg(size));
 
-/** Double-cutaway electric guitar for rock & punk. */
-function guitarSvg(size: number): string {
-  const t = THEMES.rock;
-  const frets = [54, 72, 90, 108, 126, 144]
-    .map((y) => `<line x1="168" y1="${y}" x2="192" y2="${y}" stroke="${t.brown}" stroke-width="1.5"/>`).join('');
-  const poles = [162, 170, 178, 186, 194]
-    .map((x) => `<circle cx="${x}" cy="204" r="2" fill="${t.scope}"/><circle cx="${x}" cy="240" r="2" fill="${t.scope}"/>`).join('');
-  const strings = [171, 175, 179, 183, 187, 191]
-    .map((x) => `<line x1="${x}" y1="40" x2="${x}" y2="275" stroke="${t.ink}" stroke-opacity="0.45" stroke-width="1"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 360 360">`
-    + `<g transform="rotate(-38 205 215)">`
-    + `<rect x="167" y="38" width="26" height="127" rx="3" fill="#2a2626" stroke="${t.rule}" stroke-width="2"/>`
-    + frets
-    + `<path d="M166,158 C134,132 104,158 118,196 C126,216 112,232 96,252 C74,280 86,336 138,348 C176,356 206,356 242,344 C284,328 286,274 260,248 C242,230 236,214 244,196 C256,166 228,144 194,162 Z" fill="${t.accent}" stroke="${t.ink}" stroke-width="3"/>`
-    + `<path d="M164,174 C146,164 134,180 140,204 C146,226 132,248 128,274 C126,294 152,312 186,308 L206,274 L202,182 Z" fill="${t.ink}" fill-opacity="0.92"/>`
-    + `<rect x="154" y="196" width="52" height="16" rx="4" fill="#181616" stroke="${t.paper}" stroke-width="1.5"/>`
-    + `<rect x="154" y="232" width="52" height="16" rx="4" fill="#181616" stroke="${t.paper}" stroke-width="1.5"/>`
-    + `<rect x="154" y="268" width="52" height="14" rx="3" fill="#2a2626" stroke="${t.scope}" stroke-width="2"/>`
-    + poles
-    + `<circle cx="228" cy="272" r="9" fill="#181616" stroke="${t.ink}" stroke-width="2"/>`
-    + `<circle cx="242" cy="296" r="9" fill="#181616" stroke="${t.ink}" stroke-width="2"/>`
-    + strings
-    + `</g></svg>`;
-}
-
 /** Engraved violin & musical staff for classical. */
 function classicalSvg(size: number): string {
   const t = THEMES.classical;
@@ -335,7 +310,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
       const disc = story ? 900 : 760;
       return { width: disc, height: disc, right: -disc * 0.42, bottom: -disc * 0.42 };
     }
-    case 'rock': return { width: px(560), height: px(560), right: px(-130), bottom: px(-175) };
     case 'classical': return { width: px(550), height: px(550), right: px(-135), bottom: px(-175) };
     case 'electronic': return { width: px(640), height: px(640), right: px(-210), bottom: px(-225) };
   }
@@ -345,7 +319,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
 export function emblemSvg(genre: SleeveGenre, width: number, height: number, { print = false, data }: { print?: boolean; data?: EmblemData } = {}): string {
   switch (genre) {
     case 'mixed': return vinylSvg(width, { print, data });
-    case 'rock': return guitarSvg(width);
     case 'classical': return classicalSvg(width);
     case 'electronic': return electronicSvg(width, data);
   }
@@ -358,7 +331,6 @@ export const emblemDataUri = (genre: SleeveGenre, width: number, height: number,
 export function emblemHtmlCss(genre: SleeveGenre): string {
   switch (genre) {
     case 'mixed': return 'right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin;';
-    case 'rock': return 'right: -10vmin; bottom: -12vmin; width: 54vmin; height: 54vmin;';
     case 'classical': return 'right: -12vmin; bottom: -13vmin; width: 56vmin; height: 56vmin;';
     case 'electronic': return 'right: -18vmin; bottom: -18vmin; width: 60vmin; height: 60vmin;';
   }
@@ -368,14 +340,6 @@ export function emblemHtmlCss(genre: SleeveGenre): string {
 export function backdropSvg(genre: SleeveGenre, width: number, height: number): string | null {
   const t = THEMES[genre];
   if (genre === 'mixed') return null;
-  if (genre === 'rock') {
-    const slash = Math.round(width * 0.24);
-    const dots = Array.from({ length: 14 }, (_, i) => `<circle cx="${Math.round(width * 0.06 + i * width * 0.07)}" cy="${Math.round(height * 0.03)}" r="2.5" fill="${t.rule}" fill-opacity="0.55"/>`).join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
-      + `<polygon points="0,0 ${slash},0 0,${Math.round(height * 0.045)}" fill="${t.accent}" fill-opacity="0.88"/>`
-      + `<line x1="0" y1="${height - 18}" x2="${width}" y2="${height - 18}" stroke="${t.accent}" stroke-width="18" stroke-opacity="0.18"/>`
-      + dots + `</svg>`;
-  }
   if (genre === 'classical') {
     const p1 = Math.round(Math.min(width, height) * 0.022);
     const p2 = p1 + 8;

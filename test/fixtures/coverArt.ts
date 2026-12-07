@@ -189,7 +189,7 @@ export async function problemsIn(id: string, scene: Scene, format: Format): Prom
 
 /** Every word a scene shows, in drawing order. */
 export const wordsOf = (scene: Scene): string[] => {
-  const walk = (x: Node): string[] => (typeof x.props.children === 'string' ? (x.props.hidden ? [] : [x.props.children]) : ((x.props.children ?? []) as Node[]).flatMap(walk));
+  const walk = (x: Node): string[] => (x.props.label ? [x.props.label] : typeof x.props.children === 'string' ? (x.props.hidden ? [] : [x.props.children]) : ((x.props.children ?? []) as Node[]).flatMap(walk));
   return scene.nodes.flatMap(walk);
 };
 /** Every drawing in a scene, as SVG source. */
