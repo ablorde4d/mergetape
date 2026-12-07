@@ -11,7 +11,13 @@ export type RapKit = {
   inks: { black: string; paper: string; red: string; blue: string; yellow: string; casing: string; cone: string; well: string; rim: string; pad: string; tile0: string; tile1: string };
   words: { presents: (agent: string) => string; stamp: string; flyer: string; flyerLine: string };
 };
-export type Kit = RapKit;
+export type RnbKit = {
+  genre: 'rnb';
+  fonts: FontRole[];
+  /** For type, rules and flat shapes. Painted grounds (satin, skies, petals) mix their own tints of these. */
+  inks: { night: string; plum: string; violet: string; lilac: string; rose: string; wine: string; deep: string; navy: string; teal: string; umber: string; amber: string; cream: string; gold: string; paper: string };
+};
+export type Kit = RapKit | RnbKit;
 
 const RAP: RapKit = {
   genre: 'hiphop', fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
@@ -25,8 +31,16 @@ const RAP: RapKit = {
   },
 };
 
+const RNB: RnbKit = {
+  genre: 'rnb', fonts: ['didone', 'didoneText', 'script', 'mono'],
+  inks: {
+    night: '#0e0619', plum: '#1a0b2e', violet: '#5b2a92', lilac: '#8d5bc4', rose: '#b5303c', wine: '#43101a', deep: '#1f0a10',
+    navy: '#0a1230', teal: '#082328', umber: '#24120a', amber: '#ffa573', cream: '#f7ede4', gold: '#e0b058', paper: '#f6ead9',
+  },
+};
+
 /** Every kit. The tests draw them all, including one that isn't switched on yet. */
-export const ALL_KITS: Kit[] = [RAP];
+export const ALL_KITS: Kit[] = [RAP, RNB];
 /** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
 const KITS = { hiphop: RAP } satisfies Partial<Record<Genre, Kit>>;
 export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
