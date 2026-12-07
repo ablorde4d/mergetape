@@ -25,8 +25,8 @@ export type Theme = {
   flipRule: string;
   flipTrack: string;
   /**
-   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`rock`, `jazz`,
-   * `electronic`) `hiphop` and `rnb` are already dark by design and set this to null.
+   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`rock`,
+   * `electronic`) `hiphop`, `rnb` and `jazz` are already dark by design and set this to null.
    */
   darkOverride: string | null;
 };
@@ -273,20 +273,6 @@ function guitarSvg(size: number): string {
     + `</g></svg>`;
 }
 
-/** Mid-century Blue Note inspired brass saxophone for jazz. */
-function jazzSvg(size: number): string {
-  const t = THEMES.jazz;
-  const keys = [128, 152, 176, 200, 224]
-    .map((y, i) => `<circle cx="${174 + i * 7}" cy="${y}" r="6.5" fill="${t.ink}" stroke="${t.paper}" stroke-width="2"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 360 360">`
-    + `<circle cx="235" cy="235" r="145" fill="${t.scope}" fill-opacity="0.16"/>`
-    + `<circle cx="235" cy="235" r="102" fill="none" stroke="${t.accent}" stroke-opacity="0.35" stroke-width="2"/>`
-    + `<path d="M126,64 C146,56 174,64 186,88 L224,228 C230,248 248,252 256,236 L278,186 L252,174 L322,138 L314,204 L294,194 L274,256 C262,294 212,298 196,256 L156,104 C150,86 138,80 120,82 Z" fill="${t.accent}"/>`
-    + `<ellipse cx="288" cy="171" rx="34" ry="12" transform="rotate(-26 288 171)" fill="${t.ink}" fill-opacity="0.88"/>`
-    + `<ellipse cx="288" cy="171" rx="22" ry="7" transform="rotate(-26 288 171)" fill="${t.paper}"/>`
-    + keys + `</svg>`;
-}
-
 /** Engraved violin & musical staff for classical. */
 function classicalSvg(size: number): string {
   const t = THEMES.classical;
@@ -350,7 +336,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
       return { width: disc, height: disc, right: -disc * 0.42, bottom: -disc * 0.42 };
     }
     case 'rock': return { width: px(560), height: px(560), right: px(-130), bottom: px(-175) };
-    case 'jazz': return { width: px(510), height: px(510), right: px(-70), bottom: px(-125) };
     case 'classical': return { width: px(550), height: px(550), right: px(-135), bottom: px(-175) };
     case 'electronic': return { width: px(640), height: px(640), right: px(-210), bottom: px(-225) };
   }
@@ -361,7 +346,6 @@ export function emblemSvg(genre: SleeveGenre, width: number, height: number, { p
   switch (genre) {
     case 'mixed': return vinylSvg(width, { print, data });
     case 'rock': return guitarSvg(width);
-    case 'jazz': return jazzSvg(width);
     case 'classical': return classicalSvg(width);
     case 'electronic': return electronicSvg(width, data);
   }
@@ -375,7 +359,6 @@ export function emblemHtmlCss(genre: SleeveGenre): string {
   switch (genre) {
     case 'mixed': return 'right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin;';
     case 'rock': return 'right: -10vmin; bottom: -12vmin; width: 54vmin; height: 54vmin;';
-    case 'jazz': return 'right: -5vmin; bottom: -8vmin; width: 50vmin; height: 50vmin;';
     case 'classical': return 'right: -12vmin; bottom: -13vmin; width: 56vmin; height: 56vmin;';
     case 'electronic': return 'right: -18vmin; bottom: -18vmin; width: 60vmin; height: 60vmin;';
   }
@@ -392,15 +375,6 @@ export function backdropSvg(genre: SleeveGenre, width: number, height: number): 
       + `<polygon points="0,0 ${slash},0 0,${Math.round(height * 0.045)}" fill="${t.accent}" fill-opacity="0.88"/>`
       + `<line x1="0" y1="${height - 18}" x2="${width}" y2="${height - 18}" stroke="${t.accent}" stroke-width="18" stroke-opacity="0.18"/>`
       + dots + `</svg>`;
-  }
-  if (genre === 'jazz') {
-    const band = Math.round(width * 0.022);
-    const thin = Math.max(6, Math.round(band * 0.42));
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
-      + `<rect x="0" y="0" width="${band}" height="${height}" fill="${t.accent}"/>`
-      + `<rect x="${band}" y="0" width="${thin}" height="${height}" fill="${t.scope}" fill-opacity="0.7"/>`
-      + `<circle cx="${Math.round(width * 0.91)}" cy="${Math.round(height * 0.12)}" r="${Math.round(width * 0.16)}" fill="${t.scope}" fill-opacity="0.06"/>`
-      + `</svg>`;
   }
   if (genre === 'classical') {
     const p1 = Math.round(Math.min(width, height) * 0.022);

@@ -119,7 +119,6 @@ function emblemMotionCss(genre: SleeveGenre): string {
   if (genre === 'mixed') return '  section.on .vinyl svg { animation: spin 7s linear infinite; }\n';
   if (genre === 'electronic') return '  section.on .vinyl .strobe { transform-box: fill-box; transform-origin: center; animation: spin 24s linear infinite; }\n';
   if (genre === 'rock') return '  section.on .vinyl svg { animation: sway 4.5s ease-in-out infinite; }\n';
-  if (genre === 'jazz') return '  section.on .vinyl svg { animation: sway 5.5s ease-in-out infinite; }\n';
   if (genre === 'classical') return '  section.on .vinyl svg { animation: sway 7s ease-in-out infinite; }\n';
   return '';
 }

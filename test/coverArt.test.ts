@@ -384,10 +384,10 @@ describe('colours', () => {
 describe('which decks are album covers', () => {
   const cards = deck();
 
-  it('rap and R&B are, each with only its own typefaces, and the other genres keep the original look', () => {
+  it('rap, R&B and jazz are, each with only its own typefaces, and the other genres keep the original look', () => {
     for (const genre of GENRES) {
       const html = renderHtml(cards, { displayName: 'Ada Example', year: 2026, genre });
-      const art = genre === 'hiphop' || genre === 'rnb';
+      const art = genre === 'hiphop' || genre === 'rnb' || genre === 'jazz';
       expect(html.includes('class="card card-hero art"'), genre).toBe(art);
       expect(kitFor(genre) !== null, genre).toBe(art);
       for (const role of roles) expect(html.includes(`font-family: "${FAMILY[role]}"; src`), `${genre} ${role}`).toBe(kitFor(genre)?.fonts.includes(role) ?? false);
@@ -466,14 +466,14 @@ describe('motion', () => {
     const first = plan[0]!.shot.progress!;
     const opening = artboard(coverScene(cards, { displayName: 'Ada', year: 2026 }, { kit, progress: first }), 'story', first);
     expect(tagged(opening, 'rise')[0]!.props.style!.opacity).toBe(1);
-    expect(planVideo(cards, 'jazz').some((f) => f.shot.kind === 'divider')).toBe(false);
+    expect(planVideo(cards, 'classical').some((f) => f.shot.kind === 'divider')).toBe(false);
   });
 });
 
 describe('the page', () => {
   const html = renderHtml(deck(), { displayName: '<b>Ada</b>', year: 2026, genre: 'hiphop' });
 
-  it.each(['hiphop', 'rnb'] as const)('%s makes no network requests and stays under 1 MB', (genre) => {
+  it.each(['hiphop', 'rnb', 'jazz'] as const)('%s makes no network requests and stays under 1 MB', (genre) => {
     // A heavy but real year: a commit every day, many models and agents.
     const heavy = deck({ longestStreak: { days: 365, start: '2026-01-01', end: '2026-12-31' }, modelDebuts: Array.from({ length: 40 }, (_, i) => ({ model: `Claude Opus ${i}`, date: '2026-09-28' })), bSides: 120, orchestra: { top: { peak: 40, date: '2026-10-14' }, all: { peak: 60, date: '2026-10-14' } } });
     const page = renderHtml(heavy, { displayName: 'Ada', year: 2026, genre });

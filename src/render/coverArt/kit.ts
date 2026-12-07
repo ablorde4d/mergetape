@@ -53,7 +53,7 @@ const JAZZ: JazzKit = {
 /** Every kit. The tests draw them all, including one that isn't switched on yet. */
 export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ];
 /** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
-const KITS = { hiphop: RAP, rnb: RNB } satisfies Partial<Record<Genre, Kit>>;
+const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ } satisfies Partial<Record<Genre, Kit>>;
 export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
 
 /** The kit a genre is drawn with, or null for the original look. */

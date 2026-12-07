@@ -129,9 +129,9 @@ Thirty-one archetypes, matched by a fixed rule table: no AI model, just your num
 at once and you're **The Conductor**. Hold an unbroken 90-day streak? **The Marathon Runner**. Let agents
 and schedules run 30% of your hours without you typing a word? **The Hit Factory**.
 
-`--genre` picks the **artists** you can match and the **artwork**. In hip-hop (the default) and R&B every card is
-its own album cover, drawn from your numbers: speakers, cassettes and graffiti in one; roses, gold chains and a city at
-night in the other. The other genres have a colour theme and an emblem around simpler charts, and `--genre mixed` is the
+`--genre` picks the **artists** you can match and the **artwork**. In hip-hop (the default), R&B and jazz every card
+is its own album cover, drawn from your numbers: speakers, cassettes and graffiti; roses, gold chains and a city at night;
+or flat color blocks and slab type, like a 1950s record sleeve. The other genres have a colour theme and an emblem around simpler charts, and `--genre mixed` is the
 plain liner-notes look with artists from every genre. Pass `--no-artists` for archetypes only. Artists are
 named for fun, with no images or logos; nothing here implies that any artist knows of or endorses mergetape.
 
@@ -139,7 +139,7 @@ named for fun, with no images or logos; nothing here implies that any artist kno
 |---|---|---|---|---|
 | `hiphop` (default) | An album cover for every card | Dr. Dre | Nipsey Hussle | Metro Boomin |
 | `rnb` | An album cover for every card | Quincy Jones | James Brown | Berry Gordy |
-| `jazz` | Blue Note cobalt · sax | Duke Ellington | Keith Jarrett | Rudy Van Gelder |
+| `jazz` | An album cover for every card | Duke Ellington | Keith Jarrett | Rudy Van Gelder |
 | `classical` | Concert parchment · violin | Leonard Bernstein | Beethoven | Vivaldi |
 | `rock` | Dark gig-poster · electric guitar | George Martin | Tom Petty | Trent Reznor |
 | `electronic` | Obsidian synth · oscilloscope | Jean-Michel Jarre | Carl Cox | Skrillex |
@@ -150,7 +150,12 @@ named for fun, with no images or logos; nothing here implies that any artist kno
 <img src="docs/examples/rnb-streak-square.png" alt="Longest Streak in R&B: 42 days in a row, as a gold chain of 42 links" width="260">
 <img src="docs/examples/rnb-hours-with-square.png" alt="Quality Time: hours with an agent open, on a gold watch filled for the average day" width="260">
 
-<sub>The same made-up year with `--genre rnb`.</sub>
+<br>
+<img src="docs/examples/jazz-hero-square.png" alt="The Single in jazz: 15,400 commits, with a note for each month on a stave" width="260">
+<img src="docs/examples/jazz-golden-hour-square.png" alt="On the Hour: 10 PM on a record, with a ray for every hour of the day" width="260">
+<img src="docs/examples/jazz-orchestra-square.png" alt="The Big Band: 9 agents at once as filled circles, and open ones up to the peak with subagents" width="260">
+
+<sub>The same made-up year with `--genre rnb` (top) and `--genre jazz`.</sub>
 
 </div>
 
