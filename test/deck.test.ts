@@ -152,8 +152,8 @@ const base: MusicianInput = {
 };
 
 describe('musicians', () => {
-  it('defines 32 rules rarest/most specific first, ending with the fallback, each with a cue', () => {
-    expect(MUSICIANS).toHaveLength(33);
+  it('defines 31 rules rarest/most specific first, ending with the fallback, each with a cue', () => {
+    expect(MUSICIANS).toHaveLength(32);
     expect(MUSICIANS.at(-1)!.id).toBe('fallback');
     for (const m of MUSICIANS) expect(m.cue.length).toBeGreaterThan(5);
     expect(MUSICIANS.find((m) => m.id === 'surprise')).toMatchObject({ artist: 'Beyoncé', archetype: 'The Surprise Drop', why: 'No warning. One day, the whole album.' });
@@ -186,7 +186,6 @@ describe('musicians', () => {
     ['earlybird', { morningShare: 0.25 }, { morningShare: 0.24 }],
     ['marathon', { longestStreak: 90 }, { longestStreak: 89 }],
     ['encore', { commits: 50, daysElapsed: 270, q4Share: 0.55 }, { commits: 50, daysElapsed: 270, q4Share: 0.54 }],
-    ['minimalist', { linesTouched: 10_000, deleteRatio: 0.6 }, { linesTouched: 10_000, deleteRatio: 0.59 }],
     ['hitmaker', { prefixedCommits: 20, featShare: 0.55 }, { prefixedCommits: 20, featShare: 0.54 }],
     ['houseband', { prefixedCommits: 20, infraShare: 0.3 }, { prefixedCommits: 20, infraShare: 0.29 }],
     ['virtuoso', { prefixedCommits: 20, perfShare: 0.08 }, { prefixedCommits: 20, perfShare: 0.07 }],
@@ -209,7 +208,6 @@ describe('musicians', () => {
     expect(MUSICIANS.find((m) => m.id === 'ambient')!.test({ ...base, medianSessionMinutes: 600, medianPrompts: null })).toBe(0);
     expect(MUSICIANS.find((m) => m.id === 'factory')!.test({ ...base, factoryKnownHours: 19, factoryAutoShare: 0.9 })).toBe(0);
     expect(MUSICIANS.find((m) => m.id === 'encore')!.test({ ...base, commits: 100, daysElapsed: 200, q4Share: 0.9 })).toBe(0);
-    expect(MUSICIANS.find((m) => m.id === 'minimalist')!.test({ ...base, linesTouched: 9999, deleteRatio: 0.9 })).toBe(0);
   });
 
   it('uses a smooth log2 scale up to 4 (8× threshold), separating heavy outliers instead of tying at 2', () => {

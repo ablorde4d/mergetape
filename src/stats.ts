@@ -348,8 +348,6 @@ export function computeStats(input: {
     longestStreak: streak?.days ?? 0,
     q4Share,
     daysElapsed: elapsed,
-    deleteRatio: input.lines && input.lines.written > 0 ? input.lines.deleted / input.lines.written : null,
-    linesTouched: input.lines ? input.lines.written + input.lines.deleted : 0,
     prefixedCommits,
     featShare: prefixed > 0 ? prefixPct('feat') / prefixed : 0,
     infraShare: prefixed > 0 ? (prefixPct('chore') + prefixPct('ci') + prefixPct('build')) / prefixed : 0,

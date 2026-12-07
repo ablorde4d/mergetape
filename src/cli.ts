@@ -763,6 +763,8 @@ export async function main(
       candidates.set(repo, [...(candidates.get(repo) ?? []), c.sha]);
     }
     const shown = selectedCards({ cards: opts.cards, drop: opts.drop, showSpend: opts.showSpend });
+    // The musician match uses B-sides and reviews, and it has to come out the same whichever cards you show.
+    const matched = shown.has('musician') || shown.has('liner-sheet');
     const readLines = async () => {
       const out = gathered<never>();
       if (!shown.has('lines')) return { ...out, log: ['lines: not shown'], src: null };
@@ -775,15 +777,15 @@ export async function main(
     };
     const readB = async () => {
       const out = gathered<never>();
-      const n = opts.github && shown.has('b-sides')
+      const n = opts.github && (shown.has('b-sides') || matched)
         ? await readBSides(opts.repos, opts.year, access, ghDeps, (t, d) => out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }))
         : null;
       return { ...out, n };
     };
-    // Review counts: a handful of searches, made only when the reviews card is shown.
+    // Review counts: a handful of searches, for the reviews card and the musician match.
     const readRev = async () => {
       const out = gathered<never>();
-      const reviews = opts.github && shown.has('reviews')
+      const reviews = opts.github && (shown.has('reviews') || matched)
         ? await readReviews(opts.year, access, ghDeps, (t, d) => out.caveats.push(d === undefined ? { text: t } : { text: t, detail: d }))
         : null;
       return { ...out, reviews };

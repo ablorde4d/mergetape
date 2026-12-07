@@ -62,10 +62,11 @@ post for you to review.
     (see [How commits are counted](#how-commits-are-counted));
   - **find the pull request each agent-authored commit landed in**, and who opened it, when some commit
     was written by an agent and has no owner yet;
-  - for cards outside the default ten, only when shown: **count your unmerged closed pull requests**
-    (B-sides); **read merged pull requests' files** for the lines card on blob-less clones (partial
-    clones that leave old file contents on GitHub; see [Lines of code](#lines-of-code)); **count
-    reviews** across all of GitHub (reviews); and **ask whether each repo is public** (albums).
+  - **count your unmerged closed pull requests** in the repos read and **your reviews** across all of
+    GitHub, for the musician match and for their own cards (B-sides, reviews);
+  - for cards outside the default ones, only when shown: **read merged pull requests' files** for the
+    lines card on blob-less clones (partial clones that leave old file contents on GitHub; see
+    [Lines of code](#lines-of-code)), and **ask whether each repo is public** (albums).
 - **Safe to share by default (`--share minimal`).** Cards show counts, dates, languages, your display name
   and recognized agent and model names. They never show private repo names, folder paths, commit subjects, branch
   names, ticket IDs, emails, pull request titles, teammates or prompts. Opt into more with
@@ -548,12 +549,13 @@ do, duplicate, declined, invalid, obsolete or rejected isn't counted as shipped.
 
 ### The musician you're most like
 
-An ordered rule table of 32 archetypes in [`src/musicians.ts`](src/musicians.ts) (with 32 distinct artists
+An ordered rule table of 31 archetypes in [`src/musicians.ts`](src/musicians.ts) (with 31 distinct artists
 per genre in [`src/genres.ts`](src/genres.ts), plus genre-fitting archetype names where needed). Each rule
 scores how far past its threshold you are on a smooth log₂ curve (`1 + log₂(value ÷ threshold)`, capped at 4
 for 8× threshold, plus a small +0.25 bonus for two-condition rules); the highest wins, an exact tie goes to
 the earlier (rarer) rule, and the next two styles your year also matched appear as explained **runners-up**
-(with their relative `% match` and why each fired). Every input is a count, share or duration.
+(with their relative `% match` and why each fired). Every input is a count, share or duration,
+and none depends on which cards you show: the same year gives the same match.
 
 | Order | Default artist | Archetype | When |
 |---|---|---|---|
@@ -562,33 +564,32 @@ the earlier (rarer) rule, and the next two styles your year also matched appear 
 | 3 | The Notorious B.I.G. | The One-Take | ≥ 50 sessions, median ≤ 15 min and ≤ 3 prompts |
 | 4 | Max Martin | The Hit Factory | ≥ 20 known-launcher agent hours, ≥ 30% spawned or automated |
 | 5 | Paganini | The Virtuoso | `perf` is ≥ 8% of your prefixed commits (≥ 20 prefixed) |
-| 6 | Rick Rubin | The Minimalist | ≥ 10,000 lines touched and deleted ÷ written ≥ 0.60 |
-| 7 | Pink Floyd | The Concept Album | magnum opus spans ≥ 12 weeks, ≥ 50 commits and ≥ 10% of your commits |
-| 8 | Gucci Mane | The Mixtape Machine | ≥ 50 tickets shipped with median ≤ 1 day to done |
-| 9 | David Bowie | The Chameleon | ≥ 8 distinct recognised models in co-author lines, or ≥ 3 agents with ≥ 10 sessions each |
-| 10 | Hans Zimmer | The Arranger | `plan` is ≥ 30% of classified first prompts (≥ 20 classified sessions) |
-| 11 | Stevie Wonder | The Multi-Instrumentalist | ≥ 50 commits and ≥ 5 languages each holding ≥ 5% share |
-| 12 | Grateful Dead | The Touring Act | ≥ 8 repos and no single repo holds half your commits |
-| 13 | Steely Dan | The Perfectionist | `test` is ≥ 25% of your prefixed commits |
-| 14 | Ramones | The Three-Chord Punk *(genre-tuned)* | ≥ 40 commits per active day on average |
-| 15 | B.B. King | The Marathon Runner | longest unbroken streak ≥ 90 days |
-| 16 | Queen | The Encore | ≥ 50 commits, at least Q4, and ≥ 55% of commits in Oct–Dec |
-| 17 | Ed Sheeran | The Loop Pedal | median prompts per top-level session ≥ 15 |
-| 18 | Bob Dylan | The Songwriter | `docs` is ≥ 15% of your prefixed commits |
-| 19 | Radiohead | The Vault Keeper | ≥ 30 unmerged closed pull requests |
-| 20 | Questlove | The Mastering Engineer | ≥ 100 pull requests reviewed |
-| 21 | DJ Premier | The Remixer | ≥ 15 reverts, or ≥ 2% revert rate over ≥ 200 commits |
-| 22 | The Roots | The House Band | `chore` + `ci` + `build` ≥ 30% of prefixed commits (≥ 20 prefixed) |
-| 23 | The Beatles | The Hit Machine | `feat` ≥ 55% of prefixed commits (≥ 20 prefixed) |
-| 24 | Outkast | The Loyal Collaborator | ≥ 100 commits, ≥ 70% with agents, ≥ 90% with one agent |
-| 25 | Bill Withers | The Early Bird | ≥ 25% of own commits between 5 AM and 9 AM |
-| 26 | Bruce Springsteen | The Weekend Warrior | ≥ 35% of your commits on a Saturday or Sunday |
-| 27 | Daft Punk | The Human-Robot Duo | ≥ 60% of your commits made with or by your agents |
-| 28 | Quincy Jones | The Conductor | ≥ 10 agents at once |
-| 29 | Prince | The One-Person Band | ≥ 2,000 commits, ≥ 70% of them solo |
-| 30 | Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits or more |
-| 31 | The Weeknd | The Night Shift | a quarter of your commits between midnight and 5 AM |
-| 32 | Dolly Parton | The Steady Hand | commits on ≥ 80% of the days so far |
+| 6 | Pink Floyd | The Concept Album | magnum opus spans ≥ 12 weeks, ≥ 50 commits and ≥ 10% of your commits |
+| 7 | Gucci Mane | The Mixtape Machine | ≥ 50 tickets shipped with median ≤ 1 day to done |
+| 8 | David Bowie | The Chameleon | ≥ 8 distinct recognised models in co-author lines, or ≥ 3 agents with ≥ 10 sessions each |
+| 9 | Hans Zimmer | The Arranger | `plan` is ≥ 30% of classified first prompts (≥ 20 classified sessions) |
+| 10 | Stevie Wonder | The Multi-Instrumentalist | ≥ 50 commits and ≥ 5 languages each holding ≥ 5% share |
+| 11 | Grateful Dead | The Touring Act | ≥ 8 repos and no single repo holds half your commits |
+| 12 | Steely Dan | The Perfectionist | `test` is ≥ 25% of your prefixed commits |
+| 13 | Ramones | The Three-Chord Punk *(genre-tuned)* | ≥ 40 commits per active day on average |
+| 14 | B.B. King | The Marathon Runner | longest unbroken streak ≥ 90 days |
+| 15 | Queen | The Encore | ≥ 50 commits, at least Q4, and ≥ 55% of commits in Oct–Dec |
+| 16 | Ed Sheeran | The Loop Pedal | median prompts per top-level session ≥ 15 |
+| 17 | Bob Dylan | The Songwriter | `docs` is ≥ 15% of your prefixed commits |
+| 18 | Radiohead | The Vault Keeper | ≥ 30 unmerged closed pull requests |
+| 19 | Questlove | The Mastering Engineer | ≥ 100 pull requests reviewed |
+| 20 | DJ Premier | The Remixer | ≥ 15 reverts, or ≥ 2% revert rate over ≥ 200 commits |
+| 21 | The Roots | The House Band | `chore` + `ci` + `build` ≥ 30% of prefixed commits (≥ 20 prefixed) |
+| 22 | The Beatles | The Hit Machine | `feat` ≥ 55% of prefixed commits (≥ 20 prefixed) |
+| 23 | Outkast | The Loyal Collaborator | ≥ 100 commits, ≥ 70% with agents, ≥ 90% with one agent |
+| 24 | Bill Withers | The Early Bird | ≥ 25% of own commits between 5 AM and 9 AM |
+| 25 | Bruce Springsteen | The Weekend Warrior | ≥ 35% of your commits on a Saturday or Sunday |
+| 26 | Daft Punk | The Human-Robot Duo | ≥ 60% of your commits made with or by your agents |
+| 27 | Quincy Jones | The Conductor | ≥ 10 agents at once |
+| 28 | Prince | The One-Person Band | ≥ 2,000 commits, ≥ 70% of them solo |
+| 29 | Taylor Swift | The Re-recorder | `fix` + `refactor` + `revert` are half your commits or more |
+| 30 | The Weeknd | The Night Shift | a quarter of your commits between midnight and 5 AM |
+| 31 | Dolly Parton | The Steady Hand | commits on ≥ 80% of the days so far |
 | — | — | The Session Musician | everyone else |
 
 New rules and better lines are welcome.
