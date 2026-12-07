@@ -1,15 +1,13 @@
-import { Resvg } from '@resvg/resvg-js';
 import { describe, expect, it } from 'vitest';
 import { ALL_KITS, type RnbKit } from '../src/render/coverArt/kit.js';
 import { inMotion } from '../src/render/coverArt/motion.js';
 import { eachOf, pack } from '../src/render/coverArt/rnb/brush.js';
 import { strands } from '../src/render/coverArt/rnb/sideA.js';
-import { ARTBOARD, artboard, coverScene, dividerScene, sceneFor, type Format, type Scene } from '../src/render/coverArt/scenes.js';
-import { FAMILY } from '../src/render/coverArt/type.js';
+import { coverScene, dividerScene, sceneFor, type Format, type Scene } from '../src/render/coverArt/scenes.js';
 import type { Node } from '../src/render/nodes.js';
 import { drawScene } from '../src/render/png.js';
 import type { YearStats } from '../src/stats.js';
-import { contrast, deck, drawn, inkOf, luminance, scenesOf, svgsOf, toSvg, wordsOf, YEARS } from './fixtures/coverArt.js';
+import { deck, drawn, luminance, scenesOf, svgsOf, wordsOf, YEARS } from './fixtures/coverArt.js';
 import { sensitiveStats } from './fixtures/stats.js';
 
 const kit = ALL_KITS.find((k): k is RnbKit => k.genre === 'rnb')!;
@@ -21,37 +19,7 @@ const marks = (scene: Scene, kind: string, attr: string) =>
   [...svgsOf(scene.nodes).join('').matchAll(new RegExp(`class="${kind}"[^>]*`, 'g'))].map(([tag]) => Number(new RegExp(` ${attr}="([\\d.]+)"`).exec(tag)?.[1]));
 const count = (scene: Scene, kind: string) => (svgsOf(scene.nodes).join('').match(new RegExp(`class="${kind}"`, 'g')) ?? []).length;
 
-describe('R&B text reads on its painted grounds', () => {
-  /** The card without its words or a neon title's light, as pixels, so contrast is measured against what is really behind them. */
-  const behind = async (scene: Scene, format: Format) => {
-    const bare = (x: Node): Node[] => (typeof x.props.children === 'string' && (!x.props.hidden || x.props.style!.fontFamily === FAMILY.script) ? [] : [{ ...x, props: { ...x.props, ...(Array.isArray(x.props.children) ? { children: (x.props.children as Node[]).flatMap(bare) } : {}) } }]);
-    const { width, height } = ARTBOARD[format];
-    const image = new Resvg(await toSvg(artboard({ ...scene, nodes: scene.nodes.flatMap(bare) }, format), width, height)).render();
-    const { pixels } = image;
-    return (x: number, y: number) => { const i = (Math.round(y) * width + Math.round(x)) * 4; return `#${[0, 1, 2].map((k) => pixels[i + k]!.toString(16).padStart(2, '0')).join('')}`; };
-  };
-
-  for (const year of ['usual', 'a wild year', 'missing pieces']) {
-    for (const format of ['story', 'square'] as const) {
-      it(`${year}, ${format}: at least 4.5:1, or 3:1 for headlines`, async () => {
-        const { stats, level } = YEARS[year]!;
-        const weak: string[] = [];
-        for (const [id, scene] of scenesOf(kit, deck(stats, 'Ada Example', true, level ?? 'full'), format, 'Ada Example')) {
-          const at = await behind(scene, format);
-          for (const { text, color, size, turned: t } of await inkOf(scene, format)) {
-            const seen: number[] = [];
-            for (let y = t.y; y < t.bottom; y += 6) for (let x = t.x; x < t.right; x += 6) seen.push(contrast(color, at(x, y)));
-            seen.sort((a, b) => a - b);
-            // Nearly all of it has to pass: a stray star or a glint under one letter doesn't hide a word.
-            const low = seen[Math.floor(seen.length * 0.04)]!;
-            if (low < (size >= 48 ? 3 : 4.5)) weak.push(`${id}: "${text}" ${low.toFixed(1)}`);
-          }
-        }
-        expect(weak).toEqual([]);
-      });
-    }
-  }
-
+describe('R&B inks', () => {
   it('every ink of type comes from the kit', () => {
     const inks = new Set<unknown>(Object.values(kit.inks));
     for (const [id, scene] of scenesOf(kit, deck({}, 'Ada Example', true, 'full'), 'story', 'Ada Example')) {

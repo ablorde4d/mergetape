@@ -1,0 +1,48 @@
+import type { Node } from '../nodes.js';
+import type { Area } from './frame.js';
+import { drawing, withAnim } from './parts.js';
+
+/** Counting things with drawn marks, in any genre: how many each mark stands for, where it goes and how it arrives. */
+export const r1 = (v: number) => Math.round(v * 10) / 10;
+
+/**
+ * Marks that come on in turn, like windows at dusk: shared between a few layers that fade in one after another.
+ * `mix` scatters them between the layers; without it the first layer is the first marks.
+ */
+export function comeOn(area: Area, marks: string[], o: { mix?: boolean; layers?: number; defs?: string } = {}): Node[] {
+  const layers = Math.min(o.layers ?? 3, marks.length);
+  return Array.from({ length: layers }, (_, k) => {
+    const mine = marks.filter((_, i) => (o.mix ? (i * 7 + (i >> 2)) % layers : Math.floor((i * layers) / marks.length)) === k).join('');
+    return withAnim(drawing(area, `${o.defs ? `<defs>${o.defs}</defs>` : ''}${mine}`), 'fade');
+  });
+}
+
+/** Lays `count` things of `w`×`h` proportions out as large as fits, rows centred. Returns each one's centre. */
+export function pack(count: number, area: { width: number; height: number }, tall: number, max: number) {
+  const cell = (c: number) => Math.min(area.width / c, area.height / Math.ceil(count / c) / tall, max);
+  let cols = 1;
+  for (let c = 2; c <= count; c++) if (cell(c) > cell(cols)) cols = c;
+  const size = cell(cols);
+  const rows = Math.ceil(count / cols);
+  const top = (area.height - rows * size * tall) / 2;
+  return {
+    size,
+    at: (i: number) => {
+      const row = Math.floor(i / cols);
+      const inRow = row === rows - 1 ? count - cols * (rows - 1) : cols;
+      return { x: (area.width - inRow * size) / 2 + ((i % cols) + 0.5) * size, y: top + (row + 0.5) * size * tall };
+    },
+  };
+}
+
+/** The first `share` of a mark, from its left: the last of a run of marks that each stand for several. */
+export function partOf(share: number, box: Area, mark: string): string {
+  if (share >= 0.999) return mark;
+  const id = `part${Math.round(box.x * 10)}-${Math.round(box.y * 10)}-${Math.round(share * 1000)}`;
+  return `<clipPath id="${id}"><rect class="part" x="${r1(box.x)}" y="${r1(box.y)}" width="${r1(box.width * Math.max(0, share))}" height="${r1(box.height)}"/></clipPath><g clip-path="url(#${id})">${mark}</g>`;
+}
+
+/** How many each mark stands for, so no more than `most` are drawn: 1, 2, 5, 10, 20, 50… */
+export function eachOf(count: number, most: number): number {
+  for (let ten = 1; ; ten *= 10) for (const k of [1, 2, 5]) if (count / (k * ten) <= most) return k * ten;
+}

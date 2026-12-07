@@ -68,11 +68,13 @@ section.art .big { margin: 0; overflow-wrap: normal; font-variant-numeric: norma
 @media (prefers-reduced-motion: no-preference) {
   section.play [data-anim=rise] { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=flicker] { animation: flicker .9s linear both; }
+  section.play [data-anim=slide] { animation: slide .6s cubic-bezier(.1,.9,.2,1) both; }
   section.play [data-anim=slap] { animation: slap .45s cubic-bezier(.2,.9,.3,1.2) .7s both; }
   section.on [data-anim=thump] { animation: thump .667s infinite; }
   section.on img[data-anim=spin] { animation: spin 8s linear infinite; }
   @keyframes rise { from { opacity: 0; transform: translateY(40px); } }
   @keyframes flicker { 0% { opacity: .45; } 8%, 16% { opacity: 1; } 17%, 26% { opacity: .55; } 27% { opacity: 1; } }
+  @keyframes slide { from { transform: translateX(-4vw); } }
   @keyframes slap { from { opacity: 0; transform: scale(1.9) rotate(-24deg); } }
   @keyframes thump { 0% { transform: scale(1.05); } 30%, 100% { transform: scale(1); } }
 }`;
