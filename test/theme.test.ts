@@ -42,7 +42,7 @@ const sampleDeck: Card[] = [
 ];
 
 /** Rap is drawn as album covers (coverArt.test.ts); these are the genres with a themed sleeve. */
-const SLEEVES = GENRES.filter((g): g is SleeveGenre => g !== 'hiphop' && g !== 'rnb');
+const SLEEVES = GENRES.filter((g): g is SleeveGenre => g !== 'hiphop' && g !== 'rnb' && g !== 'jazz');
 
 describe('genre themes', () => {
   it('defines a complete palette, Satori-safe emblem (no <text>) and placement for every genre', () => {
@@ -66,7 +66,7 @@ describe('genre themes', () => {
   });
 
   it('applies each genre palette, emblem, backdrop and dark-mode policy in renderHtml', () => {
-    const darkGenres: Genre[] = ['rock', 'jazz', 'electronic'];
+    const darkGenres: Genre[] = ['rock', 'electronic'];
     const lightGenres: Genre[] = ['mixed', 'classical'];
 
     for (const genre of SLEEVES) {

@@ -31,28 +31,35 @@ describe('jazz words are true', () => {
 
   it('captions hold for edge cases', () => {
     const t = s.tickets!;
+    const f = { you: { sessions: 1, hours: 5 }, agent: { sessions: 0, hours: 0 }, auto: { sessions: 0, hours: 0 }, unknown: { sessions: 0, hours: 0 }, typedPrompts: 9, agentPrompts: 0 };
     const cases: [string, Partial<YearStats>, string][] = [
       ['hero', { minutesPerCommit: 1 }, 'One every minute'], ['golden-hour', { goldenHour: { hour: 11, commits: 1 } }, '1 commit landed between 11 and noon.'], ['night-owl', { nightOwl: { commits: 3, pct: 0 } }, 'Under 1% of your year'],
       ['biggest-day', { biggestDay: { date: '2026-03-10', commits: 1 } }, 'commit in one day'], ['lines', { lines: { written: 0, deleted: 0 } }, 'Nothing written, nothing cut.'], ['lines', { lines: { written: 5, deleted: 9 } }, 'You cut more than you wrote.'],
       ['lines', { lines: { written: 5, deleted: 0 } }, 'And not one of them cut.'], ['b-sides', { bSides: 1 }, 'pull request never merged'], ['cycle', { tickets: { ...t, medianDays: 40 } }, 'the first 28 days'],
       ['bug-feature', { tickets: { ...t, bugs: 0, features: 4 } }, 'No bugs. All new tunes.'], ['bug-feature', { tickets: { ...t, bugs: 999, features: 1 } }, '99.9% bugs.'], ['reviews', { reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] } }, 'Copilot reviewed 4 of yours.'],
-      ['reviews', { reviews: { given: 1, agentReviewedPrs: [] } }, "someone else's session."],
+      ['reviews', { reviews: { given: 1, agentReviewedPrs: [] } }, "someone else's session."], ['orchestra', { orchestra: { top: { peak: 1, date: '2026-10-14' }, all: null } }, 'a circle an agent'],
+      ['studio-time', { studioTime: { topHours: 8766, allHours: 8766 } }, 'year of nonstop work'], ['studio-time', { studioTime: { topHours: 0.2, allHours: null } }, '<1'], ['factory', { factory: f }, 'You started every one of them.'],
+      ['factory', { factory: { ...f, agentPrompts: 40 } }, 'None on record as started without you.'], ['prompts', { prompts: { total: 1, perDay: 0 } }, 'Less than a prompt a day.'], ['discography', { modelDebuts: [{ model: 'Claude Opus 5.5', date: '2026-03-10' }] }, 'Made its debut'],
+      ['band-roles', { bandRoles: [s.bandRoles[0]!], bandGuests: [] }, 'A band of one.'], ['magnum-opus', { magnumOpus: { ...s.magnumOpus!, sessions: null } }, 'commits, week by week'],
     ];
     for (const [id, over, words] of cases) expect(say(id, over), `${id}: ${words}`).toContain(words);
+    expect(say('orchestra', { orchestra: { top: { peak: 4, date: '2026-10-14' }, all: { peak: 4, date: '2026-10-14' } } })).not.toMatch(/subagents/i);
+    expect(say('spend', { spend: { usd: 5, savedUsd: 0, unpricedModels: 0, priceDate: '2026-12-04' } })).not.toContain('Caching');
     expect(say('areas')).not.toContain('%');
   });
 
   it('every key to the artwork is on both formats, whole', () => {
     const keys: Record<string, string> = {
       hero: 'a note a month', credits: 'would be every commit', 'biggest-day': 'a spike a day', 'golden-hour': 'a ray an hour', 'night-owl': 'yellow is midnight to 5 AM', streak: 'a tile a day', genre: 'the whole record is all your changes', projects: 'a stripe a project',
-      lines: 'on one scale', 'b-sides': 'a cross a pull request', cycle: 'a block a day, out of 28', 'bug-feature': 'as big as its count', reviews: 'a chair for every 20 pull requests',
+      lines: 'on one scale', 'b-sides': 'a cross a pull request', cycle: 'a block a day, out of 28', 'bug-feature': 'as big as its count', reviews: 'a chair for every 20 pull requests', orchestra: 'the peak with', 'hours-with': 'a ring an hour',
+      'studio-time': 'a stripe right across = a year of hours', factory: 'the wider the block, the more hours', discography: 'Claude 2', 'band-roles': '% of sessions', 'magnum-opus': 'commits + agent sessions, week by week',
     };
     for (const [id, key] of Object.entries(keys)) for (const format of ['story', 'square'] as const) expect(say(id, {}, format), `${id} ${format}`).toContain(key);
     // A key cut short explains nothing, however big the year.
     const wild = drawn(kit, deck({ ...YEARS['a wild year']!.stats, orchestra: { top: { peak: 123_456, date: '2026-12-31' }, all: { peak: 123_456_789, date: '2026-12-31' } } }, 'Ada Example', true, 'full'));
     for (const card of wild) for (const line of wordsOf(sceneFor(card, { format: 'square', kit, progress: 1 }))) if (/^(a |filled|the |both |each |%|commits)/.test(line)) expect(line, card.id).not.toMatch(/…$/);
     const square = (id: string) => wordsOf(sceneFor(wild.find((c) => c.id === id)!, { format: 'square', kit, progress: 1 })).join(' ');
-    for (const [id, label] of [['b-sides', 'pull requests never merged'], ['bug-feature', 'bugs fixed : features shipped'], ['reviews', 'pull requests reviewed'], ['genre', 'refactor 99%']] as const) expect(square(id), id).toContain(label);
+    for (const [id, label] of [['b-sides', 'pull requests never merged'], ['bug-feature', 'bugs fixed : features shipped'], ['reviews', 'pull requests reviewed'], ['factory', 'your agents 987,000 h'], ['genre', 'refactor 99%']] as const) expect(square(id), id).toContain(label);
   });
 });
 
@@ -78,9 +85,12 @@ describe('jazz marks come from numbers', () => {
     expect([...marks(late, 'late', 'height'), ...marks(late, 'pipe', 'height')].map((v, _, all) => Math.round((v / Math.max(...all)) * 100))).toEqual([50, 100]);
     expect(ratio(marks(draw('lines', { lines: { written: 1000, deleted: 250 } }), 'column', 'height'))).toEqual([1, 0.25]);
     expect(count(draw('lines', { lines: { written: 1000, deleted: 0 } }), 'column')).toBe(1);
+    expect(ratio(marks(draw('magnum-opus', { magnumOpus: { ...s.magnumOpus!, weekly: [10, 5, 0, 20] } }), 'week', 'height'))).toEqual([0.5, 0.25, 1]);
     expect(marks(draw('genre', { genre: [{ prefix: 'fix', pct: 60 }, { prefix: 'feat', pct: 30 }] }), 'wedge', 'data-share')).toEqual([0.6, 0.3]);
     const bars = draw('credits', { agentCommits: [{ agent: 'Claude', commits: s.commits.total / 2 }, { agent: 'Codex', commits: s.commits.total / 4 }] }).nodes.filter((x) => x.props.anim === 'fill').map((x) => x.props.style!.width as number);
     expect(bars.slice(0, 2)).toEqual([540, 270]);
+    const roles = draw('band-roles', { bandRoles: [{ ...s.bandRoles[0]!, shares: { plan: 0, build: 80, fix: 40, review: 0, test: 20 } }] }).nodes.filter((x) => x.props.anim === 'grow').map((x) => x.props.style!.height as number);
+    expect(ratio(roles)).toEqual([1, 0.5, 0.25]);
   });
 
   it('no mark is cut off by the edge of its own drawing, even in a year where every hour is as busy as the next', () => {
@@ -114,6 +124,16 @@ describe('jazz marks come from numbers', () => {
     expect(count(draw('reviews', { reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] } }), 'chair')).toBe(0);
     const crosses = draw('b-sides', { bSides: 121 });
     expect([count(crosses, 'cross'), count(crosses, 'part')]).toEqual([61, 1]);
+    const band = draw('orchestra', { orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } } });
+    expect([count(band, 'filled'), count(band, 'open')]).toEqual([9, 22]);
+    expect(count(draw('discography'), 'model')).toBe(s.modelDebuts.length);
+  });
+
+  it('hours: a ring an hour, a stripe a year and a wall divided by who started the work', () => {
+    expect(marks(draw('hours-with', { agentSessions: { ...s.agentSessions!, hours: 338 * 6.5 }, daysElapsed: 338 }), 'ring', 'data-share')).toEqual([1, 1, 1, 1, 1, 1, 0.5]);
+    expect(marks(draw('studio-time', { studioTime: { topHours: 8766 * 2.25, allHours: null } }), 'year', 'width')).toEqual([1080, 1080, 270]);
+    const wall = draw('factory', { factory: { ...s.factory!, you: { sessions: 1, hours: 1 }, agent: { sessions: 1, hours: 74 }, auto: { sessions: 1, hours: 25 }, unknown: { sessions: 0, hours: 0 } } });
+    expect([0, 1, 2].map((i) => marks(wall, `who-${i}`, 'width')[0])).toEqual([10.8, 799.2, 270]);
   });
 });
 
