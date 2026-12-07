@@ -3,11 +3,11 @@ import { constants } from 'node:fs';
 import { access, copyFile, mkdtemp, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import type { Card } from '../cards.js';
+import type { Card, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countsUp } from './countUp.js';
-import type { Look } from './coverArt/kit.js';
-import { renderCoverPng, renderPng } from './png.js';
+import { kitFor } from './coverArt/kit.js';
+import { renderCoverPng, renderDividerPng, renderPng } from './png.js';
 
 /**
  * The deck as a 1080×1920 MP4 for Stories and Reels: the cover, then each card drawing in for about a
@@ -22,8 +22,10 @@ const MOTION_HOLD = 2;
 /** Video frames the finished card holds after its motion, and the cover holds. */
 export const HOLD_FRAMES = 75;
 export const COVER_FRAMES = 75;
+/** Video frames a Cover Art side divider holds after its motion. */
+export const DIVIDER_HOLD = 24;
 
-export type Shot = { kind: 'cover' } | { kind: 'card'; card: Card; progress: number };
+export type Shot = { kind: 'cover'; progress?: number } | { kind: 'divider'; side: Side; progress: number } | { kind: 'card'; card: Card; progress: number };
 /** One drawing and how many video frames (at FPS) it stays on screen. */
 export type Frame = { shot: Shot; frames: number };
 
@@ -33,18 +35,35 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
 export const moves = (card: Card) =>
   countsUp(card) || card.visual !== undefined || (card.lines?.length ?? 0) > 0 || card.badge !== undefined || (card.grid?.length ?? 0) > 0;
 
-/** Every drawing of the video in order, cover first. A card that doesn't move is one held frame. */
-export function planVideo(cards: Card[]): Frame[] {
-  const plan: Frame[] = [{ shot: { kind: 'cover' }, frames: COVER_FRAMES }];
+/** Where the cover's motion starts: far enough in that the first frame, which apps use as the thumbnail, has its title. */
+const COVER_START = 0.4;
+
+/** A second of motion, then a hold. */
+const drawIn = (shot: (progress: number) => Shot, hold: number, start = 0): Frame[] =>
+  Array.from({ length: MOTION_FRAMES }, (_, k) => {
+    const last = k === MOTION_FRAMES - 1;
+    return { shot: shot(last ? 1 : start + (1 - start) * easeOut(k / (MOTION_FRAMES - 1))), frames: MOTION_HOLD + (last ? hold : 0) };
+  });
+
+/**
+ * Every drawing of the video in order, cover first. A card that doesn't move is one held frame. In a Cover
+ * Art deck everything moves, the cover too, and each side opens with its divider, as on the page.
+ */
+export function planVideo(cards: Card[], genre: Genre = 'mixed'): Frame[] {
+  const kit = kitFor(genre) !== null;
+  const plan: Frame[] = kit ? drawIn((progress) => ({ kind: 'cover', progress }), COVER_FRAMES - MOTION_FRAMES * MOTION_HOLD, COVER_START) : [{ shot: { kind: 'cover' }, frames: COVER_FRAMES }];
+  let side: Side | null = null;
   for (const card of cards) {
-    if (!moves(card)) {
+    if (kit && card.side !== side) {
+      const next: Side = card.side;
+      side = next;
+      plan.push(...drawIn((progress) => ({ kind: 'divider', side: next, progress }), DIVIDER_HOLD));
+    }
+    if (!kit && !moves(card)) {
       plan.push({ shot: { kind: 'card', card, progress: 1 }, frames: MOTION_FRAMES * MOTION_HOLD + HOLD_FRAMES });
       continue;
     }
-    for (let k = 0; k < MOTION_FRAMES; k++) {
-      const last = k === MOTION_FRAMES - 1;
-      plan.push({ shot: { kind: 'card', card, progress: last ? 1 : easeOut(k / (MOTION_FRAMES - 1)) }, frames: MOTION_HOLD + (last ? HOLD_FRAMES : 0) });
-    }
+    plan.push(...drawIn((progress) => ({ kind: 'card', card, progress }), HOLD_FRAMES));
   }
   return plan;
 }
@@ -83,7 +102,7 @@ export const runFfmpeg: FfmpegRunner = (bin, args, cwd) =>
 
 export class VideoError extends Error {}
 
-export type VideoMeta = { displayName: string; year: number; genre?: Genre; look?: Look | null };
+export type VideoMeta = { displayName: string; year: number; genre?: Genre };
 
 export type VideoDeps = {
   run?: FfmpegRunner;
@@ -91,8 +110,11 @@ export type VideoDeps = {
   draw?: (shot: Shot, cards: Card[], meta: VideoMeta) => Promise<Buffer>;
 };
 
-const drawShot: NonNullable<VideoDeps['draw']> = (shot, cards, meta) =>
-  shot.kind === 'cover' ? renderCoverPng(cards, meta) : renderPng(shot.card, 'story', shot.progress, meta.genre, meta.look);
+const drawShot: NonNullable<VideoDeps['draw']> = (shot, cards, meta) => {
+  if (shot.kind === 'cover') return renderCoverPng(cards, meta, shot.progress);
+  if (shot.kind === 'divider') return renderDividerPng(shot.side, cards, kitFor(meta.genre ?? 'mixed')!, shot.progress);
+  return renderPng(shot.card, 'story', shot.progress, meta.genre);
+};
 
 /** The ffmpeg arguments: the frame list in, H.264 yuv420p at a constant 30 fps out, ready to stream. */
 export function ffmpegArgs(list: string, out: string): string[] {
@@ -117,7 +139,7 @@ export async function renderVideo(
   ffmpeg: string,
   deps: VideoDeps = {},
 ): Promise<{ seconds: number; drawn: number }> {
-  const plan = planVideo(cards);
+  const plan = planVideo(cards, meta.genre);
   const dir = await mkdtemp(join(tmpdir(), 'mergetape-frames-'));
   try {
     // Consecutive identical drawings (a chart that has finished, a headline that doesn't count) share one file.

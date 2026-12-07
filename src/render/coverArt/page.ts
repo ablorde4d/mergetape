@@ -37,21 +37,18 @@ export function sceneHtml(node: Child): string {
   return `<div${p.count ? ' class="big" data-count' : ''}${p.hidden ? ' aria-hidden="true"' : ''}${anim}${style}>${kids}</div>`;
 }
 
-const section = (kind: string, label: string, scene: Scene) => {
+const section = (kind: string, label: string, scene: Scene, after = '') => {
   const board: Node = artboard(scene, 'story');
-  return `<section class="${kind} art" style="background:${scene.ground}" aria-label="${esc(label)}">${sceneHtml(board)}</section>`;
+  return `<section class="${kind} art" style="background:${scene.ground}" aria-label="${esc(label)}">${sceneHtml(board)}${after}</section>`;
 };
 
 export const coverSection = (cards: Card[], meta: { displayName: string; year: number }, kit: Kit) =>
-  section('cover', 'Front cover', coverScene(cards, meta, { kit, progress: 1 }));
+  section('cover', 'Front cover', coverScene(cards, meta, { kit, progress: 1 }), '<p class="hint"><span class="hint-motion">plays on its own · tap to pause</span><span class="hint-still">tap or press → to play</span></p>');
 
 export const dividerSection = (side: Side, cards: Card[], kit: Kit) => section('break', SIDE_TITLES[side], dividerScene(side, cards, kit));
 
-/** The card as a slide, or null when it has no scene yet. */
-export function cardSection(card: Card, kit: Kit): string | null {
-  const scene = sceneFor(card, { format: 'story', kit, progress: 1 });
-  return scene && section(`card card-${card.id}`, card.label, scene);
-}
+/** The card as a slide. */
+export const cardSection = (card: Card, kit: Kit) => section(`card card-${card.id}`, card.label, sceneFor(card, { format: 'story', kit, progress: 1 }));
 
 /** The look's fonts and rules, added after the page's own. */
 export function coverArtCss(): string {
@@ -62,13 +59,17 @@ export function coverArtCss(): string {
 section.art { --u: min(calc(100vw / 1080), calc(100vh / 1920)); padding: 0; align-items: center; justify-content: center; }
 @supports (height: 100dvh) { section.art { --u: min(calc(100vw / 1080), calc(100dvh / 1920)); } }
 section.art > div { flex-shrink: 0; }
+section.art .hint { position: absolute; left: 16px; bottom: 12px; margin: 0; padding: 2px 6px; font: 12px var(--mono); color: var(--brown); background: var(--paper); z-index: 2; }
+body.paused section.art .hint { display: none; }
+/* On screens the card nearly fills there is no spare edge: no hint, and the counter moves up beside the progress bar. */
+@media (min-aspect-ratio: 9/19) and (max-aspect-ratio: 1/1) { section.art .hint { display: none; } #count { top: 14px; bottom: auto; right: 1px; padding: 0 1px; font-size: 9px; line-height: 12px; } }
 section.art .big { margin: 0; overflow-wrap: normal; font-variant-numeric: normal; }
 .bar { mix-blend-mode: difference; } .seg { background: rgba(255,255,255,.35); } .seg::after { background: #fff; }
 @media (prefers-reduced-motion: no-preference) {
   section.play [data-anim=rise] { animation: rise .6s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=slap] { animation: slap .45s cubic-bezier(.2,.9,.3,1.2) .7s both; }
   section.on [data-anim=thump] { animation: thump .667s infinite; }
-  section.on img[data-anim=spin] { animation: spin 24s linear infinite; }
+  section.on img[data-anim=spin] { animation: spin 8s linear infinite; }
   @keyframes rise { from { opacity: 0; transform: translateY(40px); } }
   @keyframes slap { from { opacity: 0; transform: scale(1.9) rotate(-24deg); } }
   @keyframes thump { 0% { transform: scale(1.05); } 30%, 100% { transform: scale(1); } }

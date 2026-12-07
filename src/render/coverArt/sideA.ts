@@ -383,7 +383,7 @@ function bSides(card: Card, input: SceneInput): Scene {
       const x = area.x + (area.width - size) / 2;
       const y = area.y + (area.height - size) / 2;
       const letter = graffiti('B', size * 0.26, 0, 0, { fill: yellow, block: red, outline: black, lean: 8 });
-      return [...vinyl(size, x, y, input.kit, { label: blue, labelSize: 215 }), ...graffiti('B', size * 0.26, x + (size - letter.width) / 2, y + (size - letter.bottom) / 2, { fill: yellow, block: red, outline: black, lean: 8 }).nodes];
+      return [...vinyl(size, x, y, input.kit, { label: blue, labelSize: 215, plain: true }), ...graffiti('B', size * 0.26, x + (size - letter.width) / 2, y + (size - letter.bottom) / 2, { fill: yellow, block: red, outline: black, lean: 8 }).nodes];
     },
   });
 }

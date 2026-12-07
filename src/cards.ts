@@ -3,6 +3,7 @@ import { ROLE_CLASSES, type RoleClass } from './deckStats.js';
 import { archetypeFor, ARTISTS, type Genre } from './genres.js';
 import { MAKERS, makerOf } from './models.js';
 import { MUSICIANS } from './musicians.js';
+import { kitFor } from './render/coverArt/kit.js';
 import { themeFor, type EmblemData } from './render/theme.js';
 import type { Shareable } from './share.js';
 
@@ -83,7 +84,7 @@ export type Visual =
 
 /**
  * The numbers and names a Cover Art scene draws, for the cards that have one. Built from the same
- * share-filtered stats as the rest of the card, and not part of the fingerprint: it repeats what the card says.
+ * share-filtered stats as the rest of the card. Part of the fingerprint only where it is what's drawn.
  */
 export type CardData =
   | { id: 'hero'; commits: number; everyMinutes: number | null; agentShare: string | null; monthly: number[] }
@@ -138,7 +139,7 @@ export type Card = {
   ghost?: string;
   /** RIAA-style tilted hype sticker on the hero pressing. */
   badge?: HypeBadge;
-  /** Data-driven personalisation for the corner emblem (cassette stripes, 12-month EQ, vinyl ring). */
+  /** Data-driven personalisation for the corner emblem (the record label's accents, the synth's 12-month EQ). */
   emblem?: Omit<EmblemData, 'progress'>;
   footer: string;
   /** First 7 hex of SHA-256 over the card's id and displayed values: a fingerprint, not a commit id. */
@@ -915,7 +916,9 @@ const SIDE_TAG: Record<Side, string> = { A: 'SIDE A', B: 'SIDE B', bonus: 'BONUS
 /** The deck, in story order. Every card is omitted when its data is missing, empty or filtered out. */
 export function buildCards(s: Shareable, opts: CardOptions): Card[] {
   const want = selectedCards(opts);
-  const drafts = draftCards(s, opts).filter((d) => want.has(d.id));
+  const kit = kitFor(opts.genre ?? 'mixed');
+  // A Cover Art flyer is only its tiles: with everything it sums up dropped, there is no card.
+  const drafts = draftCards(s, opts).filter((d) => want.has(d.id) && !(kit && d.data?.id === 'liner-sheet' && d.data.tiles.length === 0));
   if (want.has('back-cover') && drafts.length > 0) {
     const all = drafts.map((d) => ({ id: d.id, track: d.track })).filter((t): t is { id: CardId; track: string } => !!t.track);
     const finale = all.find((t) => t.id === 'musician');
@@ -934,7 +937,7 @@ export function buildCards(s: Shareable, opts: CardOptions): Card[] {
   return drafts.map((d, i) => {
     const side = SIDE[d.id];
     const card: Card = { ...d, side, tag: `${SIDE_TAG[side]} · ${s.year}`, hash: '', place: { no: i + 1, year: s.year } };
-    card.hash = fingerprint(d.id, [d.big, d.caption, d.lines ?? [], d.grid ?? [], d.footer, d.visual ?? null]);
+    card.hash = fingerprint(d.id, [d.big, d.caption, d.lines ?? [], d.grid ?? [], d.footer, d.visual ?? null, ...(kit ? [d.data] : [])]);
     return card;
   });
 }

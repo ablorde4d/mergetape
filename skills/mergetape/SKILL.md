@@ -85,15 +85,16 @@ add Linear").
    what each adds: publicly is the safe default (`--share minimal`); team adds repo, folder and project
    names and ticket keys (`--share minimal,standard`); just you also adds commit subjects and the magnum
    opus ticket title (`--share minimal,full`).
-4. **Deck depth & studio bill:** "10-card highlight reel (default) or the full ~24-card deck (adds streaks,
+4. **Deck depth & studio bill:** "11-card highlight reel (default) or the full ~24-card deck (adds streaks,
    lines, models, factory, albums, reviews)? And want the API studio-bill estimate (`--show-spend`)?"
 5. **Tickets:** If you have a tracker MCP server or CLI available: "Include ticket stats (adds 3 cards and
    names your magnum opus)? I can pull from [Linear/Jira], read a CSV export, or skip (default)." Otherwise:
    "Have a Linear or Jira CSV export for ticket stats (adds 3 cards and names your magnum opus)? Skip by
    default."
-6. **Music genre:** "Which music do you know best: hip-hop, R&B, jazz, classical, rock or electronic? It
-   picks both the sleeve art/colours for the deck and the artist on your musician card." Never choose a
-   genre for them; skip `--genre` if they don't care.
+6. **Music genre:** "Which music do you know best: hip-hop (default), R&B, jazz, classical, rock or
+   electronic? It picks the artwork and the artist on your musician card. Hip-hop has the fullest artwork:
+   every card is its own album cover." Skip `--genre` if they don't care; `--genre mixed` is a plain look
+   with artists from every genre.
 
 If they say yes to another laptop or server, have them run this there and copy the file back here:
 `npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl` (`<machine>` is any
@@ -186,7 +187,7 @@ Report the headline numbers and any fix in a few lines. Don't rerun without tell
 ## 6. Help them share
 
 - **Pick 3 or 4 cards by what's striking in their numbers, not a fixed set.** For a single-image drop, lead
-  with `liner-sheet-square.png` (the all-in-one bento summary). For a multi-card carousel, start with `hero`;
+  with `liner-sheet-square.png` ("Block Party", the whole year on one flyer). For a multi-card carousel, start with `hero`;
   then the standouts, such as a huge `orchestra` or `studio-time`, a wild `biggest-day`, or a big `night-owl`
   share; then `musician` or `back-cover`. Squares for feeds, `-story.png` for stories.
 - **For Stories, Reels or TikTok, offer the MP4.** `mergetape-<year>.mp4` in the minimal folder plays the

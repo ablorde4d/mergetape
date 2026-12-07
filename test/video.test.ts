@@ -208,7 +208,7 @@ describe.skipIf(!ffmpegHere || !ffprobe || !existsSync(ffprobe))('a real encode'
     expect(probe.streams[0]).toEqual({ codec_name: 'h264', width: 1080, height: 1920, pix_fmt: 'yuv420p', r_frame_rate: '30/1' });
     expect(r.seconds).toBeCloseTo(2.5 + 3.5 * 2, 5);
     expect(Math.abs(Number(probe.format.duration) - r.seconds)).toBeLessThan(0.1);
-  }, 120_000);
+  });
 });
 
 describe('the run and the MP4', () => {
@@ -280,7 +280,7 @@ describe('the run and the MP4', () => {
     expect(readFileSync(join(out, 'mergetape-2026.mp4'), 'utf8')).toBe('fake mp4');
     expect(c.out).toMatch(/Wrote .*mergetape-2026\.mp4 \(\d+ s, 1080×1920\) for Stories and Reels/);
     expect(c.err).toContain('Making the MP4');
-    expect(d.shots[0]).toEqual({ kind: 'cover' });
+    expect(d.shots[0]).toEqual({ kind: 'cover', progress: 0.4 });
     const drawn = [...new Set(d.shots.flatMap((s) => (s.kind === 'card' ? [s.card] : [])))];
     expect(drawn).toEqual(cards);
   });

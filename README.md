@@ -4,7 +4,7 @@
 
 ### Your year in code, feat. your agents.
 
-**A year-in-review for engineers who ship with AI: like Spotify Wrapped, styled as album liner notes.**
+**A year-in-review for engineers who ship with AI: like Spotify Wrapped, where every card is an album cover.**
 One command reads your local git history and AI coding sessions (Claude Code, Codex, Gemini CLI and more)
 and makes an animated story you can tap through, shareable PNG stat cards and an MP4 for Stories and Reels. It runs locally, uploads nothing, and
 by default leaves out private repo names, file paths, ticket IDs and prompts.
@@ -36,13 +36,13 @@ post for you to review.
 
 <div align="center">
 
-<img src="docs/examples/hero-square.png" alt="The single: 15,400 commits, one every 34 minutes, 75% feat. your agents" width="260">
-<img src="docs/examples/credits-square.png" alt="The credits: Ada Example feat. Claude, Codex, with each agent's share" width="260">
-<img src="docs/examples/orchestra-square.png" alt="Most agents at once: 9, and 31 counting subagents" width="260">
+<img src="docs/examples/hero-square.png" alt="The Single: 15,400 commits, one every 34 minutes, 75% of them feat. your agents" width="260">
+<img src="docs/examples/golden-hour-square.png" alt="When You Peak: 10 PM, on a radio whose bars are your commits by hour" width="260">
+<img src="docs/examples/musician-square.png" alt="Most Like: T-Pain, the Human-Robot Duo, with Dr. Dre and Kid Cudi as runners-up" width="260">
 <br>
-<img src="docs/examples/studio-time-square.png" alt="Total agent hours: 5,400, 0.62 years of round-the-clock work" width="260">
-<img src="docs/examples/musician-square.png" alt="The musician you're most like: T-Pain, the Human-Robot Duo, with a touch of Dr. Dre" width="260">
-<img src="docs/examples/back-cover-square.png" alt="The tracklist: MERGETAPE '26, eight numbered highlights" width="260">
+<img src="docs/examples/orchestra-square.png" alt="Most Agents at Once: 9, and a peak of 31 with subagents, as channels on a mixing desk" width="260">
+<img src="docs/examples/streak-square.png" alt="Longest Streak: 42 days in a row, over a year of daily tiles" width="260">
+<img src="docs/examples/liner-sheet-square.png" alt="Block Party: the whole year on one flyer, in eight numbers" width="260">
 
 <sub>Sample cards from a made-up year, at the default `minimal` sharing level: no private repo names, paths, ticket IDs or prompts.</sub>
 
@@ -87,7 +87,7 @@ post for you to review.
 - ★ **The credits:** you, `feat.` every agent that co-wrote commits with you.
 - ★ **Your hit single** and ★ **after hours:** your busiest day, and the commits you wrote between
   midnight and 5 AM.
-- **Longest streak & genre:** your longest run of days with a commit, on a year-long heatmap, plus your mix
+- **Longest streak & genre:** your longest run of days with a commit, over a tile for every day of the year, plus your mix
   of commit types. Many teams start each commit subject with a conventional-commit prefix (`feat:`,
   `fix:`, `test:` and so on); the genre card counts those.
 - **Plus:** your peak hour, lines added and deleted, your first and last commits of the year, where your
@@ -102,8 +102,8 @@ post for you to review.
   locally from your first prompts. Prompt text never leaves your machine.
 - **The factory:** how much of your agent time ran in sessions you didn't start: ones your agents
   spawned, or ones schedules and hooks started.
-- **Models released on your record:** every model that debuted on your record this year, as dots on the
-  year coloured by maker. They come from agent sessions and from commit trailers: the `Key: value` lines
+- **Models released on your record:** every model that debuted on your record this year, one record
+  each, coloured by maker. They come from agent sessions and from commit trailers: the `Key: value` lines
   at the end of a commit message, such as `Co-authored-by: Claude <noreply@anthropic.com>`.
 - **Plus:** prompts sent, hours with at least one agent open, and an opt-in **studio bill**
   (`--show-spend`): your token usage at API list prices.
@@ -113,10 +113,9 @@ post for you to review.
 - ★ **Your magnum opus:** the ticket or initiative with the most commits and agent sessions. The ticket key
   is hidden at `minimal`; name it yourself with `--opus-title`. At `full`, the ticket's real name (from
   `--tickets`) leads instead.
-- ★ **The musician you're most like:** matched on how you work, on a color-flipped climax card with explained
-  runners-up (see below).
-- ★ **The liner sheet:** an all-in-one 2×2 bento summary poster (commits, musician match, streak heatmap with
-  catalog barcode, and band hours) built for single-image sharing.
+- ★ **The musician you're most like:** matched on how you work, with two runners-up (see below).
+- ★ **The liner sheet ("Block Party"):** your whole year on one flyer, in up to eight numbers, for when you post
+  a single image. Cards you `--drop` are left off it.
 - ★ **The tracklist:** a back cover with up to eight highlights.
 
 There are 29 cards. You get up to 11 by default. `--cards all` gives up to 25, or 24 at `minimal`,
@@ -126,18 +125,19 @@ square for feeds and a 1080×1920 vertical image for stories.
 
 ## Which musician are you?
 
-Thirty-two archetypes, matched by a fixed rule table: no AI model, just your numbers. Run 10 or more agents
+Thirty-one archetypes, matched by a fixed rule table: no AI model, just your numbers. Run 10 or more agents
 at once and you're **The Conductor**. Hold an unbroken 90-day streak? **The Marathon Runner**. Let agents
-and schedules run 30% of your hours without you typing a word? **The Hit Factory**. Pick a genre with
-`--genre` to match both the **sleeve theme** (colours, backdrop and corner emblem — cassette tape for
-`hiphop`, electric guitar for `rock`, Blue Note sax for `jazz`, velvet studio mic for `rnb`, violin & staff
-for `classical`, synth oscilloscope for `electronic`) and the **artists** on your musician card, or pass
-`--no-artists` for archetypes only. Artists are named for fun, with no images or logos; nothing here implies
-that any artist knows of or endorses mergetape.
+and schedules run 30% of your hours without you typing a word? **The Hit Factory**.
 
-| `--genre` | Sleeve theme | The Conductor | The Marathon Runner | The Hit Factory |
+`--genre` picks the **artists** you can match and the **artwork**. Hip-hop is the default, and the first genre
+where every card is its own album cover: speakers, cassettes, concert tickets and graffiti, drawn from your
+numbers. The other genres have a colour theme and an emblem around simpler charts, and `--genre mixed` is the
+plain liner-notes look with artists from every genre. Pass `--no-artists` for archetypes only. Artists are
+named for fun, with no images or logos; nothing here implies that any artist knows of or endorses mergetape.
+
+| `--genre` | Artwork | The Conductor | The Marathon Runner | The Hit Factory |
 |---|---|---|---|---|
-| `hiphop` | Dark 90s mixtape · cassette | Dr. Dre | Nipsey Hussle | Metro Boomin |
+| `hiphop` (default) | An album cover for every card | Dr. Dre | Nipsey Hussle | Metro Boomin |
 | `rnb` | Late-night velvet · studio mic | Quincy Jones | James Brown | Berry Gordy |
 | `jazz` | Blue Note cobalt · sax | Duke Ellington | Keith Jarrett | Rudy Van Gelder |
 | `classical` | Concert parchment · violin | Leonard Bernstein | Beethoven | Vivaldi |
@@ -189,7 +189,7 @@ Open a session in your repo and say "make my mergetape" (or ask for your coding 
    machine or in cloud sessions, who the cards are for (publicly, your team, or just you, which sets
    `--share minimal`, `standard` or `full`), highlight reel vs. full deck plus optional studio bill
    (`--cards all`, `--show-spend`), optional ticket stats (`--tickets`, pulled from your tracker or a CSV),
-   and a music genre for your musician card (never choosing one for you).
+   and a music genre for the artwork and your musician card (hip-hop unless you pick another).
 3. **Runs the CLI:** invokes `npx github:ablorde4d/mergetape` with your flags (unshallowing first if needed)
    and writes under `~/mergetape-<year>` outside your repo so nothing gets committed by accident. For your
    team or just you it runs once with two levels (`--share minimal,standard` or `minimal,full`): a
@@ -263,8 +263,8 @@ Sharing level: minimal
 Cards (11): hero, credits, biggest-day, night-owl, orchestra, studio-time, band-roles, magnum-opus, musician, liner-sheet, back-cover
 Caveats:
   - 57 commits with no agent signature credited from agent sessions and branches
-Wrote ./mergetape-2026/index.html and 20 PNG cards in ./mergetape-2026/cards
-Wrote ./mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Reels
+Wrote ./mergetape-2026/index.html and 22 PNG cards in ./mergetape-2026/cards
+Wrote ./mergetape-2026/mergetape-2026.mp4 (46 s, 1080×1920) for Stories and Reels
 ```
 
 | Flag | What it does | Default |
@@ -280,7 +280,7 @@ Wrote ./mergetape-2026/mergetape-2026.mp4 (38 s, 1080×1920) for Stories and Ree
 | `--drop <id,id>` | Leave cards out of that set | none |
 | `--opus-title "<text>"` | Your own name for the magnum-opus card, shown at `minimal` and `standard`; at `full` the ticket's real name from `--tickets` leads when there is one | |
 | `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
-| `--genre <name>` | Pick the sleeve theme (colours, backdrop, emblem) and musician match from a genre: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock` (or `punk`), `electronic` | a mix |
+| `--genre <name>` | The artwork, and the artists you can match: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock` (or `punk`), `electronic`, or `mixed` for the plain liner-notes look | `hiphop` |
 | `--show-spend` | Add the studio-bill card: your agents' tokens at API list prices. Off unless you ask, at every level | |
 | `--no-video` | Don't make the MP4. It is made whenever `ffmpeg` is installed; set `MERGETAPE_FFMPEG` to use a specific `ffmpeg` | |
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
@@ -308,14 +308,14 @@ same folder removes card PNGs from earlier runs that it didn't produce.
 
 **The MP4.** With `ffmpeg` installed (`brew install ffmpeg` or `apt install ffmpeg`), each run also writes
 `mergetape-<year>.mp4`: 1080×1920 H.264 at 30 fps, which phones, Instagram and TikTok play as is. It opens on
-the cover, then plays each card the way the page does, about a second of counting up and drawing in and
+the cover, then plays each card (and, in hip-hop, a divider before each side) the way the page does, about a second of counting up and drawing in and
 then a hold, roughly 3.5 seconds a card. The frames are drawn by the same renderer as the PNG cards, from
-the same cards, so the video shows nothing the cards don't. It adds about 4 seconds a card to a run (about
-40 seconds for the default ten, measured on a busy 4-core machine). Without `ffmpeg`, the summary says how to
+the same cards, so the video shows nothing the cards don't. It is the slow part of a run: a few
+seconds a card, so about a minute for the default eleven. Without `ffmpeg`, the summary says how to
 install it and everything else is written as usual; `--no-video` skips it. A run that makes no video
 removes the one an earlier run left in the folder.
 
-**Fingerprints.** Every number on a card is computed by code and can be reproduced. Each card's footer carries a fingerprint
+**Fingerprints.** Every number on a card is computed by code and can be reproduced. Each card carries a fingerprint
 (`#3f9a1c2`): the first 7 hex characters of SHA-256 over the card's id and the values it shows, so a shared
 card can be checked against a rerun. It is not a commit id.
 
@@ -416,7 +416,7 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | id | Card | From | Rule | Level |
 |---|---|---|---|---|
 | `hero` ★ | The single | git | your counted commits, "one every N minutes" over the year so far, and the share made with agents | minimal |
-| `credits` ★ | The credits | git | agents credited on your commits, as `feat(claude)` lines | minimal (your `--agent` names from standard) |
+| `credits` ★ | The credits | git | agents credited on your commits, each with its share | minimal (your `--agent` names from standard) |
 | `biggest-day` ★ | Your hit single | git | the local date with the most commits; ties go to the earliest | minimal |
 | `golden-hour` | When you peak | git | the local hour with the most commits you wrote yourself (an agent's own commits are left out) | minimal |
 | `night-owl` ★ | After hours | git | commits you wrote yourself (not an agent's own) between midnight and 5 AM local time, and their share of all your counted commits | minimal |
@@ -436,13 +436,13 @@ is the lowest sharing level at which the card can appear; a card with no data is
 | `hours-with` | Hours with your agents | sessions | hours with at least one top-level session open (overlaps counted once) | minimal |
 | `studio-time` ★ | Total agent hours | sessions | every top-level session's duration added up, as years of round-the-clock work (hours ÷ 8,766), plus the total with subagents | minimal |
 | `factory` | The factory | sessions | the share of your agent hours, subagents included, in sessions you didn't start, and the prompts you typed against those your agents sent (see [below](#who-started-each-session-factory)) | minimal |
-| `discography` | Models released on your record | git, agent sessions | every model's first commit or session of the year, as dots on the year coloured by maker, with the five newest listed (see below) | minimal |
+| `discography` | Models released on your record | git, agent sessions | every model's first commit or session of the year, coloured by maker, with the newest listed (see below) | minimal |
 | `prompts` | Prompts sent | agentsview / logs | prompts you sent in top-level sessions, and per day | minimal |
 | `band-roles` ★ | How you use each agent | agentsview / logs | per agent with 10+ sessions whose first prompt is known: typical session length and prompts, and the share of first prompts that read as plan, build, fix, review or test (see below) | minimal (agents outside the built-in list: standard) |
 | `spend` | Studio bill at API prices | token usage × price list | see below. Only with `--show-spend` | any, opt-in |
 | `magnum-opus` ★ | Your magnum opus | git + sessions | the ticket key with the most commits + 10 × sessions: its commits, sessions and weeks (see below) | minimal, untitled; key and project from standard; ticket title at full |
-| `musician` ★ | The musician you're most like | your stats | color-flipped climax card with artist match and explained runners-up (see below) | minimal |
-| `liner-sheet` ★ | The liner sheet | your stats | all-in-one 2×2 bento summary poster with commits, musician match, streak heatmap, catalog barcode, and band hours | minimal |
+| `musician` ★ | The musician you're most like | your stats | the artist and archetype you match, and two runners-up (see below) | minimal |
+| `liner-sheet` ★ | The liner sheet | your stats | the year's main numbers on one image | minimal |
 | `back-cover` ★ | The tracklist | the cards shown | up to 8 highlights, as numbered tracks | minimal |
 
 Every session counts for at most 12 hours, on every card, so a session resumed days later doesn't count
@@ -454,9 +454,8 @@ as days.
 - **Your albums (`projects`)** takes one source: your repos when you read two or more and none holds 90%
   of your commits; else the projects of tickets your commits name (`--tickets`; two or more when they'd
   replace a by-repo view); else your repos; else the repo's top-level folders. The headline is how many
-  albums. Each row shows the name on one line (cut short with … when long) and its share of your commits,
-  then a bar, then first to last month, the share made with agents and the agent credited most. When
-  every row has the same agent share, the footer says it once instead. At `minimal`, see
+  albums. Each row shows the name (cut short with … when long), its first and last month, the agent credited
+  most and its share of your commits. Genres other than hip-hop add a bar and the share made with agents. At `minimal`, see
   [Repo names on the albums card](#sharing-levels).
 - **Your genre** knows eleven prefixes: `feat`, `fix`, `test`, `docs`, `refactor`, `perf`, `chore`, `ci`,
   `build`, `style` and `revert`. Any other subject counts as "other".
@@ -471,7 +470,7 @@ as days.
   commit always counts. With agentsview, it takes one extra read of its messages, made only when this card
   is shown.
 - **How you use each agent (`band-roles`)** leaves out sessions with no first prompt. Agents with fewer
-  than 10 such sessions get a line of their own ("also on the record: Antigravity (8 sessions)").
+  than 10 such sessions are named in small print ("Antigravity (8 sessions)"), but not on hip-hop's square card.
   Antigravity's first prompt is its conversation title and preview. Only percentages and labels leave the
   stats; prompt text never does.
 - **Your magnum opus** leaves out one-prompt sessions. Ticket keys come from commit subjects (uppercase
@@ -553,11 +552,11 @@ An ordered rule table of 31 archetypes in [`src/musicians.ts`](src/musicians.ts)
 per genre in [`src/genres.ts`](src/genres.ts), plus genre-fitting archetype names where needed). Each rule
 scores how far past its threshold you are on a smooth log₂ curve (`1 + log₂(value ÷ threshold)`, capped at 4
 for 8× threshold, plus a small +0.25 bonus for two-condition rules); the highest wins, an exact tie goes to
-the earlier (rarer) rule, and the next two styles your year also matched appear as explained **runners-up**
-(with their relative `% match` and why each fired). Every input is a count, share or duration,
+the earlier (rarer) rule, and the next two styles your year also matched appear as **runners-up**
+with their relative `% match`. Every input is a count, share or duration,
 and none depends on which cards you show: the same year gives the same match.
 
-| Order | Default artist | Archetype | When |
+| Order | Artist in `mixed` | Archetype | When |
 |---|---|---|---|
 | 1 | Beyoncé | The Surprise Drop | biggest day ≥ 10 × your average commits per active day |
 | 2 | Brian Eno | The Ambient Producer | median top-level session ≥ 180 min and median prompts ≤ 6 |

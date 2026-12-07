@@ -43,7 +43,7 @@ describe('Claude cloud sessions from commit links, end to end', () => {
     expect(c.out).toMatch(/4 commits: 3 with your agents/);
   });
 
-  it('no session id or link reaches the page, the cards or the terminal at any level', { timeout: 120_000 }, async () => {
+  it('no session id or link reaches the page, the cards or the terminal at any level', async () => {
     const { base, args, home } = await setup();
     for (const level of ['minimal', 'standard', 'full']) {
       const c = capture();

@@ -22,10 +22,14 @@ const RAP: Kit = {
   },
 };
 
-/** Genres without a kit keep the original look for the whole deck. */
-const KITS: Partial<Record<Genre, Kit>> = { hiphop: RAP };
-export const LOOKS = ['cover-art'] as const;
-export type Look = (typeof LOOKS)[number];
+/** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
+const KITS = { hiphop: RAP } satisfies Partial<Record<Genre, Kit>>;
+export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
 
-/** The kit to draw with, or null for the original look. */
-export const kitFor = (genre: Genre, look: Look | null | undefined): Kit | null => (look === 'cover-art' ? KITS[genre] ?? null : null);
+/** The kit a genre is drawn with, or null for the original look. */
+export const kitFor = (genre: Genre): Kit | null => (KITS as Partial<Record<Genre, Kit>>)[genre] ?? null;
+/** For the original renderers, once `kitFor` has said no. */
+export const asSleeve = (genre: Genre): SleeveGenre => {
+  if (kitFor(genre)) throw new Error(`${genre} is drawn with its kit, not a sleeve`);
+  return genre as SleeveGenre;
+};

@@ -23,7 +23,7 @@ import { codexConnector, makeCodexConnector } from './connectors/codex.js';
 import { makeSessionsFileConnector } from './connectors/sessionsFile.js';
 import { antigravityConnector } from './connectors/antigravity.js';
 import { geminiConnector } from './connectors/gemini.js';
-import { parseGenres, type Genre } from './genres.js';
+import { DEFAULT_GENRE, parseGenres, type Genre } from './genres.js';
 import { dedupeSessions, notInArchive } from './connectors/dedupe.js';
 import { toExportRecord } from './export.js';
 import { agentBranchCommits, NotAGitRepoError, readCommits, runGit } from './connectors/git.js';
@@ -33,7 +33,6 @@ import { countedCommits, fileCommits, type AgentSessionEvent, type CommitEvent, 
 import { expandSquashes, fetchSquashes, type Expansion, type SquashCandidate } from './connectors/squash.js';
 import { githubAccess, type GithubAccess, linesContributors, readBSides, readLinesOfCode, readPublicRepos, readReviews, totalLines } from './extras.js';
 import { isGithubNoreply, isMe, noreplyLogin, type Identity } from './identity.js';
-import { LOOKS, type Look } from './render/coverArt/kit.js';
 import { renderHtml } from './render/html.js';
 import { renderPng } from './render/png.js';
 import { findFfmpeg, renderVideo, type VideoDeps } from './render/video.js';
@@ -112,8 +111,8 @@ Usage: npx github:ablorde4d/mergetape [options]
                           repeatable. Read locally; no tracker tokens
   --tracker-name <name>   Your name as the tracker shows it as assignee, if not --name or an --email;
                           repeatable
-  --genre <name>          Pick the sleeve art, colours and musician match from a genre: hiphop, rnb,
-                          jazz, classical, rock or electronic (default: a mix)
+  --genre <name>          Pick the artwork and the artists you can match: hiphop (default), rnb, jazz,
+                          classical, rock, electronic, or mixed for the plain liner-notes look
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   --no-video              Don't make the MP4 (made by default when ffmpeg is installed; MERGETAPE_FFMPEG
                           picks a specific ffmpeg)
@@ -183,7 +182,6 @@ type Options = {
   tickets: string[];
   trackerNames: string[];
   genre: Genre;
-  look: Look | null;
   showSpend: boolean;
   video: boolean;
   help: boolean;
@@ -218,8 +216,6 @@ function parseOptions(argv: string[], cwd: string): Options {
         tickets: { type: 'string', multiple: true },
         'tracker-name': { type: 'string', multiple: true },
         genre: { type: 'string' },
-        // Not in --help: the Cover Art look is being drawn card by card and becomes the default when it is whole.
-        look: { type: 'string' },
         'show-spend': { type: 'boolean' },
         'no-video': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
@@ -254,8 +250,6 @@ function parseOptions(argv: string[], cwd: string): Options {
     throw new UsageError((err as Error).message);
   }
   if (genres.length > 1) throw new UsageError(`--genre takes one genre, got "${v.genre}"`);
-  const look = LOOKS.find((l) => l === v.look) ?? null;
-  if (v.look !== undefined && !look) throw new UsageError(`Unknown --look "${v.look}"`);
 
   let extraAgents: AgentRule[];
   try {
@@ -287,8 +281,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     sessionsFiles: (v['sessions-file'] ?? []).map((f) => resolve(cwd, f)),
     tickets: (v.tickets ?? []).map((f) => resolve(cwd, f)),
     trackerNames: (v['tracker-name'] ?? []).map((n) => n.trim()).filter(Boolean),
-    genre: genres[0] ?? 'mixed',
-    look,
+    genre: genres[0] ?? DEFAULT_GENRE,
     showSpend: v['show-spend'] ?? false,
     video: !v['no-video'],
     help: v.help ?? false,
@@ -446,11 +439,11 @@ const CARD_FILE = new RegExp(`^(${[...CARD_IDS, ...OLD_CARD_IDS].join('|')})-(sq
  * (e.g. a `full` run's areas card before a `minimal` run). Only files named like mergetape's own
  * cards are removed, because --out may point at a folder that holds other things.
  */
-async function writeOutputs(out: string, cards: Card[], html: string, genre: Genre, look: Look | null): Promise<void> {
+async function writeOutputs(out: string, cards: Card[], html: string, genre: Genre): Promise<void> {
   const files = new Map<string, Uint8Array>();
   for (const card of cards) {
-    files.set(`${card.id}-square.png`, await renderPng(card, 'square', 1, genre, look));
-    files.set(`${card.id}-story.png`, await renderPng(card, 'story', 1, genre, look));
+    files.set(`${card.id}-square.png`, await renderPng(card, 'square', 1, genre));
+    files.set(`${card.id}-story.png`, await renderPng(card, 'story', 1, genre));
   }
   const dir = join(out, 'cards');
   await mkdir(dir, { recursive: true });
@@ -503,7 +496,7 @@ export function displayPath(cwd: string, path: string): string {
 async function writeVideo(
   out: string,
   cards: Card[],
-  meta: { displayName: string; year: number; genre: Genre; look: Look | null },
+  meta: { displayName: string; year: number; genre: Genre },
   wanted: boolean,
   env: Record<string, string | undefined>,
   io: Io,
@@ -866,7 +859,7 @@ export async function main(
     // Each level gets its own filtered copy, cards, page, PNGs and video, from the stats computed once.
     // One level writes into --out itself; several write into --out/<level>.
     const root = resolve(cwd, opts.out ?? `mergetape-${opts.year}`);
-    const meta = { displayName, year: opts.year, genre: opts.genre, look: opts.look };
+    const meta = { displayName, year: opts.year, genre: opts.genre };
     const several = opts.levels.length > 1;
     if (several) await clearTopLevel(root, opts.year);
     const decks: { level: ShareLevel; out: string; cards: Card[]; video: string }[] = [];
@@ -877,7 +870,7 @@ export async function main(
       });
       deps.onCards?.(cards, level);
       const out = several ? join(root, level) : root;
-      await writeOutputs(out, cards, renderHtml(cards, meta), opts.genre, opts.look);
+      await writeOutputs(out, cards, renderHtml(cards, meta), opts.genre);
       const video = await writeVideo(out, cards, meta, opts.video, env, io, deps, several ? level : null, (p) => displayPath(cwd, p));
       decks.push({ level, out, cards, video });
     }

@@ -6,20 +6,16 @@ import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { it } from 'vitest';
 import { buildCards } from '../src/cards.js';
+import { DEFAULT_GENRE } from '../src/genres.js';
 import { renderPng } from '../src/render/png.js';
 import { filterStats } from '../src/share.js';
 import { sensitiveStats } from '../test/fixtures/stats.js';
 
 it('writes the example cards', async () => {
   const stats = filterStats(sensitiveStats(), 'minimal', { showSpend: false });
-  const cards = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all' });
-  const hiphop = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all', genre: 'hiphop' });
-  const shots: [string, 'square' | 'story', typeof cards][] = [
-    ['hero', 'square', cards], ['credits', 'square', cards], ['orchestra', 'square', cards], ['studio-time', 'square', cards],
-    ['musician', 'square', hiphop], ['back-cover', 'square', hiphop],
-  ];
-  for (const [id, size, deck] of shots) {
-    const card = deck.find((c) => c.id === id)!;
-    writeFileSync(fileURLToPath(new URL(`../docs/examples/${id}-${size}.png`, import.meta.url)), await renderPng(card, size));
+  const cards = buildCards(stats, { displayName: 'Ada Example', drop: [], cards: 'all', genre: DEFAULT_GENRE });
+  for (const id of ['hero', 'golden-hour', 'musician', 'orchestra', 'streak', 'liner-sheet']) {
+    const card = cards.find((c) => c.id === id)!;
+    writeFileSync(fileURLToPath(new URL(`../docs/examples/${id}-square.png`, import.meta.url)), await renderPng(card, 'square', 1, DEFAULT_GENRE));
   }
 });
