@@ -1,6 +1,6 @@
 import type { Card, CardData } from '../../cards.js';
 import type { Node } from '../nodes.js';
-import type { Kit } from './kit.js';
+import type { RapKit } from './kit.js';
 import { barcode, fitGraffiti, graffiti, MIN_TEXT, offsetText, paragraph, sticker, text, type Placed } from './parts.js';
 import { cutType, fitType, inkHeight } from './type.js';
 
@@ -14,14 +14,14 @@ export const ARTBOARD: Record<Format, { width: number; height: number }> = {
   square: { width: 1080, height: 1080 },
 };
 export type Scene = { ground: string; nodes: Node[] };
-export type SceneInput = { format: Format; kit: Kit; progress: number };
+export type SceneInput = { format: Format; kit: RapKit; progress: number };
 
 /** How people make their own, as it runs today. */
 export const COMMAND = 'npx github:ablorde4d/mergetape';
 export const PAD = 72;
 export const WIDTH = 1080 - PAD * 2;
 export const TRACK = 1.5;
-const SIDE_NAME: Record<Card['side'], string> = { A: 'SIDE A', B: 'SIDE B', bonus: 'BONUS' };
+export const SIDE_NAME: Record<Card['side'], string> = { A: 'SIDE A', B: 'SIDE B', bonus: 'BONUS' };
 export const MONTH_NAMES = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 export const n = (v: number) => v.toLocaleString('en-US');
 

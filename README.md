@@ -898,10 +898,12 @@ npx tsc --noEmit
 
 ## License
 
-MIT. Bundled fonts, all under the SIL Open Font License: Source Serif 4
+MIT. Bundled fonts: Yellowtail, under the Apache License 2.0
+([`assets/LICENSE-Yellowtail.txt`](assets/LICENSE-Yellowtail.txt)), and, under the SIL Open Font License, Source Serif 4
 ([`assets/OFL-SourceSerif4.txt`](assets/OFL-SourceSerif4.txt)), JetBrains Mono
 ([`assets/OFL-JetBrainsMono.txt`](assets/OFL-JetBrainsMono.txt)), Archivo
 ([`assets/OFL-Archivo.txt`](assets/OFL-Archivo.txt)), Sedgwick Ave Display
 ([`assets/OFL-SedgwickAveDisplay.txt`](assets/OFL-SedgwickAveDisplay.txt)), Instrument Serif
-([`assets/OFL-InstrumentSerif.txt`](assets/OFL-InstrumentSerif.txt)) and Inter, used for symbols the others
+([`assets/OFL-InstrumentSerif.txt`](assets/OFL-InstrumentSerif.txt)), Bodoni Moda
+([`assets/OFL-BodoniModa.txt`](assets/OFL-BodoniModa.txt)) and Inter, used for symbols the others
 lack ([`assets/OFL.txt`](assets/OFL.txt)).

@@ -2,23 +2,14 @@ import type { Card, CardData, CardId, Side } from '../../cards.js';
 import type { Node } from '../nodes.js';
 import { ARTBOARD, COMMAND, dataOf, footer, header, MONTH_NAMES, n, PAD, TRACK, WIDTH, type DataOf, type Format, type Scene, type SceneInput } from './frame.js';
 import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim } from './parts.js';
-import type { Kit } from './kit.js';
+import type { Kit, RapKit } from './kit.js';
 import { inMotion } from './motion.js';
 import { SIDE_A } from './sideA.js';
 import { SIDE_B } from './sideB.js';
 import { cutType, fitType, inkHeight, inkSpan, STACK_GAP, stackName, textWidth } from './type.js';
+import { singleCaption } from './words.js';
 
-export { ARTBOARD, type Format, type Scene, type SceneInput } from './frame.js';
-
-
-function singleCaption(d: DataOf<'hero'>): string {
-  if (d.commits === 1) return d.agentShare ? 'One take, feat. your agents.' : 'One take, on the record.';
-  const pace = d.everyMinutes === null ? null : d.everyMinutes === 1 ? 'One every minute' : `One every ${n(d.everyMinutes)} minutes`;
-  const share = d.agentShare && `${d.agentShare} of them feat. your agents.`;
-  if (pace) return share ? `${pace}, ${share}` : `${pace}.`;
-  return share ? share[0]!.toUpperCase() + share.slice(1) : 'Your year, on the record.';
-}
-
+export { ARTBOARD, type Format, type Scene } from './frame.js';
 /** Track 1: the year's commits, and the months they landed in. */
 function single(card: Card, { format, kit, progress }: SceneInput): Scene {
   const d = dataOf(card, 'hero');
@@ -179,7 +170,7 @@ function blockParty(card: Card, { format, kit }: SceneInput): Scene {
 }
 
 /** The front cover: a wall of speakers, one per month, each as big as that month was loud. */
-export function coverScene(cards: Card[], meta: { displayName: string; year: number }, { kit, progress }: Omit<SceneInput, 'format'>): Scene {
+function rapCover(cards: Card[], meta: { displayName: string; year: number }, { kit, progress }: Omit<SceneInput, 'format'>): Scene {
   const { black, paper, red, blue, yellow, casing, rim: edge } = kit.inks;
   const find = <K extends CardData['id']>(id: K) => cards.map((c) => c.data).find((d): d is DataOf<K> => d?.id === id);
   const hero = find('hero');
@@ -235,7 +226,7 @@ export function coverScene(cards: Card[], meta: { displayName: string; year: num
 }
 
 /** The slide before each side: a record half out of its sleeve, and which tracks follow. */
-export function dividerScene(side: Side, cards: Card[], kit: Kit): Scene {
+function rapDivider(side: Side, cards: Card[], kit: RapKit): Scene {
   const { black, paper, red, blue, yellow } = kit.inks;
   const of = { A: { title: 'Side A', who: 'YOU', ground: red, ink: black, label: yellow }, B: { title: 'Side B', who: 'THE BAND', ground: blue, ink: paper, label: red }, bonus: { title: 'Bonus', who: 'EXTRAS', ground: yellow, ink: black, label: red } }[side];
   const nos = cards.filter((c) => c.side === side).flatMap((c) => (c.place ? [c.place.no] : []));
@@ -255,18 +246,28 @@ export function dividerScene(side: Side, cards: Card[], kit: Kit): Scene {
   };
 }
 
-type Draw = (card: Card, input: SceneInput) => Scene;
-/** Every card's scene. */
-export const SCENES: Partial<Record<CardId, Draw>> = { hero: single, ...SIDE_A, ...SIDE_B, musician: mostLike, 'liner-sheet': blockParty };
+const RAP_SCENES: Partial<Record<CardId, (card: Card, input: SceneInput) => Scene>> = { hero: single, ...SIDE_A, ...SIDE_B, musician: mostLike, 'liner-sheet': blockParty };
 
-export const sceneFor = (card: Card, input: SceneInput): Scene => {
-  const draw = SCENES[card.id];
-  if (!draw || !card.data || !card.place) throw new Error(`The ${card.id} card was not built for Cover Art`);
-  return draw(card, input);
+/** Every kit's scene for every card. */
+export const SCENES = { hiphop: RAP_SCENES };
+
+type Drawn = { format: Format; progress: number };
+export const sceneFor = (card: Card, { kit, ...o }: Drawn & { kit: Kit }): Scene => {
+  if (!SCENES[kit.genre][card.id] || !card.data || !card.place) throw new Error(`The ${card.id} card was not built for Cover Art`);
+  return RAP_SCENES[card.id]!(card, { ...o, kit });
 };
 
-/** The artboard itself: the scene's nodes on its ground, partway in for a frame of the video. */
+type Meta = { displayName: string; year: number };
+export const coverScene = (cards: Card[], meta: Meta, { kit, progress }: { kit: Kit; progress: number }): Scene =>
+  rapCover(cards, meta, { kit, progress });
+
+export const dividerScene = (side: Side, cards: Card[], kit: Kit): Scene => rapDivider(side, cards, kit);
+
+/**
+ * The artboard itself: the scene's nodes on its ground, partway in for a frame of the video. An image ends at its own
+ * edge and the page clips in CSS; hiding overflow here would make the image engine mask every word, and cut off glows.
+ */
 export function artboard(scene: Scene, format: Format, progress = 1): Node {
   const { width, height } = ARTBOARD[format];
-  return { type: 'div', props: { style: { display: 'flex', position: 'relative', width, height, overflow: 'hidden', backgroundColor: scene.ground }, children: inMotion(scene.nodes, progress) } };
+  return { type: 'div', props: { style: { display: 'flex', position: 'relative', width, height, backgroundColor: scene.ground }, children: inMotion(scene.nodes, progress) } };
 }

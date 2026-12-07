@@ -4,7 +4,7 @@ import { SIDE_TITLES } from '../theme.js';
 import type { Child, Node } from '../nodes.js';
 import type { Kit } from './kit.js';
 import { artboard, coverScene, dividerScene, sceneFor, type Scene } from './scenes.js';
-import { assetUrl, FAMILY, FONT_FILE, type FontRole } from './type.js';
+import { assetUrl, FAMILY, FONT_FILE } from './type.js';
 
 /**
  * Cover Art on the page: the story artboard, drawn by the same scenes as the PNGs. Every length is a
@@ -51,14 +51,14 @@ export const dividerSection = (side: Side, cards: Card[], kit: Kit) => section('
 export const cardSection = (card: Card, kit: Kit) => section(`card card-${card.id}`, card.label, sceneFor(card, { format: 'story', kit, progress: 1 }));
 
 /** The look's fonts and rules, added after the page's own. */
-export function coverArtCss(): string {
-  const faces = (Object.keys(FAMILY) as FontRole[]).map(
+export function coverArtCss(kit: Kit): string {
+  const faces = kit.fonts.map(
     (r) => `@font-face { font-family: "${FAMILY[r]}"; src: url(data:font/woff;base64,${readFileSync(assetUrl(FONT_FILE[r])).toString('base64')}) format("woff"); }`,
   );
   return `${faces.join('\n')}
 section.art { --u: min(calc(100vw / 1080), calc(100vh / 1920)); padding: 0; align-items: center; justify-content: center; }
 @supports (height: 100dvh) { section.art { --u: min(calc(100vw / 1080), calc(100dvh / 1920)); } }
-section.art > div { flex-shrink: 0; }
+section.art > div { flex-shrink: 0; overflow: hidden; }
 section.art .hint { position: absolute; left: 16px; bottom: 12px; margin: 0; padding: 2px 6px; font: 12px var(--mono); color: var(--brown); background: var(--paper); z-index: 2; }
 body.paused section.art .hint { display: none; }
 /* On screens the card nearly fills there is no spare edge: no hint, and the counter moves up beside the progress bar. */
