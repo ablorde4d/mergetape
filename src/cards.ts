@@ -762,6 +762,8 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     const artist = genre === 'mixed' ? m.artist : (ARTISTS[genre][m.id] ?? m.artist);
     return opts.artists === false || !artist ? archetypeFor(m.id, genre) : artist;
   };
+  /** The archetype beside a name, or null when the name already is the archetype (no artists, or none for this style). */
+  const styleOf = (id: string) => (who(id) === archetypeFor(id, genre) ? null : archetypeFor(id, genre));
   const winner = MUSICIANS.find((m) => m.id === s.musician.id);
   if (winner && c.total > 0) {
     const runnerUp = who(s.musician.runnerUp);
@@ -772,7 +774,7 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       big: who(winner.id)!, caption: winner.why,
       flip: true,
       lines: [
-        { accent: 'archetype', text: archetypeFor(winner.id, genre) },
+        ...(styleOf(winner.id) ? [{ accent: 'archetype', text: styleOf(winner.id)! }] : []),
         ...(runnerUp ? [{ accent: 'with a touch of', text: runnerUp }] : []),
       ],
       ...(runnersUp.length && best > 0
@@ -782,12 +784,12 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
               title: 'RUNNERS-UP · OTHER STYLES YOUR YEAR MATCHED',
               rows: runnersUp.map((x) => {
                 const m = MUSICIANS.find((u) => u.id === x.id)!;
-                const arch = archetypeFor(x.id, genre);
+                const arch = styleOf(x.id);
                 return {
                   label: who(x.id)!,
                   value: x.score / best,
                   note: `${Math.round((x.score / best) * 100)}% match`,
-                  meta: opts.artists === false ? m.cue : `${arch} · ${m.cue}`,
+                  meta: arch ? `${arch} · ${m.cue}` : m.cue,
                 };
               }),
             },
@@ -795,10 +797,10 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
         : {}),
       data: {
         id: 'musician',
-        archetype: opts.artists === false ? null : archetypeFor(winner.id, genre),
+        archetype: styleOf(winner.id),
         touch: runnerUp,
         runnersUp: best > 0
-          ? runnersUp.map((x) => ({ name: who(x.id)!, match: Math.round((x.score / best) * 100), archetype: opts.artists === false ? null : archetypeFor(x.id, genre) }))
+          ? runnersUp.map((x) => ({ name: who(x.id)!, match: Math.round((x.score / best) * 100), archetype: styleOf(x.id) }))
           : [],
       },
       footer: 'names only; no artist endorses mergetape', track: `Most like: ${who(winner.id)}`,

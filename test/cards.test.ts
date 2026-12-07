@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildCards, CARD_IDS, dailyShare, DEFAULT_CARDS, duration, fingerprint, sharePct, type CardOptions } from '../src/cards.js';
+import { GENRES } from '../src/genres.js';
 import { filterStats } from '../src/share.js';
 import type { YearStats } from '../src/stats.js';
 import { sensitiveStats } from './fixtures/stats.js';
@@ -291,6 +292,14 @@ describe('card copy', () => {
       label: 'The Conductor',
       meta: '10+ agents running at once',
     });
+    // A style with no artist, or a deck without artists, names itself once, in every genre.
+    for (const genre of GENRES) {
+      const cases: [Partial<YearStats>, boolean][] = [[{ musician: { id: 'fallback', runnerUp: null }, musicianScores: [] }, true], [{}, false]];
+      for (const [over, artists] of cases) {
+        const card = byId({ ...sensitiveStats(), ...over }, 'minimal', { genre, artists }).musician!;
+        expect(JSON.stringify([card.big, card.lines, card.data]).split(card.big), `${genre} ${card.big}`).toHaveLength(2);
+      }
+    }
     // Dark sleeves flip the streak footer from "darker is busier" to "brighter is busier".
     expect(byId(sensitiveStats(), 'minimal', { genre: 'mixed' }).streak!.footer).toBe('one square a day, darker is busier');
     expect(byId(sensitiveStats(), 'minimal', { genre: 'hiphop' }).streak!.footer).toBe('one square a day, brighter is busier');
