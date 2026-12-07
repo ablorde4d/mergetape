@@ -9,6 +9,7 @@ import { MUSICIANS } from '../src/musicians.js';
 import { kitFor } from '../src/render/coverArt/kit.js';
 import { MIN_TEXT } from '../src/render/coverArt/parts.js';
 import { ARTBOARD, artboard, coverScene, dividerScene, sceneFor, SCENES, type Format, type Scene } from '../src/render/coverArt/scenes.js';
+import { steps16 } from '../src/render/coverArt/sideB.js';
 import { assetUrl, cutType, FAMILY, FONT_FILE, inkSpan, textWidth, wrapType, type FontRole } from '../src/render/coverArt/type.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderCoverPng, renderPng } from '../src/render/png.js';
@@ -24,7 +25,7 @@ const fonts = [
 ];
 const toSvg = (node: Node, width: number, height: number) => satori(node as unknown as Parameters<typeof satori>[0], { width, height, fonts });
 const deck = (over: Partial<YearStats> = {}, name = 'Ada Example', artists = true, level: 'minimal' | 'standard' | 'full' = 'minimal') =>
-  buildCards(filterStats({ ...sensitiveStats(), ...over }, level), { displayName: name, drop: [], cards: 'all', genre: 'hiphop', artists });
+  buildCards(filterStats({ ...sensitiveStats(), ...over }, level, { showSpend: true }), { displayName: name, drop: [], cards: 'all', genre: 'hiphop', artists });
 
 /** Years at the edges: tiny, huge, no agents, long and non-Latin names. */
 const s = sensitiveStats();
@@ -36,6 +37,8 @@ const YEARS: Record<string, { stats?: Partial<YearStats>; name?: string; artists
       monthly: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], longestStreak: null, orchestra: null, studioTime: null, agentSessions: null, factory: null, tickets: null,
       biggestDay: { date: '2026-03-10', commits: 1 }, biggestWeek: [0, 0, 0, 1, 0, 0, 0].map((commits, i) => ({ date: `2026-03-${String(7 + i).padStart(2, '0')}`, commits })),
       goldenHour: { hour: 23, commits: 1 }, nightOwl: { commits: 1, pct: 100 }, hourly: Array.from({ length: 24 }, (_, i) => (i === 23 ? 1 : 0)), activeDays: 1,
+      prompts: { total: 1, perDay: 0 }, modelDebuts: [{ model: 'Claude Opus 5.5', date: '2026-03-10' }], spend: { usd: 1, savedUsd: 0, unpricedModels: 0, priceDate: '2026-12-04' }, bandRoles: [], bandGuests: [],
+      magnumOpus: { ...s.magnumOpus!, commits: 1, sessions: 1, weeks: 1, weekly: [1] },
       remixes: 1, bSides: 1, lines: { written: 1, deleted: 0 }, reviews: { given: 1, agentReviewedPrs: [] }, projects: { source: 'repos', total: 1, rows: s.projects!.rows.slice(0, 1) },
     },
   },
@@ -50,11 +53,21 @@ const YEARS: Record<string, { stats?: Partial<YearStats>; name?: string; artists
       topAreas: [{ path: 'a-really-long-folder-name-that-goes-on-and-on-forever', commits: 5 }, ...Array.from({ length: 9 }, (_, i) => ({ path: `another-rather-long-folder-name-${i}-here`, commits: 4 }))],
       projects: { source: 'tickets', total: 345, rows: Array.from({ length: 5 }, (_, i) => ({ name: `Quarterly platform migration workstream ${i}`, public: false, commits: 15_400, agentShare: 100, firstMonth: 9, lastMonth: 12, leadAgent: 'Antigravity' })) },
       openingClosing: { opening: { date: '2026-01-01', time: '00:00', subject: 'fix: a subject line that is far too long to fit beside another one on a card' }, closing: { date: '2026-12-31', time: '23:59', subject: 'Supercalifragilisticexpialidocious-and-then-some-more' } },
+      orchestra: { top: { peak: 412, date: '2026-12-31' }, all: { peak: 12_345, date: '2026-12-31' } }, studioTime: { topHours: 987_654, allHours: 1_987_654 },
+      agentSessions: { count: 1_234_567, hours: 8784, byAgent: { Claude: 1_000_000, Codex: 200_000, Antigravity: 30_000, 'GitHub Copilot Workspace Preview Edition': 4000, Gemini: 500 }, outputTokens: 1 },
+      factory: { you: { sessions: 1, hours: 0.4 }, agent: { sessions: 1, hours: 987_000 }, auto: { sessions: 1, hours: 300 }, unknown: { sessions: 1, hours: 1 }, typedPrompts: 1_234_567, agentPrompts: 98_765_432 },
+      prompts: { total: 12_345_678, perDay: 33_824 }, spend: { usd: 12_345_678, savedUsd: 98_765_432, unpricedModels: 12, priceDate: '2026-12-04' },
+      modelDebuts: Array.from({ length: 90 }, (_, i) => ({ model: ['Claude Opus 5', 'GPT-6', 'Gemini 4', 'Kimi K2', 'Canary Model Extra Long Preview Name'][i % 5]! + `.${i}`, date: '2026-09-28' })),
+      bandRoles: ['Antigravity', 'GitHub Copilot Workspace Preview Edition', 'Claude', 'Codex', 'Gemini', 'Cursor'].map((agent) => ({ agent, sessions: 99, medianMinutes: 1234, medianPrompts: 1234, shares: { plan: 100, build: 100, fix: 100, review: 100, test: 100 }, role: 'session player' as const })),
+      bandGuests: Array.from({ length: 5 }, (_, i) => ({ agent: `An agent with quite a long name ${i}`, sessions: 9999 })),
+      magnumOpus: { ...s.magnumOpus!, title: 'Rebuild the whole checkout flow from the ground up without anybody ever noticing a thing, part two of seven', commits: 123_456, weeks: 52, weekly: Array.from({ length: 53 }, (_, i) => (i * 7919) % 400) },
       agentCommits: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'].map((agent, i) => ({ agent, commits: 9000 - i })), agentsCredited: ['Antigravity', 'Claude', 'Codex', 'Copilot', 'Cursor', 'Devin'],
     },
   },
   'missing pieces': {
     stats: {
+      studioTime: { topHours: 0.4, allHours: null }, orchestra: { top: { peak: 1, date: '2026-03-01' }, all: null }, agentSessions: { count: 1, hours: 0.2, byAgent: { Claude: 1 }, outputTokens: null },
+      factory: { you: { sessions: 1, hours: 3 }, agent: { sessions: 0, hours: 0 }, auto: { sessions: 0, hours: 0 }, unknown: { sessions: 0, hours: 0 }, typedPrompts: 1, agentPrompts: 0 },
       biggestWeek: [], hourly: [], weeklyGrid: [], monthly: [], longestStreak: { days: 1, start: '2026-03-01', end: '2026-03-01' }, lines: { written: 0, deleted: 40 }, topLanguages: [],
       tickets: { ...s.tickets!, completed: 1, withAgents: 1, medianDays: 0.2, timed: 1, fromCreated: 1, bugs: 3, features: 0 }, reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] },
     },
@@ -239,11 +252,46 @@ describe('the words are true', () => {
     expect(say('reviews', { reviews: { given: 0, agentReviewedPrs: [{ agent: 'Copilot', prs: 4 }] } })).toContain('Copilot reviewed 4 of yours.');
   });
 
+  it("side B's captions hold for edge cases", () => {
+    const say = (id: string, over: Partial<YearStats>) => scene(deck(over), id);
+    expect(say('studio-time', { studioTime: { topHours: 8766, allHours: 8766 } })).toContain('YEAR OF NONSTOP WORK');
+    expect(say('studio-time', { studioTime: { topHours: 60, allHours: null } })).toContain('2.5 days of nonstop work.');
+    expect(say('studio-time', { studioTime: { topHours: 3, allHours: null } })).toContain('Under a day of nonstop work.');
+    const only = (you: number, agent: number) => ({ factory: { ...s.factory!, you: { sessions: 1, hours: you }, agent: { sessions: 1, hours: agent }, auto: { sessions: 0, hours: 0 }, unknown: { sessions: 0, hours: 0 } } });
+    expect(say('studio-time', { studioTime: { topHours: 0.2, allHours: null } })).toContain('<1');
+    expect(say('discography', { modelDebuts: [{ model: 'Claude Opus 5.5', date: '2026-03-10' }] })).toContain('Made its debut');
+    expect(say('band-roles', { bandRoles: [{ ...s.bandRoles[0]!, role: 'session player' }], bandGuests: [] })).toContain('Claude, session player. A crew of one.');
+    expect(say('band-roles', { bandRoles: [s.bandRoles[0]!] })).toContain('Claude on build. The only regular.');
+    const none = { you: { sessions: 1, hours: 5 }, agent: { sessions: 0, hours: 0 }, auto: { sessions: 0, hours: 0 }, unknown: { sessions: 0, hours: 0 }, typedPrompts: 9, agentPrompts: 0 };
+    expect(say('factory', { factory: none })).toContain('You started every one of them.');
+    expect(say('factory', { factory: { ...none, agentPrompts: 40 } })).toContain('None on record as started without you.');
+    expect(say('factory', { factory: { ...none, unknown: { sessions: 1, hours: 500 } } })).toContain('None on record as started without you.');
+    expect(say('hours-with', { agentSessions: { ...s.agentSessions!, hours: 400 }, daysElapsed: 338 })).toContain('About 1 hour of every day.');
+    expect(say('studio-time', { studioTime: { topHours: 0.2, allHours: 0.4 } })).not.toContain('subagents');
+    expect(say('spend', { spend: { usd: 0.4, savedUsd: 0.3, unpricedModels: 0, priceDate: '2026-12-04' } })).not.toMatch(/\$0|CACHING/);
+    expect(say('band-roles', { bandRoles: [{ ...s.bandRoles[0]!, role: 'build', shares: { plan: 0, build: 0, fix: 0, review: 0, test: 0 } }] })).toContain('BUILD <1%');
+    expect(say('factory', only(1, 999))).toContain('99.9%');
+    expect(say('prompts', { prompts: { total: 40, perDay: 0 } })).toContain('Less than a prompt a day.');
+    expect(say('spend', { spend: { usd: 5, savedUsd: 0, unpricedModels: 0, priceDate: '2026-12-04' } })).not.toContain('CACHING');
+    expect(say('spend', { spend: { usd: 1, savedUsd: 9999, unpricedModels: 0, priceDate: '2026-12-04' } })).toContain('99.9%');
+    expect(say('orchestra', { orchestra: { top: { peak: 4, date: '2026-10-14' }, all: { peak: 4, date: '2026-10-14' } } })).not.toMatch(/subagents/i);
+  });
+
   it('folders carry no share of commits, because they are counted on merged commits only', () => {
     const full = deck({ projects: { source: 'folders', total: 1, rows: [{ name: 'web', public: false, commits: 10, agentShare: 0, firstMonth: 1, lastMonth: 2, leadAgent: null }] } }, 'Ada Example', true, 'full');
     expect(scene(full, 'areas')).not.toContain('%');
     expect(scene(full, 'projects')).not.toContain('%');
     expect(scene(deck(), 'projects')).toContain('58%');
+  });
+
+  it("every key to side B's artwork is on both formats", () => {
+    const keys = { orchestra: 'PEAK WITH SUBAGENTS', 'hours-with': 'ONE BOX = 1 HOUR', 'studio-time': 'ONE FULL RECORD = A YEAR OF HOURS', factory: 'EACH STEP IS 1/16', discography: 'Claude 2', 'band-roles': '% OF SESSIONS', 'magnum-opus': 'COMMITS + AGENT SESSIONS, WEEK BY WEEK' };
+    for (const cards of [deck(), deck({}, 'Ada Example', true, 'full')]) {
+      for (const [id, key] of Object.entries(keys)) {
+        for (const format of ['story', 'square'] as const) expect(words(sceneFor(cards.find((c) => c.id === id)!, { format, kit, progress: 1 })!).join(' '), `${id} ${format}`).toContain(key);
+      }
+    }
+    expect(scene(deck({ magnumOpus: { ...s.magnumOpus!, sessions: null } }), 'magnum-opus')).toContain('COMMITS, WEEK BY WEEK');
   });
 
   it('a square reviews card says what a dot stands for', () => {
@@ -366,6 +414,52 @@ describe("side A's marks come from numbers", () => {
   });
 });
 
+describe("side B's marks come from numbers", () => {
+  const draw = (id: string, over: Partial<YearStats>, format: Format = 'story') => sceneFor(deck(over).find((c) => c.id === id)!, { format, kit, progress: 1 })!.nodes;
+  const svg = (nodes: Node[]): string[] => nodes.flatMap((x) => [...(x.props.src ? [Buffer.from(x.props.src.split(',')[1]!, 'base64').toString()] : []), ...(Array.isArray(x.props.children) ? svg(x.props.children as Node[]) : [])]);
+  const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
+
+  it('agents at once: one lit channel each, one outlined channel per subagent, and the key says when a channel is several', () => {
+    const faders = (over: Partial<YearStats>) => { const desk = svg(draw('orchestra', over)).find((x) => x.includes('rx="3"'))!; return [count(desk, new RegExp(`rx="3" fill="${kit.inks.paper}"`, 'g')), count(desk, new RegExp(`rx="3" fill="${kit.inks.pad}"`, 'g'))]; };
+    expect(faders({ orchestra: { top: { peak: 9, date: '2026-10-14' }, all: { peak: 31, date: '2026-10-14' } } })).toEqual([9, 22]);
+    const many = { orchestra: { top: { peak: 100, date: '2026-10-14' }, all: { peak: 160, date: '2026-10-14' } } };
+    expect(faders(many)).toEqual([50, 30]);
+    expect(JSON.stringify(draw('orchestra', many))).toContain('LIT = AGENTS · ALL = PEAK WITH SUBAGENTS · 1 CHANNEL = 2');
+  });
+
+  it('hours with agents: the boxes fill to the average day', () => {
+    const strip = svg(draw('hours-with', { agentSessions: { ...s.agentSessions!, hours: 338 * 6.5 }, daysElapsed: 338 })).find((x) => count(x, /fill="none"/g) === 24)!;
+    const widths = [...strip.matchAll(new RegExp(`width="([\\d.]+)" height="[\\d.]+" fill="${kit.inks.black}"`, 'g'))].map((m) => Number(m[1]));
+    expect(widths).toHaveLength(7);
+    expect(widths[6]! / widths[0]!).toBeCloseTo(0.5, 1);
+  });
+
+  it('total hours: a record a year, the last one part pressed', () => {
+    const records = svg(draw('studio-time', { studioTime: { topHours: 8766 * 2.25, allHours: null } })).filter((x) => x.includes('scale('));
+    expect(records).toHaveLength(3);
+    expect(records[0]).toContain(`r="300" fill="none" stroke="${kit.inks.tile0}"`);
+    expect(records[2]).toContain('M500 200A300 300 0 0 1 800 500');
+  });
+
+  it('the factory: sixteen steps shared out by hours, always sixteen', () => {
+    expect(steps16([50, 25, 25])).toEqual([8, 4, 4]);
+    expect(steps16([1, 1, 1])).toEqual([6, 5, 5]);
+    expect(steps16([0, 0])).toEqual([0, 0]);
+    const lit = (ink: string) => draw('factory', { factory: { ...s.factory!, you: { sessions: 1, hours: 50 }, agent: { sessions: 1, hours: 25 }, auto: { sessions: 1, hours: 25 }, unknown: { sessions: 0, hours: 0 } } }).filter((x) => x.props.anim === 'fade' && x.props.style!.backgroundColor === ink).length;
+    expect([lit(kit.inks.paper), lit(kit.inks.red), lit(kit.inks.yellow)]).toEqual([8, 4, 4]);
+  });
+
+  it('models: one record each', () => {
+    const discs = svg(draw('discography', {})).sort((a, b) => b.length - a.length);
+    expect(Math.max(...discs.map((x) => count(x, /<circle/g) / 3).filter(Number.isInteger))).toBe(s.modelDebuts.length);
+  });
+
+  it('magnum opus: weeks in proportion', () => {
+    const h = draw('magnum-opus', { magnumOpus: { ...s.magnumOpus!, weekly: [10, 5, 0, 20] } }).filter((x) => x.props.anim === 'grow').map((x) => x.props.style!.height as number);
+    expect(h.map((v) => v / h[2]!).map((v) => Number(v.toFixed(2)))).toEqual([0.5, 0.25, 1]);
+  });
+});
+
 describe('frames of the video', () => {
   it('every scene draws partway in, with no size below zero and nothing past its finished size', async () => {
     const sizes = (nodes: Node[]): number[] => nodes.flatMap((x) => [x.props.style?.width, x.props.style?.height, ...(Array.isArray(x.props.children) ? sizes(x.props.children as Node[]) : [])].filter((v): v is number => typeof v === 'number'));
@@ -479,11 +573,11 @@ describe('the look is off unless asked for', () => {
     expect((await renderPng(hero, 'square', 1, 'jazz', 'cover-art')).equals(await renderPng(hero, 'square', 1, 'jazz'))).toBe(true);
   });
 
-  it('draws the cover, the page and the PNGs when it is on; a card without a scene keeps its drawing', async () => {
+  it('draws the cover, the page and the PNGs when it is on; a card without its data keeps the original drawing', async () => {
     const meta = { displayName: 'Ada Example', year: 2026, genre: 'hiphop' as const };
     expect((await renderPng(hero, 'story', 1, 'hiphop', 'cover-art')).equals(await renderPng(hero, 'story', 1, 'hiphop'))).toBe(false);
     expect((await renderCoverPng(cards, { ...meta, look: 'cover-art' })).equals(await renderCoverPng(cards, meta))).toBe(false);
-    const prompts = cards.find((c) => c.id === 'prompts')!;
+    const { data: _data, ...prompts } = cards.find((c) => c.id === 'prompts')!;
     expect((await renderPng(prompts, 'square', 1, 'hiphop', 'cover-art')).equals(await renderPng(prompts, 'square', 1, 'hiphop'))).toBe(true);
   });
 });
@@ -532,10 +626,10 @@ describe('sharing levels', () => {
     }
   });
 
-  it('every card of side A has a scene, and every scene has the data it draws', () => {
+  it('every card has a scene, and the data it draws', () => {
     const cards = deck({}, 'Ada Example', true, 'full');
-    const sideA = cards.filter((c) => c.side === 'A').map((c) => c.id);
-    expect(sideA).toEqual(CARD_IDS.slice(0, CARD_IDS.indexOf('reviews') + 1));
-    for (const id of [...sideA, ...(Object.keys(SCENES) as CardId[])]) expect(sceneFor(cards.find((c) => c.id === id)!, { format: 'story', kit, progress: 1 }), id).not.toBeNull();
+    expect(cards.map((c) => c.id)).toEqual([...CARD_IDS]);
+    for (const card of cards) expect(sceneFor(card, { format: 'story', kit, progress: 1 }), card.id).not.toBeNull();
+    expect(Object.keys(SCENES).sort()).toEqual([...CARD_IDS].sort());
   });
 });

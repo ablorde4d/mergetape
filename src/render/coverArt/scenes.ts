@@ -4,6 +4,7 @@ import { ARTBOARD, COMMAND, dataOf, footer, header, MONTH_NAMES, n, PAD, TRACK, 
 import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim } from './parts.js';
 import type { Kit } from './kit.js';
 import { SIDE_A } from './sideA.js';
+import { SIDE_B } from './sideB.js';
 import { cutType, fitType, inkHeight, inkSpan, STACK_GAP, stackName, textWidth } from './type.js';
 
 export { ARTBOARD, type Format, type Scene, type SceneInput } from './frame.js';
@@ -255,7 +256,7 @@ export function dividerScene(side: Side, cards: Card[], kit: Kit): Scene {
 
 type Draw = (card: Card, input: SceneInput) => Scene;
 /** The cards drawn so far. A card with no scene, or without the data for one, keeps the original drawing. */
-export const SCENES: Partial<Record<CardId, Draw>> = { hero: single, ...SIDE_A, musician: mostLike, 'liner-sheet': blockParty };
+export const SCENES: Partial<Record<CardId, Draw>> = { hero: single, ...SIDE_A, ...SIDE_B, musician: mostLike, 'liner-sheet': blockParty };
 
 export const sceneFor = (card: Card, input: SceneInput): Scene | null => {
   const draw = SCENES[card.id];
