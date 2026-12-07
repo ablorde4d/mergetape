@@ -548,9 +548,9 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
   if (t && t.medianDays !== null) {
     const from = t.fromCreated === 0 ? 'started' : t.fromCreated === t.timed ? 'created' : 'started (or created)';
     out.push({
-      id: 'cycle', label: 'FROM TICKET TO MERGE', command: '$ mergetape --tickets <export> | median --done-minus-start',
+      id: 'cycle', label: 'FROM TICKET TO DONE', command: '$ mergetape --tickets <export> | median --done-minus-start',
       big: t.medianDays === 1 ? '1 day' : `${t.medianDays.toLocaleString('en-US')} days`, caption: `median from ${from} to done`,
-      footer: `over ${plural(t.timed, 'ticket')}`, track: `Ticket to merge: ${t.medianDays} days`,
+      footer: `over ${plural(t.timed, 'ticket')}`, track: `Ticket to done: ${t.medianDays} days`,
       data: { id: 'cycle', days: t.medianDays },
     });
   }

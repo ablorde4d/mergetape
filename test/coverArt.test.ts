@@ -11,7 +11,7 @@ import { cutType, FAMILY, inkSpan, textWidth, wrapType } from '../src/render/cov
 import { shareOut } from '../src/render/coverArt/words.js';
 import { renderHtml } from '../src/render/html.js';
 import type { Node } from '../src/render/nodes.js';
-import { renderCoverPng, renderDividerPng, renderPng } from '../src/render/png.js';
+import { drawScene, renderCoverPng, renderDividerPng, renderPng } from '../src/render/png.js';
 import { planVideo } from '../src/render/video.js';
 import { filterStats } from '../src/share.js';
 import type { YearStats } from '../src/stats.js';
@@ -43,7 +43,11 @@ describe.each(ALL_KITS.map((k) => [k.genre, k] as const))('%s: every scene, at b
       for (const [i, id] of all.entries()) {
         const scores = [0, 1, 2].map((k) => ({ id: all[(i + k) % all.length]!, score: 2 - k / 10 }));
         const card = deck({ musician: { id, runnerUp: 'conductor' }, musicianScores: scores }).find((c) => c.id === 'musician')!;
-        problems.push(...(await problemsIn(id, sceneFor(card, { format, kit, progress: 1 })!, format)));
+        const scene = sceneFor(card, { format, kit, progress: 1 });
+        problems.push(...(await problemsIn(id, scene, format)));
+        // The sentence about them is ours, so it always fits whole.
+        const said = wordsOf(scene).join(' ');
+        if (!said.includes(card.caption)) problems.push(`${id}: "${card.caption}" is cut short`);
       }
       expect(problems).toEqual([]);
     });
@@ -117,6 +121,7 @@ describe('the words are true', () => {
     expect(say('factory', { factory: { ...none, unknown: { sessions: 1, hours: 500 } } })).toContain('None on record as started without you.');
     expect(say('hours-with', { agentSessions: { ...s.agentSessions!, hours: 400 }, daysElapsed: 338 })).toContain('About 1 hour of every day.');
     expect(say('studio-time', { studioTime: { topHours: 0.2, allHours: 0.4 } })).not.toContain('subagents');
+    for (const each of ALL_KITS) expect(wordsOf(sceneFor(deck({ studioTime: { topHours: 0.2, allHours: 1 } }).find((c) => c.id === 'studio-time')!, { format: 'story', kit: each, progress: 1 })).join(' '), each.genre).toContain('1 hour counting subagents.');
     expect(say('spend', { spend: { usd: 0.4, savedUsd: 0.3, unpricedModels: 0, priceDate: '2026-12-04' } })).not.toMatch(/\$0|CACHING/);
     expect(say('band-roles', { bandRoles: [{ ...s.bandRoles[0]!, role: 'build', shares: { plan: 0, build: 0, fix: 0, review: 0, test: 0 } }] })).toContain('BUILD <1%');
     expect(say('factory', only(1, 999))).toContain('99.9%');
@@ -166,6 +171,15 @@ describe('the words are true', () => {
 });
 
 describe('marks come from numbers', () => {
+  it('part of a day always shows, however thin the thing that stands for a day', async () => {
+    // Only the drawings: the number itself differs anyway.
+    const art = (kit: (typeof ALL_KITS)[number], medianDays: number, format: Format) => {
+      const scene = sceneFor(deck({ tickets: { ...s.tickets!, medianDays } }).find((c) => c.id === 'cycle')!, { format, kit, progress: 1 });
+      return drawScene({ ...scene, nodes: scene.nodes.filter((x) => x.type === 'img' || (x.props.style?.backgroundColor && (x.props.children as Node[]).length === 0)) }, kit, format, 1);
+    };
+    for (const each of ALL_KITS) for (const format of ['story', 'square'] as const) expect((await art(each, 3.1, format)).equals(await art(each, 3, format)), `${each.genre} ${format}`).toBe(false);
+  });
+
   const bars = (monthly: number[]) => {
     const hero = deck({ monthly }).find((c) => c.id === 'hero')!;
     return sceneFor(hero, { format: 'story', kit, progress: 1 })!.nodes.filter((x) => x.props.anim === 'grow').map((x) => x.props.style!.height as number);

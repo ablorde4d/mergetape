@@ -4,7 +4,7 @@ import { dataOf, n, poster, TRACK, type Area, type Scene, type SceneInput } from
 import { barcode, box, drawing, MIN_TEXT, offsetText, paragraph, ringArc, text, vinyl, withAnim } from './parts.js';
 import { columns, ROW, rows } from './sideA.js';
 import { cutType, fitType, inkHeight, textWidth, wrapType } from './type.js';
-import { cap, HOURS_A_YEAR, shareOut, wholeHours } from './words.js';
+import { cap, HOURS_A_YEAR, shareOut, wholeHours, withSubagents } from './words.js';
 
 /** Side B, the band, and the bonus cards that aren't in scenes.ts. Drawn like side A: the shared poster, real numbers only. */
 /** 17. The most agents at once: a desk with one lit channel each, and outlined ones up to the peak counting subagents. */
@@ -90,7 +90,7 @@ function agentHours(card: Card, input: SceneInput): Scene {
   const years = d.hours / HOURS_A_YEAR;
   const many = years >= 1;
   const days = d.hours / 24;
-  const sub = d.all === null || wholeHours(d.all) === wholeHours(d.hours) ? '' : ` ${wholeHours(d.all)} hours counting subagents.`;
+  const sub = withSubagents(d);
   const each = Math.max(1, Math.ceil(years / 12));
   return poster(card, input, {
     ground: paper, color: black, title: 'Total Agent Hours', titleInks: { fill: red, block: black },

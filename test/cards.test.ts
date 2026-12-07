@@ -244,7 +244,7 @@ describe('card copy', () => {
   });
 
   it('cycle: the median days, and where it was counted from', () => {
-    expect(c.cycle).toMatchObject({ label: 'FROM TICKET TO MERGE', big: '3.5 days', caption: 'median from started (or created) to done', footer: 'over 110 tickets' });
+    expect(c.cycle).toMatchObject({ label: 'FROM TICKET TO DONE', big: '3.5 days', caption: 'median from started (or created) to done', footer: 'over 110 tickets' });
     const st = sensitiveStats();
     st.tickets = { ...st.tickets!, medianDays: 1, fromCreated: 0 };
     expect(byId(st).cycle).toMatchObject({ big: '1 day', caption: 'median from started to done' });
