@@ -25,8 +25,8 @@ export type Theme = {
   flipRule: string;
   flipTrack: string;
   /**
-   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`rock`, `jazz`, `rnb`,
-   * `electronic`) and `hiphop` are already dark by design and set this to null.
+   * Night-mode CSS variable overrides for light sleeves. Dark sleeves (`rock`, `jazz`,
+   * `electronic`) `hiphop` and `rnb` are already dark by design and set this to null.
    */
   darkOverride: string | null;
 };
@@ -287,25 +287,6 @@ function jazzSvg(size: number): string {
     + keys + `</svg>`;
 }
 
-/** Vintage ribbon studio microphone for R&B. */
-function rnbSvg(width: number, height: number): string {
-  const t = THEMES.rnb;
-  const grille = [76, 90, 104, 118, 132, 146, 160]
-    .map((y) => `<line x1="124" y1="${y}" x2="206" y2="${y}" stroke="${t.accent}" stroke-opacity="0.7" stroke-width="3.5" stroke-linecap="round"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 320 360">`
-    + `<g transform="rotate(-14 165 180)">`
-    + `<circle cx="165" cy="130" r="105" fill="${t.accent}" fill-opacity="0.1"/>`
-    + `<circle cx="165" cy="130" r="82" fill="none" stroke="${t.accent}" stroke-opacity="0.3" stroke-width="1.5"/>`
-    + `<rect x="115" y="46" width="100" height="148" rx="50" fill="#2d1b28" stroke="${t.accent}" stroke-width="4"/>`
-    + grille
-    + `<rect x="160" y="48" width="10" height="144" fill="${t.accent}" fill-opacity="0.85"/>`
-    + `<path d="M98,136 L98,154 C98,196 128,224 165,224 C202,224 232,196 232,154 L232,136" fill="none" stroke="${t.ink}" stroke-width="7" stroke-linecap="round"/>`
-    + `<circle cx="98" cy="136" r="8" fill="${t.accent}"/><circle cx="232" cy="136" r="8" fill="${t.accent}"/>`
-    + `<rect x="157" y="224" width="16" height="130" fill="${t.ink}" fill-opacity="0.85"/>`
-    + `<rect x="142" y="238" width="46" height="12" rx="4" fill="${t.accent}"/>`
-    + `</g></svg>`;
-}
-
 /** Engraved violin & musical staff for classical. */
 function classicalSvg(size: number): string {
   const t = THEMES.classical;
@@ -370,7 +351,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
     }
     case 'rock': return { width: px(560), height: px(560), right: px(-130), bottom: px(-175) };
     case 'jazz': return { width: px(510), height: px(510), right: px(-70), bottom: px(-125) };
-    case 'rnb': return { width: px(490), height: px(550), right: px(-95), bottom: px(-195) };
     case 'classical': return { width: px(550), height: px(550), right: px(-135), bottom: px(-175) };
     case 'electronic': return { width: px(640), height: px(640), right: px(-210), bottom: px(-225) };
   }
@@ -382,7 +362,6 @@ export function emblemSvg(genre: SleeveGenre, width: number, height: number, { p
     case 'mixed': return vinylSvg(width, { print, data });
     case 'rock': return guitarSvg(width);
     case 'jazz': return jazzSvg(width);
-    case 'rnb': return rnbSvg(width, height);
     case 'classical': return classicalSvg(width);
     case 'electronic': return electronicSvg(width, data);
   }
@@ -397,7 +376,6 @@ export function emblemHtmlCss(genre: SleeveGenre): string {
     case 'mixed': return 'right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin;';
     case 'rock': return 'right: -10vmin; bottom: -12vmin; width: 54vmin; height: 54vmin;';
     case 'jazz': return 'right: -5vmin; bottom: -8vmin; width: 50vmin; height: 50vmin;';
-    case 'rnb': return 'right: -9vmin; bottom: -15vmin; width: 50vmin; height: 56vmin;';
     case 'classical': return 'right: -12vmin; bottom: -13vmin; width: 56vmin; height: 56vmin;';
     case 'electronic': return 'right: -18vmin; bottom: -18vmin; width: 60vmin; height: 60vmin;';
   }
@@ -422,15 +400,6 @@ export function backdropSvg(genre: SleeveGenre, width: number, height: number): 
       + `<rect x="0" y="0" width="${band}" height="${height}" fill="${t.accent}"/>`
       + `<rect x="${band}" y="0" width="${thin}" height="${height}" fill="${t.scope}" fill-opacity="0.7"/>`
       + `<circle cx="${Math.round(width * 0.91)}" cy="${Math.round(height * 0.12)}" r="${Math.round(width * 0.16)}" fill="${t.scope}" fill-opacity="0.06"/>`
-      + `</svg>`;
-  }
-  if (genre === 'rnb') {
-    const pad = Math.round(Math.min(width, height) * 0.026);
-    const lines = [-0.1, 0.08, 0.26, 0.44, 0.62, 0.8]
-      .map((f) => `<line x1="${Math.round(width * f)}" y1="0" x2="${Math.round(width * (f + 0.34))}" y2="${height}" stroke="${t.accent}" stroke-opacity="0.06" stroke-width="${Math.round(width * 0.045)}"/>`).join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
-      + lines
-      + `<rect x="${pad}" y="${pad}" width="${width - pad * 2}" height="${height - pad * 2}" fill="none" stroke="${t.accent}" stroke-opacity="0.22" stroke-width="1.5"/>`
       + `</svg>`;
   }
   if (genre === 'classical') {

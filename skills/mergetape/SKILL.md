@@ -92,7 +92,7 @@ add Linear").
    "Have a Linear or Jira CSV export for ticket stats (adds 3 cards and names your magnum opus)? Skip by
    default."
 6. **Music genre:** "Which music do you know best: hip-hop (default), R&B, jazz, classical, rock or
-   electronic? It picks the artwork and the artist on your musician card. Hip-hop has the fullest artwork:
+   electronic? It picks the artwork and the artist on your musician card. In hip-hop and R&B
    every card is its own album cover." Skip `--genre` if they don't care; `--genre mixed` is a plain look
    with artists from every genre.
 
