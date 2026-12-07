@@ -8,8 +8,9 @@ export type Node = {
   type: string;
   /** `anim` names how the page animates this element (a `data-anim` attribute); satori ignores it.
    * `hidden` marks a decorative copy and `count` a number that counts up; `shadow` is that number's second ink as CSS: the page
-   * draws it instead of the copy, so the two can't fall out of step. All for the Cover Art page. */
-  props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; anim?: Anim; hidden?: boolean; count?: boolean; shadow?: string; children?: Child[] | Child };
+   * draws it instead of the copy, so the two can't fall out of step. `label` is what a screen
+   * reader says for a piece made of many bits of text. All for the Cover Art page. */
+  props: { style?: Record<string, unknown>; src?: string; width?: number; height?: number; anim?: Anim; hidden?: boolean; count?: boolean; shadow?: string; label?: string; children?: Child[] | Child };
 };
 
 /** The page's motions: bars grow up, fills grow right, bars sweep in, dots pop, rows fade in, stamps slam in. */

@@ -23,7 +23,13 @@ export type JazzKit = {
   /** Flat blocks. `orange` is for blocks; `rust` is the same ink dark enough to read as type on cream. */
   inks: { black: string; cream: string; teal: string; orange: string; rust: string; mustard: string; blue: string };
 };
-export type Kit = RapKit | RnbKit | JazzKit;
+export type RockKit = {
+  genre: 'rock';
+  fonts: FontRole[];
+  /** Two-colour photocopies. `pink` is for paper and blocks; `hot` is the same ink dark enough to read as type on white. */
+  inks: { black: string; white: string; pink: string; hot: string; yellow: string; grey: string };
+};
+export type Kit = RapKit | RnbKit | JazzKit | RockKit;
 
 const RAP: RapKit = {
   genre: 'hiphop', fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
@@ -50,10 +56,15 @@ const JAZZ: JazzKit = {
   inks: { black: '#1a1a1a', cream: '#efe6d2', teal: '#114749', orange: '#e2643b', rust: '#b03a1a', mustard: '#e3a72f', blue: '#1c3f66' },
 };
 
+const ROCK: RockKit = {
+  genre: 'rock', fonts: ['poster', 'marker', 'typed', 'mono'],
+  inks: { black: '#0d0d0d', white: '#f1efe8', pink: '#ff2e88', hot: '#cf1263', yellow: '#f5e50a', grey: '#b9b6ad' },
+};
+
 /** Every kit. The tests draw them all, including one that isn't switched on yet. */
-export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ];
+export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK];
 /** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
-const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ } satisfies Partial<Record<Genre, Kit>>;
+const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK } satisfies Partial<Record<Genre, Kit>>;
 export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
 
 /** The kit a genre is drawn with, or null for the original look. */
