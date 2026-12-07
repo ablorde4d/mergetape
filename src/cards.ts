@@ -68,8 +68,6 @@ export type Visual =
       points: { at: number; label: string; tone?: number }[];
       groups?: { label: string; count: number; tone: number }[];
     }
-  /** Mirrored mastering waveform: positive bars rise above the axis (written), negative bars drop below (deleted). */
-  | { kind: 'waveform'; bars: { add: number; del: number }[]; addLabel: string; delLabel: string; ratioLabel: string }
   /** Radial 24-hour vinyl clock: 24 rays around a spindle, highlighting after-hours or peak hour. */
   | { kind: 'clock'; hours: number[]; accentHours: number[]; peakHour: number; legend: { label: string; tone: 'accent' | 'peak' | 'muted' }[] }
   /** Studio invoice receipt table with optional tilted rubber-stamp punchline. */
@@ -159,34 +157,6 @@ function emblemProfile(s: Shareable): Omit<EmblemData, 'progress'> | undefined {
   const monthly = s.monthly.length === 12 && maxM > 0 ? s.monthly.map((v) => v / maxM) : undefined;
   if (!agentShares.length && !monthly) return undefined;
   return { ...(agentShares.length ? { agentShares } : {}), ...(monthly ? { monthly } : {}) };
-}
-
-/** Mirrored 24-bar mastering waveform from monthly rhythm and written/deleted ratio. */
-function buildWaveform(written: number, deleted: number, monthly: number[]): Extract<Visual, { kind: 'waveform' }> {
-  const hasMonthly = monthly.length === 12 && monthly.some((v) => v > 0);
-  const src = hasMonthly ? monthly : [18, 28, 36, 48, 56, 72, 84, 100, 88, 66, 44, 24];
-  const peak = Math.max(1, ...src);
-  const delRatio = Math.min(1, Math.max(0.16, deleted / Math.max(1, written)));
-  const bars: { add: number; del: number }[] = [];
-  for (let i = 0; i < 24; i++) {
-    const m = Math.floor(i / 2);
-    const next = src[Math.min(11, m + 1)]!;
-    const base = i % 2 === 0 ? src[m]! : (src[m]! + next) / 2;
-    // Slight deterministic stereo texture between half-months so neighbouring bars read like audio peaks.
-    const jitter = i % 2 === 0 ? 1 : 0.84 + ((i * 7) % 5) * 0.04;
-    const add = Math.max(8, Math.min(100, Math.round((base / peak) * 100 * jitter)));
-    const delJitter = 0.78 + ((i * 11) % 6) * 0.08;
-    const del = Math.max(5, Math.min(100, Math.round(add * delRatio * delJitter)));
-    bars.push({ add, del });
-  }
-  const ratio = deleted > 0 ? `${(written / deleted).toFixed(1)} : 1 net ratio` : 'pure additions';
-  return {
-    kind: 'waveform',
-    bars,
-    addLabel: `▲ +${compact(written)} written`,
-    delLabel: `▼ −${compact(deleted)} deleted`,
-    ratioLabel: ratio,
-  };
 }
 
 /** Downsamples a 53×7 weekly grid to a crisp 20×5 poster strip (columns × 5 rows) preserving peak activity. */
@@ -443,7 +413,17 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
     out.push({
       id: 'lines', label: 'LINES ON THE RECORD', command: `$ git log --author=me ${since} --numstat`,
       big: fmt(s.lines.written), caption: `lines written · ${fmt(s.lines.deleted)} deleted`,
-      visual: buildWaveform(s.lines.written, s.lines.deleted, s.monthly),
+      ...(s.lines.written + s.lines.deleted > 0
+        ? {
+            visual: {
+              kind: 'split' as const, unit: 'count' as const,
+              parts: [{ label: 'written', value: s.lines.written }, { label: 'deleted', value: s.lines.deleted, tone: 2 }],
+              ...(s.lines.written > 0 && s.lines.deleted > 0
+                ? { footnote: `${(s.lines.written / s.lines.deleted).toFixed(1)} written for every 1 deleted` }
+                : {}),
+            },
+          }
+        : {}),
       footer: 'lock files, vendored, built and generated files excluded', track: `${plural(s.lines.written, 'line')} written`,
     });
   }
@@ -681,7 +661,6 @@ function draftCards(s: Shareable, opts: CardOptions): Draft[] {
       id: 'musician', label: "THE MUSICIAN YOU'RE MOST LIKE", command: '$ mergetape --match musician',
       big: who(winner.id)!, caption: winner.why,
       flip: true,
-      ghost: s.longestStreak ? String(s.longestStreak.days) : `'${String(s.year).slice(-2)}`,
       lines: [
         { accent: 'archetype', text: archetypeFor(winner.id, genre) },
         ...(runnerUp ? [{ accent: 'with a touch of', text: runnerUp }] : []),

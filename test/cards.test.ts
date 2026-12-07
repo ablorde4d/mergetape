@@ -312,9 +312,6 @@ describe('card copy', () => {
     const goldenClock = c['golden-hour']!.visual!;
     expect(goldenClock.kind).toBe('clock');
     expect(goldenClock.kind === 'clock' && goldenClock.accentHours).toEqual([22]);
-    const wf = c.lines!.visual!;
-    expect(wf.kind).toBe('waveform');
-    expect(wf.kind === 'waveform' && wf.bars).toHaveLength(24);
     const inv = c.spend!.visual!;
     expect(inv.kind).toBe('invoice');
     expect(inv.kind === 'invoice' && inv.stamp).toMatch(/% SAVED BY CACHING$/);
@@ -325,7 +322,7 @@ describe('card copy', () => {
     expect(c.hero!.emblem?.agentShares?.length).toBeGreaterThan(0);
     expect(c.hero!.emblem?.monthly).toHaveLength(12);
     expect(c.musician!.flip).toBe(true);
-    expect(c.musician!.ghost).toBe('42');
+    expect(c.musician!.ghost).toBeUndefined();
     expect(c.orchestra!.visual).toEqual({ kind: 'dots', solid: 9, faded: 22 });
     expect(c['studio-time']!.visual).toEqual({
       kind: 'split', unit: 'hours', parts: [{ label: 'top-level', value: 5400.2 }, { label: 'subagents', value: 9100.7 - 5400.2, faded: true }],
@@ -381,5 +378,29 @@ describe('dailyShare', () => {
     const card = buildCards(filterStats(sensitiveStats(), 'minimal', { showSpend: false }), { displayName: 'Ada', drop: [], cards: 'all' }).find((c) => c.id === 'hours-with')!;
     expect(card.caption).toBe('hours with at least one agent open · about 7 hours of every day');
     expect(card.footer).toBe('overlapping sessions counted once · 1,200 sessions');
+  });
+});
+
+describe('the lines card charts only lines', () => {
+  const lines = (written: number, deleted: number, monthly = sensitiveStats().monthly) =>
+    buildCards(filterStats({ ...sensitiveStats(), lines: { ...sensitiveStats().lines!, written, deleted }, monthly }, 'minimal'), {
+      displayName: 'Ada Example', drop: [], cards: ['lines'],
+    }).find((x) => x.id === 'lines')!;
+
+  it('draws the written and deleted totals, with their ratio', () => {
+    expect(lines(6400, 1000).visual).toEqual({
+      kind: 'split', unit: 'count', parts: [{ label: 'written', value: 6400 }, { label: 'deleted', value: 1000, tone: 2 }],
+      footnote: '6.4 written for every 1 deleted',
+    });
+  });
+
+  it('does not change with commits a month, which say nothing about lines', () => {
+    expect(lines(6400, 1000, Array(12).fill(0)).visual).toEqual(lines(6400, 1000).visual);
+  });
+
+  it('leaves the ratio out when a side is zero, and the chart out when both are', () => {
+    expect(lines(50, 0).visual).not.toHaveProperty('footnote');
+    expect(lines(0, 50).visual).not.toHaveProperty('footnote');
+    expect(lines(0, 0).visual).toBeUndefined();
   });
 });

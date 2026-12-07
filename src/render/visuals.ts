@@ -322,40 +322,6 @@ function timeline(v: Extract<Visual, { kind: 'timeline' }>, box: VisualBox, p: n
   ]);
 }
 
-/** Mirrored mastering waveform: written lines grow upward, deleted lines drop downward. */
-function waveform(v: Extract<Visual, { kind: 'waveform' }>, box: VisualBox, p: number, t: Theme): Node {
-  const legendSize = Math.round(box.text * 0.88);
-  const legendH = Math.round(legendSize * 1.4 + 18);
-  const plotH = Math.max(80, box.height - legendH);
-  const upH = Math.round(plotH * 0.56);
-  const dnH = Math.max(24, plotH - upH - 4);
-  const gap = v.bars.length > 20 ? Math.max(3, Math.round(box.width / 160)) : 6;
-  return col({ width: '100%', height: box.height, justifyContent: 'space-between' }, [
-    col({ width: '100%' }, [
-      row({ width: '100%', height: upH, alignItems: 'flex-end', gap }, v.bars.map((b, i) =>
-        animated('grow', el('div', {
-          display: 'flex', flexGrow: 1, flexBasis: 0, borderRadius: 2,
-          height: Math.max(3, Math.round((b.add / 100) * (upH - 4) * stagger(p, i, v.bars.length))),
-          backgroundColor: b.add >= 85 ? t.shades[4] : t.shades[3],
-        })),
-      )),
-      el('div', { display: 'flex', width: '100%', height: 2, backgroundColor: t.rule }),
-      row({ width: '100%', height: dnH, alignItems: 'flex-start', gap, marginTop: 2 }, v.bars.map((b, i) =>
-        animated('grow-down', el('div', {
-          display: 'flex', flexGrow: 1, flexBasis: 0, borderRadius: 2,
-          height: Math.max(3, Math.round((b.del / 100) * (dnH - 4) * stagger(p, i, v.bars.length))),
-          backgroundColor: t.accent,
-        })),
-      )),
-    ]),
-    row({ width: '100%', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginTop: 12 }, [
-      label(v.addLabel, legendSize, t.shades[4], { fontWeight: 700 }),
-      label(v.ratioLabel, legendSize, t.brown),
-      label(v.delLabel, legendSize, t.accent, { fontWeight: 700 }),
-    ]),
-  ]);
-}
-
 /** Radial 24-hour vinyl clock: 24 rays around a spindle with cardinal labels in bundled mono. */
 function clock(v: Extract<Visual, { kind: 'clock' }>, box: VisualBox, p: number, t: Theme): Node {
   const accentSet = new Set(v.accentHours);
@@ -613,7 +579,6 @@ export function visualNode(v: Visual, box: VisualBox, progress = 1, theme: Theme
     case 'meters': return meters(v, box, progress, theme);
     case 'notes': return notes(v, box, progress, theme);
     case 'timeline': return timeline(v, box, progress, theme);
-    case 'waveform': return waveform(v, box, progress, theme);
     case 'clock': return clock(v, box, progress, theme);
     case 'invoice': return invoice(v, box, progress, theme);
     case 'poster': return poster(v, box, progress, theme);

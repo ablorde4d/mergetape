@@ -129,7 +129,6 @@ function emblemMotionCss(genre: Genre): string {
 const motionCss = (genre: Genre) => `@media (prefers-reduced-motion: no-preference) {
   section.play .big[data-count] { font-variant-numeric: tabular-nums; }
   section.play [data-anim=grow] { transform-origin: bottom; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; }
-  section.play [data-anim=grow-down] { transform-origin: top; animation: grow .7s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=fill] { transform-origin: left; animation: fill .8s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=sweep], section.play .grid { animation: sweep 1s cubic-bezier(.2,.8,.2,1) both; }
   section.play [data-anim=pop] { animation: pop .35s ease-out both; }
