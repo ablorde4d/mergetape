@@ -248,28 +248,6 @@ export function vinylSvg(size: number, { print = false, data }: { print?: boolea
 
 export const vinylDataUri = (size: number) => toDataUri(vinylSvg(size));
 
-/** Engraved violin & musical staff for classical. */
-function classicalSvg(size: number): string {
-  const t = THEMES.classical;
-  const staff = [185, 201, 217, 233, 249]
-    .map((y) => `<line x1="0" y1="${y}" x2="340" y2="${y}" stroke="${t.rule}" stroke-width="1.5"/>`).join('');
-  const strings = [193, 201, 209, 217]
-    .map((x) => `<line x1="${x}" y1="15" x2="${x}" y2="290" stroke="${t.ink}" stroke-opacity="0.4" stroke-width="1.2"/>`).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 340 340">`
-    + staff
-    + `<g transform="rotate(-18 205 185)">`
-    + `<path d="M205,40 C248,40 270,74 260,114 C254,136 242,146 246,164 C252,184 282,194 284,238 C286,288 250,318 205,318 C160,318 124,288 126,238 C128,194 158,184 164,164 C168,146 156,136 150,114 C140,74 162,40 205,40 Z" fill="${t.accent}" fill-opacity="0.14" stroke="${t.accent}" stroke-width="3.5"/>`
-    + `<path d="M205,52 C240,52 258,80 250,114 C244,136 232,148 236,166 C242,186 270,196 272,238 C274,280 242,306 205,306 C168,306 136,280 138,238 C140,196 168,186 174,166 C178,148 166,136 160,114 C152,80 170,52 205,52 Z" fill="none" stroke="${t.accent}" stroke-opacity="0.45" stroke-width="1.5"/>`
-    + `<path d="M174,174 C166,188 164,216 156,232" fill="none" stroke="${t.ink}" stroke-width="4" stroke-linecap="round"/>`
-    + `<circle cx="176" cy="172" r="5" fill="${t.ink}"/><circle cx="154" cy="234" r="5" fill="${t.ink}"/>`
-    + `<path d="M236,174 C244,188 246,216 254,232" fill="none" stroke="${t.ink}" stroke-width="4" stroke-linecap="round"/>`
-    + `<circle cx="234" cy="172" r="5" fill="${t.ink}"/><circle cx="256" cy="234" r="5" fill="${t.ink}"/>`
-    + `<rect x="184" y="198" width="42" height="7" rx="2" fill="${t.ink}"/>`
-    + strings
-    + `<polygon points="190,262 220,262 212,312 198,312" fill="${t.ink}"/>`
-    + `</g></svg>`;
-}
-
 /** Strobe dial, oscilloscope waveform & 808 step LEDs for electronic. */
 function electronicSvg(size: number, data?: EmblemData): string {
   const t = THEMES.electronic;
@@ -310,7 +288,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
       const disc = story ? 900 : 760;
       return { width: disc, height: disc, right: -disc * 0.42, bottom: -disc * 0.42 };
     }
-    case 'classical': return { width: px(550), height: px(550), right: px(-135), bottom: px(-175) };
     case 'electronic': return { width: px(640), height: px(640), right: px(-210), bottom: px(-225) };
   }
 }
@@ -319,7 +296,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
 export function emblemSvg(genre: SleeveGenre, width: number, height: number, { print = false, data }: { print?: boolean; data?: EmblemData } = {}): string {
   switch (genre) {
     case 'mixed': return vinylSvg(width, { print, data });
-    case 'classical': return classicalSvg(width);
     case 'electronic': return electronicSvg(width, data);
   }
 }
@@ -331,7 +307,6 @@ export const emblemDataUri = (genre: SleeveGenre, width: number, height: number,
 export function emblemHtmlCss(genre: SleeveGenre): string {
   switch (genre) {
     case 'mixed': return 'right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin;';
-    case 'classical': return 'right: -12vmin; bottom: -13vmin; width: 56vmin; height: 56vmin;';
     case 'electronic': return 'right: -18vmin; bottom: -18vmin; width: 60vmin; height: 60vmin;';
   }
 }
@@ -340,14 +315,6 @@ export function emblemHtmlCss(genre: SleeveGenre): string {
 export function backdropSvg(genre: SleeveGenre, width: number, height: number): string | null {
   const t = THEMES[genre];
   if (genre === 'mixed') return null;
-  if (genre === 'classical') {
-    const p1 = Math.round(Math.min(width, height) * 0.022);
-    const p2 = p1 + 8;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
-      + `<rect x="${p1}" y="${p1}" width="${width - p1 * 2}" height="${height - p1 * 2}" fill="none" stroke="${t.rule}" stroke-width="2"/>`
-      + `<rect x="${p2}" y="${p2}" width="${width - p2 * 2}" height="${height - p2 * 2}" fill="none" stroke="${t.rule}" stroke-opacity="0.55" stroke-width="1.2"/>`
-      + `</svg>`;
-  }
   if (genre === 'electronic') {
     const step = 72;
     const grid: string[] = [];
