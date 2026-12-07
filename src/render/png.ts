@@ -8,7 +8,7 @@ import { asSleeve, kitFor, type Kit } from './coverArt/kit.js';
 import { artboard, coverScene, dividerScene, sceneFor, type Scene } from './coverArt/scenes.js';
 import { assetUrl, FAMILY, FONT_FILE } from './coverArt/type.js';
 import { col, el, row, type Child, type Node } from './nodes.js';
-import { backdropDataUri, badgeColors, emblemDataUri, emblemPlacement, flipTheme, SIDE_TITLES, themeFor, type Theme } from './theme.js';
+import { badgeColors, emblemDataUri, emblemPlacement, flipTheme, SIDE_TITLES, themeFor, type Theme } from './theme.js';
 import { stagger, visualNode } from './visuals.js';
 
 export type PngSize = 'square' | 'story';
@@ -154,7 +154,6 @@ export async function renderPng(card: Card, size: PngSize, progress = 1, genre: 
   const vinyl = card.id === 'hero' || card.id === 'back-cover';
   const disc = story ? 900 : 760;
   const emblem = vinyl ? emblemPlacement(sleeve, story) : null;
-  const backdrop = card.flip ? null : backdropDataUri(sleeve, width, height);
   // The chart stays clear of the corner emblem in the bottom-right corner.
   const visualWidth = vinyl ? Math.round(inner * 0.6) : inner;
   const shown = lines.slice(0, maxLines);
@@ -218,7 +217,6 @@ export async function renderPng(card: Card, size: PngSize, progress = 1, genre: 
     'div',
     { width, height, display: 'flex', flexDirection: 'column', padding: k.pad, backgroundColor: t.paper, color: t.ink, position: 'relative', overflow: 'hidden', fontFamily: SERIF },
     [
-      ...(backdrop ? [{ type: 'img', props: { src: backdrop, width, height, style: { position: 'absolute', left: 0, top: 0 } } } as Node] : []),
       ...flipFrame,
       ...ghostNode,
       ...(emblem ? [{ type: 'img', props: { src: emblemDataUri(sleeve, emblem.width, emblem.height, emblemData), width: emblem.width, height: emblem.height, style: { position: 'absolute', right: emblem.right, bottom: emblem.bottom } } } as Node] : []),
@@ -280,7 +278,6 @@ export async function renderCoverPng(cards: Card[], meta: { displayName: string;
   const disc = 900;
   const emblem = emblemPlacement(sleeve, true);
   const emblemData = cards.find((c) => c.emblem)?.emblem;
-  const backdrop = backdropDataUri(sleeve, width, height);
   const title = `MERGETAPE '${String(meta.year).slice(-2)}`;
   const cat = `CAT. MT-${String(meta.year).slice(-2)}-${t.catalogCode}`;
   const feat = cards.find((c) => c.id === 'credits')?.caption ?? 'feat. your agents';
@@ -292,7 +289,6 @@ export async function renderCoverPng(cards: Card[], meta: { displayName: string;
     'div',
     { width, height, display: 'flex', flexDirection: 'column', padding: k.pad, backgroundColor: t.paper, color: t.ink, position: 'relative', overflow: 'hidden', fontFamily: SERIF },
     [
-      ...(backdrop ? [{ type: 'img', props: { src: backdrop, width, height, style: { position: 'absolute', left: 0, top: 0 } } } as Node] : []),
       { type: 'img', props: { src: emblemDataUri(sleeve, emblem.width, emblem.height, emblemData), width: emblem.width, height: emblem.height, style: { position: 'absolute', right: emblem.right, bottom: emblem.bottom } } } as Node,
       row({ justifyContent: 'space-between', borderBottom: `2px solid ${t.rule}`, paddingBottom: 14, fontFamily: MONO, fontSize: k.label, letterSpacing: 3, color: t.brown }, [
         el('span', {}, 'MERGETAPE'),

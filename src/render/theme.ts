@@ -248,35 +248,6 @@ export function vinylSvg(size: number, { print = false, data }: { print?: boolea
 
 export const vinylDataUri = (size: number) => toDataUri(vinylSvg(size));
 
-/** Strobe dial, oscilloscope waveform & 808 step LEDs for electronic. */
-function electronicSvg(size: number, data?: EmblemData): string {
-  const t = THEMES.electronic;
-  const rot = data?.progress !== undefined && data.progress < 1 ? Math.round(data.progress * 90) : 0;
-  const dots: string[] = [];
-  for (let a = 0; a < 360; a += 15) {
-    const rad = (a * Math.PI) / 180;
-    const major = a % 45 === 0;
-    dots.push(
-      `<circle cx="${(200 + Math.cos(rad) * 148).toFixed(1)}" cy="${(200 + Math.sin(rad) * 148).toFixed(1)}" `
-      + `r="${major ? 4 : 2}" fill="${major ? t.accent : t.brown}" fill-opacity="${major ? 0.9 : 0.45}"/>`,
-    );
-  }
-  const monthly = data?.monthly?.length === 12 && data.monthly.some((v) => v > 0) ? data.monthly : null;
-  const stepColors = [t.accent, t.blue, t.scope, t.rule];
-  const steps = [0, 1, 2, 3].map((i) => {
-    const avg = monthly ? (monthly[i * 3]! + monthly[i * 3 + 1]! + monthly[i * 3 + 2]!) / 3 : 0.5;
-    const h = Math.max(6, Math.round(8 + avg * 10));
-    return `<rect x="${134 + i * 35}" y="${306 - h}" width="26" height="${h}" rx="3" fill="${stepColors[i]}"/>`;
-  }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 400 400">`
-    + `<circle cx="200" cy="200" r="176" fill="#131b26" stroke="${t.rule}" stroke-width="2"/>`
-    + `<g class="strobe"${rot ? ` transform="rotate(${rot} 200 200)"` : ''}><circle cx="200" cy="200" r="126" fill="none" stroke="${t.accent}" stroke-opacity="0.28" stroke-width="1.5" stroke-dasharray="6 6"/>${dots.join('')}</g>`
-    + `<circle cx="200" cy="200" r="88" fill="#0b1017" stroke="${t.accent}" stroke-width="2.5"/>`
-    + `<path d="M122,200 C138,144 156,144 172,200 C188,256 206,256 222,200 C238,144 256,144 278,200" fill="none" stroke="${t.accent}" stroke-width="4" stroke-linecap="round"/>`
-    + `<path d="M122,200 C142,172 162,228 182,200 C202,172 222,228 242,200 C258,178 268,200 278,200" fill="none" stroke="${t.scope}" stroke-opacity="0.7" stroke-width="2.2" stroke-linecap="round"/>`
-    + steps + `</svg>`;
-}
-
 export type EmblemPlacement = { width: number; height: number; right: number; bottom: number };
 
 /** Corner emblem geometry for PNG cards (square 1080×1080 and story 1080×1920), keeping clear of the footer. */
@@ -288,7 +259,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
       const disc = story ? 900 : 760;
       return { width: disc, height: disc, right: -disc * 0.42, bottom: -disc * 0.42 };
     }
-    case 'electronic': return { width: px(640), height: px(640), right: px(-210), bottom: px(-225) };
   }
 }
 
@@ -296,7 +266,6 @@ export function emblemPlacement(genre: SleeveGenre, story: boolean): EmblemPlace
 export function emblemSvg(genre: SleeveGenre, width: number, height: number, { print = false, data }: { print?: boolean; data?: EmblemData } = {}): string {
   switch (genre) {
     case 'mixed': return vinylSvg(width, { print, data });
-    case 'electronic': return electronicSvg(width, data);
   }
 }
 
@@ -307,32 +276,5 @@ export const emblemDataUri = (genre: SleeveGenre, width: number, height: number,
 export function emblemHtmlCss(genre: SleeveGenre): string {
   switch (genre) {
     case 'mixed': return 'right: -22vmin; bottom: -22vmin; width: 60vmin; height: 60vmin;';
-    case 'electronic': return 'right: -18vmin; bottom: -18vmin; width: 60vmin; height: 60vmin;';
   }
 }
-
-/** Subtle full-bleed sleeve backdrop SVG per genre; null for `mixed`. */
-export function backdropSvg(genre: SleeveGenre, width: number, height: number): string | null {
-  const t = THEMES[genre];
-  if (genre === 'mixed') return null;
-  if (genre === 'electronic') {
-    const step = 72;
-    const grid: string[] = [];
-    for (let x = 48; x < width; x += step) {
-      for (let y = 48; y < height; y += step) {
-        grid.push(`<circle cx="${x}" cy="${y}" r="1.6" fill="${t.rule}" fill-opacity="0.4"/>`);
-      }
-    }
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">`
-      + grid.join('')
-      + `<rect x="0" y="0" width="${width}" height="7" fill="${t.accent}"/>`
-      + `<rect x="0" y="7" width="${Math.round(width * 0.3)}" height="3" fill="${t.scope}"/>`
-      + `</svg>`;
-  }
-  return null;
-}
-
-export const backdropDataUri = (genre: SleeveGenre, width: number, height: number): string | null => {
-  const svg = backdropSvg(genre, width, height);
-  return svg ? toDataUri(svg) : null;
-};

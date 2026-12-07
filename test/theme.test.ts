@@ -4,7 +4,7 @@ import { GENRES, type Genre } from '../src/genres.js';
 import { kitFor, type SleeveGenre } from '../src/render/coverArt/kit.js';
 import { renderHtml } from '../src/render/html.js';
 import { renderCoverPng, renderPng } from '../src/render/png.js';
-import { backdropSvg, badgeColors, emblemPlacement, emblemSvg, flipTheme, themeFor, THEMES, type EmblemData } from '../src/render/theme.js';
+import { badgeColors, emblemPlacement, emblemSvg, flipTheme, themeFor, THEMES, type EmblemData } from '../src/render/theme.js';
 import { filterStats } from '../src/share.js';
 import { sensitiveStats } from './fixtures/stats.js';
 
@@ -41,7 +41,7 @@ const sampleDeck: Card[] = [
   },
 ];
 
-/** Rap is drawn as album covers (coverArt.test.ts); these are the genres with a themed sleeve. */
+/** Genres with a kit are drawn as album covers (coverArt.test.ts). This is what's left: the plain liner-notes look. */
 const SLEEVES = GENRES.filter((g): g is SleeveGenre => kitFor(g) === null);
 
 describe('genre themes', () => {
@@ -59,16 +59,11 @@ describe('genre themes', () => {
         // Embedded data-URI SVGs must not use <text>, since resvg has no bundled fonts there.
         expect(svg).not.toContain('<text');
       }
-      const bg = backdropSvg(genre, 1080, 1080);
-      if (genre === 'mixed') expect(bg).toBeNull();
-      else expect(bg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
     }
   });
 
-  it('applies each genre palette, emblem, backdrop and dark-mode policy in renderHtml', () => {
-    const darkGenres: Genre[] = ['electronic'];
-    const lightGenres: Genre[] = ['mixed'];
-
+  it('applies each genre palette, emblem and dark-mode policy in renderHtml', () => {
+    expect(SLEEVES).toEqual(['mixed']);
     for (const genre of SLEEVES) {
       const t = themeFor(genre);
       const html = renderHtml(sampleDeck, { displayName: 'Ada Example', year: 2026, genre });
@@ -81,23 +76,14 @@ describe('genre themes', () => {
       const viz = /<div class="viz"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<footer>/.exec(html)?.[1] ?? '';
       expect(viz).toContain('var(--accent)');
       expect(viz).not.toMatch(/#[0-9a-f]{6}/i);
-      if (genre === 'mixed') expect(html).not.toContain('class="backdrop"');
-      else expect(html).toContain('class="backdrop"');
-      if (darkGenres.includes(genre)) expect(html).not.toContain('prefers-color-scheme: dark');
-      if (lightGenres.includes(genre)) expect(html).toContain('prefers-color-scheme: dark');
+      expect(html).toContain('prefers-color-scheme: dark');
     }
-
-    // Genre-specific emblem animations inside prefers-reduced-motion: no-preference.
-    expect(renderHtml(sampleDeck, { displayName: 'Ada', year: 2026, genre: 'electronic' })).toContain('section.on .vinyl .strobe');
   });
 
-  it('renders distinct valid PNGs and covers for every genre', async () => {
+  it('renders valid PNGs and covers', async () => {
     const deck = buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop: [], cards: ['hero', 'credits'] });
     const hero = deck.find((c) => c.id === 'hero')!;
     const credits = deck.find((c) => c.id === 'credits')!;
-    const mixedHero = await renderPng(hero, 'square', 1, 'mixed');
-    const mixedCredits = await renderPng(credits, 'square', 1, 'mixed');
-    const mixedCover = await renderCoverPng(deck, { displayName: 'Ada Example', year: 2026, genre: 'mixed' });
 
     for (const genre of SLEEVES) {
       const sq = await renderPng(hero, 'square', 1, genre);
@@ -108,18 +94,12 @@ describe('genre themes', () => {
       expect(size(sq)).toEqual({ width: 1080, height: 1080 });
       expect(size(st)).toEqual({ width: 1080, height: 1920 });
       expect(size(cov)).toEqual({ width: 1080, height: 1920 });
-      if (genre !== 'mixed') {
-        expect(sq.equals(mixedHero)).toBe(false);
-        expect(cr.equals(mixedCredits)).toBe(false);
-        expect(cov.equals(mixedCover)).toBe(false);
-      }
     }
   });
 
-  it('generative emblems reflect agent shares, monthly EQ and MP4 rotation without <text>', () => {
+  it('generative emblems reflect agent shares and MP4 rotation without <text>', () => {
     const agentShares = [0.85, 0.1, 0.05];
-    const monthly = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 0.8, 0.5];
-    for (const [genre, data] of [['mixed', { agentShares }], ['electronic', { monthly }]] as const) {
+    for (const [genre, data] of [['mixed', { agentShares }]] as const) {
       const base = emblemSvg(genre, 600, 600);
       const personalised = emblemSvg(genre, 600, 600, { data: { ...data } as EmblemData });
       const rotating = emblemSvg(genre, 600, 600, { data: { ...data, progress: 0.5 } as EmblemData });

@@ -3,6 +3,7 @@ import type { Node } from '../nodes.js';
 import { ARTBOARD, COMMAND, dataOf, footer, header, MONTH_NAMES, n, PAD, TRACK, WIDTH, type DataOf, type Format, type Scene, type SceneInput } from './frame.js';
 import { box, cone, fitGraffiti, glow, graffiti, MIN_TEXT, offsetText, paragraph, rim, sticker, text, vinyl, withAnim } from './parts.js';
 import { CLASSICAL_SCENES, classicalCover, classicalDivider } from './classical/index.js';
+import { ELECTRONIC_SCENES, electronicCover, electronicDivider } from './electronic/index.js';
 import type { Kit, RapKit } from './kit.js';
 import { inMotion } from './motion.js';
 import { JAZZ_SCENES, jazzCover, jazzDivider } from './jazz/index.js';
@@ -263,6 +264,7 @@ const LOOKS: { [G in Kit['genre']]: Look<Extract<Kit, { genre: G }>> } = {
   jazz: { cards: JAZZ_SCENES, cover: jazzCover, divider: jazzDivider },
   rock: { cards: ROCK_SCENES, cover: rockCover, divider: rockDivider },
   classical: { cards: CLASSICAL_SCENES, cover: classicalCover, divider: classicalDivider },
+  electronic: { cards: ELECTRONIC_SCENES, cover: electronicCover, divider: electronicDivider },
 };
 // A kit's look takes that kit: TypeScript can't follow the pair through the lookup.
 const lookOf = (kit: Kit) => LOOKS[kit.genre] as unknown as Look<Kit>;
