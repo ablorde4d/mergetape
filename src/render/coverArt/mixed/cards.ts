@@ -187,8 +187,8 @@ function whenYouPeak(card: Card, input: MixedInput): Scene {
         const d0 = Math.min(area.width, area.height);
         return pressing(d0, area.x + (area.width - d0) / 2, area.y + (area.height - d0) / 2, input.kit, card.big.toUpperCase(), 'peak');
       }
-      const topPad = story ? 76 : 52;
-      const tickH = 38;
+      const topPad = story ? 80 : 58;
+      const tickH = 42;
       const chartY = area.y + topPad;
       const chartH = Math.max(50, area.height - topPad - tickH);
       const gap = 8;
@@ -201,19 +201,21 @@ function whenYouPeak(card: Card, input: MixedInput): Scene {
       });
       const peakCx = area.x + d.hour * (barW + gap) + barW / 2;
       const peakBarH = scaled(d.hourly[d.hour] ?? peak, peak, chartH, input.progress);
-      // Generous SVG viewport around the tilted ellipse so its strokes are never clipped at the sides.
-      const rx = Math.max(barW * 0.9, 28);
-      const ry = peakBarH / 2 + 16;
-      const swayPad = Math.ceil(ry * Math.sin((3 * Math.PI) / 180)) + 12;
+      // Keep the oval clear of `peak!` above and the clock ticks below.
+      const rx = Math.max(barW * 0.85, 26);
+      const ovalTop = chartY + chartH - peakBarH - 6;
+      const ovalBot = chartY + chartH + 2;
+      const ry = Math.max(20, (ovalBot - ovalTop) / 2);
+      const swayPad = Math.ceil(ry * Math.sin((3 * Math.PI) / 180)) + 10;
       const svgW = Math.ceil((rx + swayPad) * 2);
-      const svgH = Math.ceil((ry + 12) * 2);
-      const ovalCy = chartY + chartH - peakBarH / 2;
+      const svgH = Math.ceil((ry + 6) * 2);
+      const ovalCy = (ovalTop + ovalBot) / 2;
       const circleSvg = drawing(
         { x: peakCx - svgW / 2, y: ovalCy - svgH / 2, width: svgW, height: svgH },
         `<ellipse cx="${r1(svgW / 2)}" cy="${r1(svgH / 2)}" rx="${r1(rx)}" ry="${r1(ry)}" fill="none" stroke="${inks.pen}" stroke-width="5" transform="rotate(3 ${r1(svgW / 2)} ${r1(svgH / 2)})"/>`,
       );
       const noteX = Math.max(area.x + 64, Math.min(area.x + area.width - 64, peakCx));
-      const peakTag = handLine('peak!', story ? 50 : 34, noteX, area.y, 160, inks.pen, { tilt: -7, align: 'center', anim: 'fade' });
+      const peakTag = handLine('peak!', story ? 48 : 32, noteX, area.y, 160, inks.pen, { tilt: -6, align: 'center', anim: 'fade' });
       const ticks: [number, string][] = [[0, '12A'], [6, '6A'], [12, '12P'], [18, '6P'], [23, '11P']];
       return [
         ...comeOn({ x: area.x, y: chartY, width: area.width, height: chartH }, bars, { layers: 4 }),
@@ -223,7 +225,7 @@ function whenYouPeak(card: Card, input: MixedInput): Scene {
         ...ticks.flatMap(([h, t]) => {
           const tx = area.x + h * (barW + gap) + (h === 0 ? 0 : h === 23 ? barW : barW / 2);
           const align = h === 0 ? 'left' : h === 23 ? 'right' : 'center';
-          return set(t, 'courier', MIN_TEXT, tx, chartY + chartH + 12, inks.ink, align).nodes;
+          return set(t, 'courier', MIN_TEXT, tx, chartY + chartH + 16, inks.ink, align).nodes;
         }),
       ];
     },
@@ -498,7 +500,7 @@ function recuts(card: Card, input: MixedInput): Scene {
     label: d.count === 1 ? 'change undone' : 'changes undone',
     said: 'Back to the last good master.',
     note: `reverts: ${card.footer}`,
-    stamp: { top: 'RE-CUT', sub: 'BACK TO MASTER', turn: -8 },
+    stamp: { top: 'RE-CUT', sub: 'UNDO CUT', turn: -3.5 },
     art: (area) => {
       const reelD = Math.min(area.height * 0.82, area.width * 0.42, story ? 360 : 210);
       const cy = area.y + area.height / 2;
@@ -581,11 +583,13 @@ function packingSlip(card: Card, input: MixedInput): Scene {
         { x: area.x, y, width: area.width, height: h },
         `<rect x="1.5" y="1.5" width="${r1(area.width - 3)}" height="${r1(h - 3)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="3"/><line x1="24" y1="${r1(h * 0.34)}" x2="${r1(area.width - 24)}" y2="${r1(h * 0.34)}" stroke="${inks.rule}" stroke-width="2" stroke-dasharray="8 6"/>`,
       );
-      const stamp = rubberStamp('SHIPPED', `${card.place!.year} RUN`, area.x + area.width - 260, y + 18, input.kit, { turn: -7, topSize: 36, maxW: 236, progress: input.progress });
+      const stamp = rubberStamp('SHIPPED', `${card.place!.year} RUN`, area.x + area.width - 260, y + 14, input.kit, { turn: -3.5, topSize: 36, maxW: 236, progress: input.progress });
+      const itemsText = `${n(d.completed)} ${d.completed === 1 ? 'ITEM' : 'ITEMS'} CLEARED`;
+      const itemsSize = Math.max(MIN_TEXT, fitType(itemsText, 'wide', area.width - 310, story ? 36 : 26));
       return [
         withAnim(slipSvg, 'fade'),
         ...set(`PACKING SLIP · #${card.hash.toUpperCase()}`, 'courier', MIN_TEXT, area.x + 28, y + 28, inks.ink).nodes,
-        ...set(`${n(d.completed)} ${d.completed === 1 ? 'ITEM' : 'ITEMS'} CLEARED`, 'wide', story ? 36 : 26, area.x + 28, y + h * 0.42, inks.ink).nodes,
+        ...set(cutType(itemsText, 'wide', itemsSize, area.width - 310), 'wide', itemsSize, area.x + 28, y + h * 0.42, inks.ink).nodes,
         withLoop(barcode(card.hash, area.x + 28, y + h * 0.66, area.width - 56, h * 0.22, inks.ink), 'shimmer'),
         ...stamp.nodes,
       ];
@@ -678,7 +682,7 @@ function testListen(card: Card, input: MixedInput): Scene {
     key: d.given === 0 ? null : f.each === 1 ? 'a check a pull request' : `a check for every ${f.each} pull requests`,
     art: (area) => {
       if (!d.given) {
-        const stamp = rubberStamp('QC CHECK', 'TEST PRESSING', area.x + (area.width - 340) / 2, area.y + (area.height - 130) / 2, input.kit, { turn: -6, topSize: 44, maxW: 340, progress: input.progress });
+        const stamp = rubberStamp('QC CHECK', 'TEST PRESSING', area.x + (area.width - 340) / 2, area.y + (area.height - 140) / 2, input.kit, { turn: -3, topSize: 44, maxW: 340, progress: input.progress });
         return [drawing(area, `<rect x="1.5" y="1.5" width="${r1(area.width - 3)}" height="${r1(area.height - 3)}" fill="${inks.paper}" stroke="${inks.rule}" stroke-width="3"/>`), ...stamp.nodes];
       }
       const count = Math.ceil(d.given / f.each);
@@ -1138,7 +1142,7 @@ function tracklist(card: Card, input: MixedInput): Scene {
     big: null,
     said: `That's the pressing, ${card.place!.year}. Now cut your own.`,
     note: 'all commits reserved',
-    stamp: { top: 'END OF SIDE', sub: `${d.tracks.length} TRACKS`, turn: -7 },
+    stamp: { top: 'END OF SIDE', sub: `${d.tracks.length} TRACKS`, turn: -3.5 },
     art: (area) => {
       const slot = Math.min(130, area.height / Math.max(1, d.tracks.length));
       const top = area.y + (area.height - slot * d.tracks.length) / 2;

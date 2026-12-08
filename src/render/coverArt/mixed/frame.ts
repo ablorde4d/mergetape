@@ -55,7 +55,7 @@ export function handLine(value: string, maxSize: number, x: number, y: number, m
 export function stampedBig(value: string, maxSize: number, x: number, y: number, maxW: number, kit: MixedKit, o: { count?: boolean; progress?: number; align?: TextOptions['align'] } = {}): Placed {
   const size = Math.max(MIN_TEXT, fitType(value, 'mega', maxW - 14, maxSize));
   const shown = cutType(value, 'mega', size, maxW - 14);
-  return offsetText(shown, size, x, y, { color: kit.inks.ink, under: kit.inks.stamp, role: 'mega', count: o.count, progress: o.progress, align: o.align });
+  return offsetText(shown, size, x, y, { color: kit.inks.ink, under: kit.inks.shadow, role: 'mega', count: o.count, progress: o.progress, align: o.align });
 }
 
 /** A rectangular rubber stamp (e.g. TEST PRESSING / NOT FOR SALE), opaque-backed so contrast stays true over vinyl edges. */
@@ -63,16 +63,20 @@ export function rubberStamp(top: string, sub: string | null, x: number, y: numbe
   const { inks } = kit;
   const p = Math.max(0, Math.min(1, ((o.progress ?? 1) - 0.35) / 0.65));
   const maxW = o.maxW ?? 440;
-  const [px, py, border] = [20, 12, 5];
+  const [px, border] = [26, 4];
   const innerMax = maxW - (px + border) * 2;
   const topSize = Math.max(MIN_TEXT, fitType(top, 'mega', innerMax, o.topSize ?? 46));
   const topText = cutType(top, 'mega', topSize, innerMax);
   const subSize = MIN_TEXT;
   const subText = sub ? cutType(sub, 'courier', subSize, innerMax) : null;
-  const w = Math.max(textWidth(topText, 'mega', topSize), subText ? textWidth(subText, 'courier', subSize) : 0) + (px + border) * 2;
+  const textW = Math.max(textWidth(topText, 'mega', topSize), subText ? textWidth(subText, 'courier', subSize) : 0);
   const topH = inkHeight(topText, 'mega', topSize);
   const subH = subText ? inkHeight(subText, 'courier', subSize) : 0;
   const gap = subText ? 8 : 0;
+  // Vertical clearance ensures the upright bounding box of the tilted text stays inside the solid sleeve interior even while swaying.
+  const sweep = (Math.abs(o.turn) + 3) * (Math.PI / 180);
+  const py = Math.max(16, Math.ceil(textW * Math.tan(sweep)) + 6);
+  const w = textW + (px + border) * 2;
   const h = topH + gap + subH + (py + border) * 2;
   const { outerW, outerH } = turnedSize(w, h, o.turn);
   if (p <= 0) return { nodes: [], x, y, width: outerW, bottom: y + outerH };

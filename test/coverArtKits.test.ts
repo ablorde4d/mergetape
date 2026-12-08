@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_KITS, type Kit } from '../src/render/coverArt/kit.js';
+import { ALL_KITS, kitFor, MIXED, MIXED_BLACK, type Kit } from '../src/render/coverArt/kit.js';
 import { inMotion } from '../src/render/coverArt/motion.js';
-import { coverScene, dividerScene, sceneFor, type Format, type Scene } from '../src/render/coverArt/scenes.js';
+import { coverScene, dividerScene, sceneFor, scenesIn, type Format, type Scene } from '../src/render/coverArt/scenes.js';
 import type { Node } from '../src/render/nodes.js';
 import { drawScene } from '../src/render/png.js';
 import type { YearStats } from '../src/stats.js';
@@ -28,12 +28,19 @@ const KEYS: Partial<Record<Kit['genre'], Record<string, string>>> = {
     'b-sides': 'a ball of paper a pull request', cycle: 'out of 28', 'bug-feature': 'as big as its count', reviews: 'a guitar pick for every 20 pull requests', orchestra: 'the peak with subagents', 'hours-with': 'the hours of your average day', 'studio-time': 'tape right across = a year of hours',
     factory: 'the taller the poster', discography: 'Claude 2', 'band-roles': '% of sessions', 'magnum-opus': 'commits + agent sessions, week by week',
   },
+  mixed: {
+    hero: 'a bar a month', credits: 'would be every commit', 'biggest-day': 'a bar a day', 'golden-hour': 'a bar an hour', 'night-owl': 'red is midnight to 5 AM', streak: 'a punch a day', genre: 'all your changes', projects: 'a sleeve a project', lines: 'on one scale',
+    'b-sides': 'a label a pull request', cycle: 'a square a day', 'bug-feature': 'as big as its count', reviews: 'a check for every 20 pull requests', orchestra: 'the peak with subagents', 'hours-with': 'a slot an hour', 'studio-time': 'one full reel box = a year of hours',
+    factory: 'the wider the band', discography: 'Claude 2', 'band-roles': '% of sessions', 'magnum-opus': 'commits + agent sessions, week by week',
+  },
 };
 const s = sensitiveStats();
 const t = s.tickets!;
 const ratio = (v: number[]) => v.map((x) => Number((x / Math.max(...v)).toFixed(2)));
+const kitName = (k: Kit) => ('edition' in k ? `${k.genre}-${k.edition}` : k.genre);
 
-describe.each(ALL_KITS.filter((k) => KEYS[k.genre]).map((k) => [k.genre, k] as const))('%s', (genre, kit) => {
+describe.each(ALL_KITS.filter((k) => KEYS[k.genre]).map((k) => [kitName(k), k] as const))('%s', (_name, kit) => {
+  const { genre } = kit;
   const draw = (id: string, over: Partial<YearStats> = {}, format: Format = 'story', progress = 1) => sceneFor(deck(over, 'Ada Example', true, 'full').find((c) => c.id === id)!, { format, kit, progress });
   const say = (id: string, over: Partial<YearStats> = {}, format: Format = 'story') => wordsOf(draw(id, over, format)).join(' ').toLowerCase();
   const cover = (over: Partial<YearStats> = {}, without: string[] = [], progress = 1) => coverScene(deck(over).filter((c) => !without.includes(c.id)), { displayName: 'Ada', year: 2026 }, { kit, progress });
@@ -167,5 +174,20 @@ describe.each(ALL_KITS.filter((k) => KEYS[k.genre]).map((k) => [k.genre, k] as c
     const inks = new Set<unknown>(Object.values(kit.inks));
     const walk = (id: string) => (x: Node): void => { if (x.props.style?.color !== undefined && !x.props.hidden) expect(inks.has(x.props.style.color), `${id} ${String(x.props.style.color)}`).toBe(true); if (Array.isArray(x.props.children)) (x.props.children as Node[]).forEach(walk(id)); };
     for (const format of ['story', 'square'] as const) for (const [id, scene] of scenesOf(kit, deck({}, 'Ada Example', true, 'full'), format, 'Ada Example')) scene.nodes.forEach(walk(id));
+  });
+});
+
+describe('mixed edition checks', () => {
+  it('draws every card id electronic draws, uses real commit-kind shares on the cover, and leaves --genre mixed on the sleeve look', () => {
+    const electronic = ALL_KITS.find((k) => k.genre === 'electronic')!;
+    expect(kitFor('mixed')).toBeNull();
+    for (const kit of [MIXED, MIXED_BLACK]) {
+      expect([...scenesIn(kit)].sort()).toEqual([...scenesIn(electronic)].sort());
+      const withGenre = wordsOf(coverScene(deck({}, 'Ada Example', true, 'full'), { displayName: 'Ada Example', year: 2026 }, { kit, progress: 1 })).join(' ');
+      expect(withGenre).toContain('COMMIT MIX');
+      expect(withGenre).toContain('OTHER');
+      const withoutGenre = wordsOf(coverScene(deck({}, 'Ada Example', true, 'full').filter((c) => c.id !== 'genre'), { displayName: 'Ada Example', year: 2026 }, { kit, progress: 1 })).join(' ');
+      expect(withoutGenre).not.toContain('COMMIT MIX');
+    }
   });
 });

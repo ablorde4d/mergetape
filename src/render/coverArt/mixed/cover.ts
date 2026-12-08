@@ -47,12 +47,12 @@ export function mixedCover(cards: Card[], meta: { displayName: string; year: num
   const topStamp = rubberStamp(
     kit.edition === 'white' ? 'TEST PRESSING' : 'PROMO ONLY',
     'NOT FOR SALE',
-    622,
-    220,
+    636,
+    218,
     kit,
-    { turn: -11, topSize: 42, maxW: 386, progress },
+    { turn: -4, topSize: 42, maxW: 368, progress },
   );
-  const botStamp = rubberStamp('GENRE: YES', 'FILE UNDER: ALL', 74, 838, kit, { turn: 6, topSize: 38, maxW: 390, progress });
+  const botStamp = rubberStamp('GENRE: YES', 'FILE UNDER: ALL', 74, 834, kit, { turn: 3.5, topSize: 38, maxW: 360, progress });
 
   const name = meta.displayName.toUpperCase();
   const nameSize = Math.max(36, Math.min(fitType(name, 'wide', WIDTH, 66), Math.floor((62 / inkHeight(name, 'wide', 1000)) * 1000)));
@@ -106,7 +106,7 @@ export function mixedDivider(side: Side, cards: Card[], kit: MixedKit): Scene {
     bonus: { name: 'BONUS', stamp: 'BONUS', sub: 'EXTRA CUTS', who: 'the liner notes & the match', hand: 'bonus!' },
   }[side];
   const tracks = facts.tracksOn(cards, side);
-  const stamp = rubberStamp(of.stamp, of.sub, PAD, 144, kit, { turn: -7, topSize: 48, maxW: 360 });
+  const stamp = rubberStamp(of.stamp, of.sub, PAD, 140, kit, { turn: -3.5, topSize: 46, maxW: 340 });
   const big = stampedBig(of.name, 220, PAD - 4, 1210, WIDTH, kit);
   const who = handLine(of.who, 84, PAD, big.bottom + 24, WIDTH, inks.pen, { tilt: -2, anim: 'slide' });
   return {
@@ -133,7 +133,7 @@ export function mostLike(card: Card, { format, kit, progress }: MixedInput): Sce
   const chrome = sleeveChrome(card, format, kit, card.footer);
   const stampW = story ? 310 : 250;
   const title = handLine('Most like', story ? 112 : 72, PAD - 4, chrome.headBottom + (story ? 14 : 6), WIDTH - stampW - 16, inks.pen, { tilt: -2.5, anim: 'slide' });
-  const stamp = rubberStamp('FILE UNDER', 'MATCHED', 1080 - PAD - stampW, chrome.headBottom + (story ? 12 : 4), kit, { turn: -8, topSize: story ? 38 : 30, maxW: stampW, progress });
+  const stamp = rubberStamp('FILE UNDER', 'MATCHED', 1080 - PAD - stampW, chrome.headBottom + (story ? 10 : 4), kit, { turn: -3.5, topSize: story ? 38 : 30, maxW: stampW, progress });
 
   const line = story ? 62 : 46;
   let y = chrome.footTop - (story ? 24 : 12) - d.runnersUp.length * line;
@@ -162,14 +162,15 @@ export function mostLike(card: Card, { format, kit, progress }: MixedInput): Sce
   const nameTop = y - (story ? 26 : 12) - stack.height;
   let at = nameTop;
   const names = stack.lines.flatMap((l) => {
-    const t = offsetText(l, stack.size, PAD - 4, at, { color: inks.ink, under: inks.stamp, progress, role: 'mega' });
+    const t = offsetText(l, stack.size, PAD - 4, at, { color: inks.ink, under: inks.shadow, progress, role: 'mega' });
     at += inkHeight(l, 'mega', stack.size) + STACK_GAP * stack.size;
     return t.nodes;
   });
 
   const discSpace = nameTop - topLimit - (story ? 24 : 8);
+  const discD = Math.min(discSpace, story ? 460 : 220);
   const discNodes = discSpace >= 180
-    ? pressing(Math.min(discSpace, story ? 460 : 220), 540 - Math.min(discSpace, story ? 460 : 220) / 2, topLimit + (discSpace - Math.min(discSpace, story ? 460 : 220)) / 2, kit, 'FILE COPY', 'match')
+    ? pressing(discD, 540 - discD / 2, topLimit + (discSpace - discD) / 2, kit, discD < 280 ? 'CUT' : 'FILE COPY', 'match')
     : [];
 
   return {

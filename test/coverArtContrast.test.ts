@@ -8,7 +8,7 @@ import type { Node } from '../src/render/nodes.js';
 import { contrast, deck, inkOf, scenesOf, toSvg, YEARS } from './fixtures/coverArt.js';
 
 // Rap's outlined titles and flat grounds are checked in coverArt.test.ts; these kits paint behind their words.
-describe.each(ALL_KITS.filter((k) => k.genre !== 'hiphop').map((k) => [k.genre, k] as const))('%s: text reads on what is drawn behind it', (_genre, kit) => {
+describe.each(ALL_KITS.filter((k) => k.genre !== 'hiphop').map((k) => ['edition' in k ? `${k.genre}-${k.edition}` : k.genre, k] as const))('%s: text reads on what is drawn behind it', (_genre, kit) => {
   /** The card without its words or a neon title's light, as pixels, so contrast is measured against what is really behind them. */
   const behind = async (scene: Scene, format: Format) => {
     const bare = (x: Node): Node[] => (typeof x.props.children === 'string' && (!x.props.hidden || x.props.style!.fontFamily === FAMILY.script) ? [] : [{ ...x, props: { ...x.props, ...(Array.isArray(x.props.children) ? { children: (x.props.children as Node[]).flatMap(bare) } : {}) } }]);
