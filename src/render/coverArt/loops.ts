@@ -40,6 +40,8 @@ const POSES: Record<Loop, (t: number, beats: number) => Pose> = {
   glow: (t) => ({ light: 0.91 + 0.09 * Math.cos(t * 2 * Math.PI) }),
   shimmer: (t) => ({ light: 1 - 0.3 * bump(t, 0.6) }),
   blink: (t) => ({ light: t < 0.5 ? 1 : 0.12 }),
+  // Crossfader sweeping smoothly from left to right and back across a mix stripe (zero slope at turnaround).
+  xfade: (t) => ({ x: -340 * Math.cos(t * 2 * Math.PI) }),
 };
 /** Loops that jump rather than glide. */
 const JUMPS = new Set<Loop>(['shake', 'jitter', 'blink']);

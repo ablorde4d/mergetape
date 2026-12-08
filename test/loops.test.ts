@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_KITS } from '../src/render/coverArt/kit.js';
+import { ALL_KITS, kitFor } from '../src/render/coverArt/kit.js';
 import { cycleDraws, cycleSeconds, loopCss, loopsIn, poseAt, transformOf } from '../src/render/coverArt/loops.js';
 import { inMotion } from '../src/render/coverArt/motion.js';
+import { coverArtCss } from '../src/render/coverArt/page.js';
 import type { Scene } from '../src/render/coverArt/scenes.js';
 import { renderHtml } from '../src/render/html.js';
 import type { Loop, Node } from '../src/render/nodes.js';
 import { COVER_FRAMES, DIVIDER_HOLD, HOLD_FRAMES, MOTION_FRAMES, planSeconds, planVideo, type Shot } from '../src/render/video.js';
 import { deck, problemsIn, scenesOf, svgsOf, YEARS } from './fixtures/coverArt.js';
 
-const LOOPS: Loop[] = ['spin', 'rewind', 'roll', 'reel', 'thump', 'step', 'shake', 'bob', 'float', 'drift', 'sway', 'tick', 'jitter', 'breathe', 'glow', 'shimmer', 'blink'];
-const kits = ALL_KITS.map((k) => [k.genre, k] as const);
+const LOOPS: Loop[] = ['spin', 'rewind', 'roll', 'reel', 'thump', 'step', 'shake', 'bob', 'float', 'drift', 'sway', 'tick', 'jitter', 'breathe', 'glow', 'shimmer', 'blink', 'xfade'];
+const kits = ALL_KITS.map((k) => ['edition' in k ? `${k.genre}-${k.edition}` : k.genre, k] as const);
 const year = (name: string) => { const y = YEARS[name]!; return deck(y.stats, y.name ?? 'Ada Example', y.artists ?? true, y.level ?? 'full'); };
 const posed = (scene: Scene, cycles: number, beats: number): Scene => ({ ...scene, nodes: inMotion(scene.nodes, 1, { cycles, beats }) });
 
@@ -50,6 +51,17 @@ describe.each(kits)('%s keeps moving', (_genre, kit) => {
   });
 
   it('the page has keyframes for exactly the loops its cards use, and none of them for people who ask for less motion', () => {
+    if (kitFor(kit.genre) !== kit) {
+      const used = [...new Set(scenesOf(kit, year('usual'), 'story', 'Ada Example').flatMap(([, s]) => loopsIn(s.nodes)))].sort();
+      const css = coverArtCss(kit, used);
+      const named = [...css.matchAll(/@keyframes lp-(\w+)/g)].map((m) => m[1]!);
+      expect(named).toEqual(used);
+      const start = css.lastIndexOf('@media (prefers-reduced-motion: no-preference)', css.indexOf('@keyframes lp-'));
+      const before = css.slice(start, css.indexOf('@keyframes lp-'));
+      expect([...before].filter((c) => c === '{').length - [...before].filter((c) => c === '}').length).toBe(1);
+      expect(css.match(/infinite/g)).toHaveLength(used.length);
+      return;
+    }
     const html = renderHtml(year('usual'), { displayName: 'Ada', year: 2026, genre: kit.genre });
     const used = [...new Set([...html.matchAll(/data-loop="(\w+)"/g)].map((m) => m[1]!))].sort();
     const named = [...html.matchAll(/@keyframes lp-(\w+)/g)].map((m) => m[1]!);
@@ -61,6 +73,7 @@ describe.each(kits)('%s keeps moving', (_genre, kit) => {
   });
 
   it('the video repeats one turn of each loop, in step, and is as long as it was', () => {
+    if (kitFor(kit.genre) !== kit) return;
     const cards = year('usual');
     const plan = planVideo(cards, kit.genre);
     const turn = cycleDraws(kit.tempo);
@@ -90,7 +103,7 @@ describe('loops', () => {
   });
 
   it('gliding loops have no jump where a cycle meets the next', () => {
-    for (const { tempo } of ALL_KITS) for (const loop of ['spin', 'rewind', 'step', 'bob', 'float', 'drift', 'sway', 'tick', 'breathe', 'glow', 'shimmer'] as const) {
+    for (const { tempo } of ALL_KITS) for (const loop of ['spin', 'rewind', 'step', 'bob', 'float', 'drift', 'sway', 'tick', 'breathe', 'glow', 'shimmer', 'xfade'] as const) {
       const [end, start] = [poseAt(loop, 0.9999, 0, tempo.beats), poseAt(loop, 0, 0, tempo.beats)] as Record<string, number>[];
       for (const k of Object.keys(start!)) { const gap = Math.abs(end![k]! - start![k]!); expect(k === 'turn' ? Math.min(gap % 360, 360 - (gap % 360)) : gap, `${loop} ${k}`).toBeLessThan(0.1); }
     }

@@ -37,6 +37,8 @@ FONTS = {
     "grotesk": ("SpaceGrotesk-Bold.woff", "ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf", {"wght": 700}),
     # Pirata One reserves the name "Pirata", so our cut-down copy is renamed (see RENAMED).
     "blackletter": ("MergetapeBlackletter-Regular.woff", "ofl/pirataone/PirataOne-Regular.ttf", None),
+    "hand": ("Caveat-Bold.woff", "ofl/caveat/Caveat%5Bwght%5D.ttf", {"wght": 700}),
+    "courier": ("CourierPrime-Bold.woff", "ofl/courierprime/CourierPrime-Bold.ttf", None),
     "voice": ("InstrumentSerif-Italic.woff", "ofl/instrumentserif/InstrumentSerif-Italic.ttf", None),
 }
 # JetBrains Mono Bold is already bundled; only its measurements are needed.

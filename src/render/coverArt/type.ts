@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
  * heights (assets/cover-art-metrics.json, built by scripts/coverArtFonts.py), so sizes and line breaks
  * are worked out here once and come out the same in the PNGs, the video and the page.
  */
-export type FontRole = 'mega' | 'wide' | 'title' | 'voice' | 'mono' | 'didone' | 'didoneText' | 'script' | 'slab' | 'lower' | 'poster' | 'marker' | 'typed' | 'capitals' | 'figures' | 'garamond' | 'wideset' | 'grotesk' | 'blackletter';
+export type FontRole = 'mega' | 'wide' | 'title' | 'voice' | 'mono' | 'didone' | 'didoneText' | 'script' | 'slab' | 'lower' | 'poster' | 'marker' | 'typed' | 'capitals' | 'figures' | 'garamond' | 'wideset' | 'grotesk' | 'blackletter' | 'hand' | 'courier';
 
 /** The family name each role is registered under, for satori and for the page's @font-face. */
 export const FAMILY: Record<FontRole, string> = {
-  mega: 'MT Mega', wide: 'MT Wide', title: 'MT Title', voice: 'MT Voice', mono: 'MT Mono', didone: 'MT Didone', didoneText: 'MT Didone Text', script: 'MT Script', slab: 'MT Slab', lower: 'MT Lower', poster: 'MT Poster', marker: 'MT Marker', typed: 'MT Typed', capitals: 'MT Capitals', figures: 'MT Figures', garamond: 'MT Garamond', wideset: 'MT Wideset', grotesk: 'MT Grotesk', blackletter: 'MT Blackletter',
+  mega: 'MT Mega', wide: 'MT Wide', title: 'MT Title', voice: 'MT Voice', mono: 'MT Mono', didone: 'MT Didone', didoneText: 'MT Didone Text', script: 'MT Script', slab: 'MT Slab', lower: 'MT Lower', poster: 'MT Poster', marker: 'MT Marker', typed: 'MT Typed', capitals: 'MT Capitals', figures: 'MT Figures', garamond: 'MT Garamond', wideset: 'MT Wideset', grotesk: 'MT Grotesk', blackletter: 'MT Blackletter', hand: 'MT Hand', courier: 'MT Courier',
 };
 
 export const FONT_FILE: Record<FontRole, string> = {
@@ -17,7 +17,7 @@ export const FONT_FILE: Record<FontRole, string> = {
   voice: 'InstrumentSerif-Italic.woff', mono: 'JetBrainsMono-Bold.woff', didone: 'BodoniModa-Italic.woff', didoneText: 'BodoniModa-TextItalic.woff', script: 'Yellowtail-Regular.woff', slab: 'MergetapeSlab-Regular.woff', lower: 'Syne-ExtraBold.woff',
   poster: 'ArchivoBlack-Regular.woff', marker: 'PermanentMarker-Regular.woff', typed: 'SpecialElite-Regular.woff',
   capitals: 'Cinzel-Bold.woff', figures: 'MergetapeFigures-ExtraBold.woff', garamond: 'CormorantGaramond-BoldItalic.woff',
-  wideset: 'Unbounded-Black.woff', grotesk: 'SpaceGrotesk-Bold.woff', blackletter: 'MergetapeBlackletter-Regular.woff',
+  wideset: 'Unbounded-Black.woff', grotesk: 'SpaceGrotesk-Bold.woff', blackletter: 'MergetapeBlackletter-Regular.woff', hand: 'Caveat-Bold.woff', courier: 'CourierPrime-Bold.woff',
 };
 
 /** Thousandths of the font size: [advance, lowest ink, highest ink], measured from the baseline. */

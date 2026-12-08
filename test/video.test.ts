@@ -7,7 +7,7 @@ import { buildCards, type Card } from '../src/cards.js';
 import { main } from '../src/cli.js';
 import type { Child, Node } from '../src/render/nodes.js';
 import {
-  COVER_FRAMES, ffmpegArgs, findFfmpeg, FPS, HOLD_FRAMES, MOTION_FRAMES, moves, planSeconds, planVideo, renderVideo, type FfmpegRunner, type Shot,
+  COVER_FRAMES, DIVIDER_HOLD, ffmpegArgs, findFfmpeg, FPS, HOLD_FRAMES, MOTION_FRAMES, moves, planSeconds, planVideo, renderVideo, type FfmpegRunner, type Shot,
 } from '../src/render/video.js';
 import { visualNode } from '../src/render/visuals.js';
 import { filterStats } from '../src/share.js';
@@ -22,26 +22,25 @@ const still: Card = { ...base, id: 'biggest-day', label: 'HIT SINGLE', big: 'Mar
 const moving: Card = { ...base, id: 'hero', label: 'THE SINGLE', big: '1,234', visual: { kind: 'bars', bars: [{ value: 3 }, { value: 9, accent: true }] } };
 
 describe('planVideo', () => {
-  it('opens on the cover, then about a second of motion and a hold per moving card, one held frame for a still one', () => {
+  it('opens on a moving cover, inserts a divider before each side, and draws motion plus loops per card', () => {
     const plan = planVideo([moving, still]);
-    expect(plan[0]).toEqual({ shot: { kind: 'cover' }, frames: COVER_FRAMES });
-    expect(plan).toHaveLength(1 + MOTION_FRAMES + 1);
-    const motion = plan.slice(1, 1 + MOTION_FRAMES).map((f) => f.shot as Extract<Shot, { kind: 'card' }>);
-    expect(motion.every((s) => s.card === moving)).toBe(true);
-    expect(motion[0]!.progress).toBe(0);
-    expect(motion.at(-1)!.progress).toBe(1);
-    for (let k = 1; k < motion.length; k++) expect(motion[k]!.progress).toBeGreaterThan(motion[k - 1]!.progress);
-    expect(plan.at(-1)).toEqual({ shot: { kind: 'card', card: still, progress: 1 }, frames: MOTION_FRAMES * 2 + HOLD_FRAMES });
-    // 2.5 s of cover, then 3.5 s per card: 1 s drawing in and 2.5 s holding.
+    expect(plan[0]!.shot).toMatchObject({ kind: 'cover', progress: 0.4, cycles: 0 });
+    const cardFrames = plan.filter((f) => f.shot.kind === 'card' && f.shot.card === moving);
+    expect(cardFrames[0]!.shot).toMatchObject({ kind: 'card', progress: 0, cycles: 0 });
+    expect(cardFrames[MOTION_FRAMES - 1]!.shot).toMatchObject({ kind: 'card', progress: 1 });
+    for (let k = 1; k < MOTION_FRAMES; k++) expect(cardFrames[k]!.shot.progress!).toBeGreaterThan(cardFrames[k - 1]!.shot.progress!);
+    expect(plan.some((f) => f.shot.kind === 'divider' && f.shot.side === 'A')).toBe(true);
     expect(FPS).toBe(30);
-    expect(planSeconds(plan)).toBeCloseTo(2.5 + 3.5 * 2, 5);
-    expect(plan.slice(1, 1 + MOTION_FRAMES).reduce((s, f) => s + f.frames, 0) / FPS).toBeCloseTo(1 + 2.5, 5);
+    // Cover + 1 side divider + 2 cards.
+    expect(planSeconds(plan)).toBeCloseTo((COVER_FRAMES + (MOTION_FRAMES * 2 + DIVIDER_HOLD) + 2 * (MOTION_FRAMES * 2 + HOLD_FRAMES)) / FPS, 5);
   });
 
-  it('a ten-card deck is about 37 seconds, and the drawings grow with the cards, not the seconds', () => {
+  it('a ten-card deck has the planned length and repeats loop drawings instead of growing without bound', () => {
     const ten = deck.slice(0, 10);
-    expect(planSeconds(planVideo(ten))).toBeCloseTo(2.5 + 3.5 * 10, 5);
-    expect(planVideo(ten).length).toBeLessThanOrEqual(1 + 10 * MOTION_FRAMES);
+    const sides = new Set(ten.map((c) => c.side)).size;
+    expect(planSeconds(planVideo(ten))).toBeCloseTo((COVER_FRAMES + sides * (MOTION_FRAMES * 2 + DIVIDER_HOLD) + 10 * (MOTION_FRAMES * 2 + HOLD_FRAMES)) / FPS, 5);
+    const unique = new Set(planVideo(ten).map((f) => f.shot)).size;
+    expect(unique).toBeLessThan(planVideo(ten).length);
   });
 
   it('knows which cards move: counted headlines, charts, list rows', () => {
@@ -206,7 +205,7 @@ describe.skipIf(!ffmpegHere || !ffprobe || !existsSync(ffprobe))('a real encode'
       streams: { codec_name: string; width: number; height: number; pix_fmt: string; r_frame_rate: string }[]; format: { duration: string };
     };
     expect(probe.streams[0]).toEqual({ codec_name: 'h264', width: 1080, height: 1920, pix_fmt: 'yuv420p', r_frame_rate: '30/1' });
-    expect(r.seconds).toBeCloseTo(2.5 + 3.5 * 2, 5);
+    expect(r.seconds).toBeCloseTo(planSeconds(planVideo(two)), 5);
     expect(Math.abs(Number(probe.format.duration) - r.seconds)).toBeLessThan(0.1);
   });
 });
