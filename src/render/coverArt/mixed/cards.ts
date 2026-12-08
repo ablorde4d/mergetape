@@ -4,6 +4,7 @@ import * as facts from '../facts.js';
 import { dataOf, n } from '../frame.js';
 import type { MixedKit } from '../kit.js';
 import { comeOn, eachOf, mark, pack, partOf, r1, scaled } from '../marks.js';
+import { moving } from '../loops.js';
 import { barcode, box, drawing, MIN_TEXT, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
 import { cap, MONTH, roundShare, singleCaption } from '../words.js';
@@ -807,6 +808,353 @@ function mostAgents(card: Card, { format, kit, progress }: MixedInput): Scene {
   };
 }
 
+/** 19. Hours with an Agent Open: 24-hour studio time-card rack, stamped for your average day. */
+function studioClock(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'hours-with');
+  const { inks } = input.kit;
+  const f = facts.openHours(d);
+  const story = input.format === 'story';
+  const list = story ? f.rows.slice(0, 4) : [];
+  const p = Math.min(1, input.progress);
+  return panel(card, input, {
+    title: 'Studio clock',
+    big: { value: f.value, count: f.count, max: story ? 220 : 140 },
+    label: f.label,
+    said: f.said,
+    note: card.footer,
+    key: 'a slot an hour, stamped for your average day',
+    ...(list.length ? { list: { height: list.length * 60, draw: (area) => sheetList(list, area, input.kit, 60) } } : {}),
+    art: (area) => {
+      const gap = 10;
+      const rowGap = 20;
+      const w = (area.width - gap * 11) / 12;
+      const h = Math.min((area.height - rowGap) / 2, w * 1.9);
+      const top = (area.height - h * 2 - rowGap) / 2;
+      const at = (i: number) => [(i % 12) * (w + gap), top + Math.floor(i / 12) * (h + rowGap)] as const;
+      const lit = Array.from({ length: 24 }, (_, i) => Math.max(0, Math.min(1, d.perDay * p - i)));
+      return [
+        drawing(area, lit.map((_, i) => `<rect x="${r1(at(i)[0] + 1)}" y="${r1(at(i)[1] + 1)}" width="${r1(w - 2)}" height="${r1(h - 2)}" rx="4" fill="${inks.paper}" stroke="${inks.rule}" stroke-width="2.5"/>`).join('')),
+        ...comeOn(
+          area,
+          lit.flatMap((s, i) => (s > 0 ? [`<rect ${mark('open', s)} x="${r1(at(i)[0])}" y="${r1(at(i)[1])}" width="${r1(w * s)}" height="${r1(h)}" rx="${r1(Math.min(4, (w * s) / 2))}" fill="${inks.stamp}"/>`] : [])),
+          { layers: 4 },
+        ),
+      ];
+    },
+  });
+}
+
+/** 20. Total Agent Hours: master tape reel boxes, each standing for a year (or N years) of nonstop work. */
+function tapeTime(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'studio-time');
+  const { inks } = input.kit;
+  const f = facts.agentHours(d, 12);
+  const p = Math.min(1, input.progress);
+  return panel(card, input, {
+    title: 'Tape time',
+    big: { value: f.value, count: f.count },
+    label: f.label,
+    said: f.said,
+    note: card.footer,
+    key: `one full reel box = ${f.unit} of hours`,
+    art: (area) => {
+      const count = Math.max(1, Math.ceil(f.years / f.each - 1e-9));
+      const spot = pack(count, area, 1.45, 320);
+      const [w, h] = [spot.size * 0.82, spot.size * 1.24];
+      const line = Math.max(2.5, w * 0.045);
+      const inner = h - line * 4;
+      const at = (i: number) => ({ x: spot.at(i).x - w / 2, y: spot.at(i).y - h / 2 });
+      return [
+        drawing(
+          area,
+          Array.from({ length: count }, (_, i) => {
+            const { x, y } = at(i);
+            return `<rect x="${r1(x + line / 2)}" y="${r1(y + line / 2)}" width="${r1(w - line)}" height="${r1(h - line)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="${r1(line)}"/>` +
+              `<circle cx="${r1(x + w * 0.34)}" cy="${r1(y + h * 0.24)}" r="${r1(w * 0.1)}" fill="none" stroke="${inks.rule}" stroke-width="${r1(Math.max(1.5, line * 0.7))}"/>` +
+              `<circle cx="${r1(x + w * 0.66)}" cy="${r1(y + h * 0.24)}" r="${r1(w * 0.1)}" fill="none" stroke="${inks.rule}" stroke-width="${r1(Math.max(1.5, line * 0.7))}"/>`;
+          }).join(''),
+        ),
+        ...comeOn(
+          area,
+          Array.from({ length: count }, (_, i) => {
+            const q = scaled(Math.max(0, Math.min(1, (f.years / f.each) * p - i)), 1, inner);
+            return q ? `<rect ${mark('year', q)} x="${r1(at(i).x + line * 2)}" y="${r1(at(i).y + h - line * 2 - q)}" width="${r1(w - line * 4)}" height="${r1(q)}" fill="${inks.stamp}"/>` : '';
+          }),
+        ),
+      ];
+    },
+  });
+}
+
+/** 21. Who Started the Work: a real share mix stripe with crossfader and hour legend. */
+function whoPressedStart(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'factory');
+  const { inks } = input.kit;
+  const f = facts.factory(d);
+  const story = input.format === 'story';
+  const look: Record<string, string> = { you: inks.ink, 'your agents': inks.stamp, automatic: 'url(#auto)', unknown: 'url(#unk)' };
+  return panel(card, input, {
+    title: 'Who pressed start?',
+    big: { value: f.value },
+    label: f.label,
+    said: f.said,
+    note: f.note,
+    key: 'the wider the band, the more hours',
+    art: (area) => {
+      const defs = hatch('auto', inks.pen, 18, 8) + hatch('unk', inks.muted, 18, 5, -45);
+      const row = story ? 58 : 42;
+      const cols = story ? 1 : 2;
+      const below = Math.ceil(f.parts.length / cols) * row + 24;
+      const barH = Math.max(48, Math.min(story ? 160 : 88, area.height - below - 28));
+      const barY = area.y + Math.max(12, (area.height - below - barH) / 2);
+      const innerW = area.width - 6;
+      const innerH = barH - 6;
+      let sx = 0;
+      const bands = f.parts.map((p) => {
+        const w = innerW * p.share;
+        const out = `<rect ${mark('who', w)} x="${sx.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${r1(innerH)}" fill="${look[p.name]}"/>`;
+        sx += w;
+        return out;
+      });
+      const knobW = 30;
+      const knobH = barH + 24;
+      const knob = drawing(
+        { x: area.x + area.width / 2 - knobW / 2, y: barY - 12, width: knobW, height: knobH },
+        `<rect x="2" y="2" width="${knobW - 4}" height="${knobH - 4}" rx="4" fill="${inks.sleeve}" stroke="${inks.ink}" stroke-width="4"/><rect x="${knobW / 2 - 2}" y="12" width="4" height="${knobH - 24}" rx="1" fill="${inks.stamp}"/>`,
+      );
+      return [
+        drawing({ x: area.x, y: barY, width: area.width, height: barH }, `<rect width="${area.width}" height="${barH}" fill="${inks.paper}"/>`),
+        ...comeOn({ x: area.x + 3, y: barY + 3, width: innerW, height: innerH }, bands, { layers: 4, defs }),
+        drawing({ x: area.x, y: barY, width: area.width, height: barH }, `<rect x="1.5" y="1.5" width="${area.width - 3}" height="${barH - 3}" fill="none" stroke="${inks.ink}" stroke-width="3"/>`),
+        withLoop(knob, 'xfade'),
+        ...f.parts.flatMap((p, i) => {
+          const kx = area.x + (i % cols) * (area.width / cols);
+          const mid = barY + barH + 28 + (Math.floor(i / cols) + 0.5) * row;
+          return [
+            drawing({ x: kx, y: mid - 14, width: 28, height: 28 }, `<defs>${defs}</defs><rect width="28" height="28" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="2"/><rect x="2" y="2" width="24" height="24" fill="${look[p.name]}"/>`),
+            ...label(p.label, area.width / cols - 48, story ? 34 : 26, kx + 40, mid, inks.ink),
+          ];
+        }),
+      ];
+    },
+  });
+}
+
+/** 22. Models New to Your Record: colored test-pressing center labels, one per debut model. */
+function newPressings(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'discography');
+  const { inks } = input.kit;
+  const f = facts.models(d);
+  const story = input.format === 'story';
+  const recent = story ? d.models.slice(-4).reverse() : [];
+  const palette = mixColors(inks);
+  const colorOf = (maker: string) => palette[Math.max(0, d.makers.findIndex((m) => m.name === maker)) % palette.length]!;
+  const discLabel = (x: number, y: number, r: number, maker: string, tag: string) =>
+    `<g ${tag}><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r)}" fill="${colorOf(maker)}" stroke="${inks.ink}" stroke-width="${r1(Math.max(1.5, r * 0.08))}"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r * 0.62)}" fill="none" stroke="${inks.sleeve}" stroke-width="${r1(Math.max(1, r * 0.04))}" stroke-opacity="0.55"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r * 0.2)}" fill="${inks.sleeve}" stroke="${inks.ink}" stroke-width="${r1(Math.max(1, r * 0.06))}"/></g>`;
+  return panel(card, input, {
+    title: 'New pressings',
+    big: { value: n(d.models.length), count: true, max: story ? 170 : 120 },
+    label: f.label,
+    said: f.said,
+    note: card.footer,
+    ...(recent.length ? { list: { height: recent.length * 58, draw: (area) => sheetList(recent.map((m) => ({ name: m.name, share: m.date })), area, input.kit, 58) } } : {}),
+    art: (area) => {
+      let [x, line] = [0, 0];
+      const spots = d.makers.map((m) => {
+        const word = `${m.name} ${m.count}`;
+        const w = 34 + textWidth(word, 'courier', MIN_TEXT) + 24;
+        if (x + w - 24 > area.width && x > 0) [x, line] = [0, line + 1];
+        const at = { x, line, word, maker: m.name };
+        x += w;
+        return at;
+      });
+      const keyH = (line + 1) * 38;
+      const room: Area = { ...area, height: Math.max(50, area.height - keyH - 12) };
+      const spot = pack(f.ordered.length, room, 1, 200);
+      const r = spot.size * 0.42;
+      return [
+        ...comeOn(room, f.ordered.map((m, i) => discLabel(spot.at(i).x, spot.at(i).y, r, m.maker, mark('model'))), { mix: true, layers: 4 }),
+        ...spots.flatMap((q) => {
+          const y = area.y + area.height - keyH + q.line * 38 + 10;
+          return [
+            drawing({ x: area.x + q.x, y: y - 2, width: 26, height: 26 }, discLabel(13, 13, 11, q.maker, '')),
+            ...set(q.word, 'courier', MIN_TEXT, area.x + q.x + 34, y, inks.ink).nodes,
+          ];
+        }),
+      ];
+    },
+  });
+}
+
+/** 23. Prompts Sent: ruled studio cue sheet with blinking cursor block. */
+function cueSheet(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'prompts');
+  const { inks } = input.kit;
+  const f = facts.prompts(d);
+  return panel(card, input, {
+    title: 'Cue sheet',
+    big: { value: n(d.total), count: true },
+    label: f.label,
+    said: f.said,
+    note: card.footer,
+    art: (area) => {
+      const pad = notepad(area, input.kit, `PROMPT CUE SHEET · ${n(d.total)} SENT`);
+      const h = Math.min(pad.inner.height * 0.68, 280);
+      const y = (pad.inner.height - h) / 2;
+      const x = Math.max(16, (pad.inner.width - h * 1.45) / 2);
+      const stroke = Math.max(12, h * 0.14);
+      const chevron = `<path d="M${r1(x)} ${r1(y + h * 0.12)}L${r1(x + h * 0.46)} ${r1(y + h / 2)}L${r1(x)} ${r1(y + h * 0.88)}" fill="none" stroke="${inks.stamp}" stroke-width="${r1(stroke)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const cursor = `<rect x="${r1(x + h * 0.72)}" y="${r1(y + h * 0.76)}" width="${r1(Math.min(h * 0.65, pad.inner.width - x - h * 0.72))}" height="${r1(stroke)}" fill="${inks.ink}"/>`;
+      return [...pad.nodes, ...comeOn(pad.inner, [chevron]), ...comeOn(pad.inner, [cursor], { loop: 'blink' })];
+    },
+  });
+}
+
+/** 24. Band Roles: studio session sheet, % of sessions by first prompt per agent. */
+function sessionSheet(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'band-roles');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  const shown = d.players.slice(0, story ? 4 : 2);
+  return panel(card, input, {
+    title: 'Session sheet',
+    big: null,
+    ...facts.players(card, d, 'crew'),
+    key: '% of sessions, by their first prompt',
+    art: (area) => {
+      const slot = Math.min(430, area.height / shown.length);
+      const top = area.y + (area.height - slot * shown.length) / 2;
+      return shown.flatMap((p, i) => {
+        const y = top + i * slot;
+        const size = Math.max(28, Math.min(Math.floor(slot * 0.15), fitType(p.agent.toUpperCase(), 'wide', area.width, 46)));
+        const name = set(cutType(p.agent.toUpperCase(), 'wide', size, area.width), 'wide', size, area.x, y + 14, inks.ink);
+        const about = set(cutType(p.about, 'courier', MIN_TEXT, area.width), 'courier', MIN_TEXT, area.x, name.bottom + 10, inks.ink);
+        const cell = area.width / p.shares.length;
+        const labels = y + slot - 32;
+        const base = labels - 12;
+        const room = Math.max(24, base - about.bottom - 42);
+        return [
+          box(area.x, y, area.width, 3, { backgroundColor: inks.ink }),
+          ...name.nodes,
+          ...about.nodes,
+          ...p.shares.flatMap((s, k) => {
+            const main = s.role === p.role;
+            const x = area.x + cell * k;
+            const h = scaled(s.pct, 100, room, input.progress);
+            return [
+              ...(h ? [withLoop(withAnim(drawing({ x, y: base - room, width: cell - 14, height: room }, `<rect ${mark('role', h)} x="0" y="${r1(room - h)}" width="${r1(cell - 14)}" height="${r1(h)}" fill="${main ? inks.stamp : inks.ink}"/>`), 'fade'), 'shimmer', -k / p.shares.length)] : []),
+              ...set(facts.rolePct(s, p.role), 'courier', MIN_TEXT, x, base - scaled(s.pct, 100, room) - 28, inks.ink).nodes,
+              ...set(s.role.toUpperCase(), 'courier', MIN_TEXT, x, labels, main ? inks.stampInk : inks.ink).nodes,
+            ];
+          }),
+        ];
+      });
+    },
+  });
+}
+
+/** 25. API Spend: pressing-plant studio invoice table. */
+function pressingInvoice(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'spend');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  return panel(card, input, {
+    title: 'Pressing invoice',
+    big: { value: d.total, count: true, max: story ? 220 : 140 },
+    ...facts.bill(d),
+    note: card.footer,
+    art: (area) => {
+      const rows = story || !d.rows.length ? [...d.rows, { label: 'total', value: d.total }] : d.rows;
+      const gap = 14;
+      const rowH = Math.min(160, (area.height - gap * (rows.length - 1)) / rows.length);
+      const top = area.y + (area.height - rowH * rows.length - gap * (rows.length - 1)) / 2;
+      return rows.flatMap((r, i) => {
+        const y = top + i * (rowH + gap);
+        const last = r.label === 'total';
+        const valSize = Math.max(MIN_TEXT, Math.min(Math.floor(rowH * 0.42), fitType(r.value, 'wide', area.width * 0.46, 52)));
+        const rowSvg = drawing(
+          { x: area.x, y, width: area.width, height: rowH },
+          `<rect x="1.5" y="1.5" width="${r1(area.width - 3)}" height="${r1(rowH - 3)}" fill="${inks.paper}" stroke="${last ? inks.stamp : inks.ink}" stroke-width="${last ? 4 : 2.5}"/>`,
+        );
+        return [
+          withAnim(rowSvg, 'fade'),
+          ...label(r.label.toUpperCase(), area.width * 0.44, Math.min(36, Math.floor(rowH * 0.36)), area.x + 26, y + rowH / 2, last ? inks.stampInk : inks.ink),
+          moving(set(r.value, 'wide', valSize, area.x + area.width - 26, y + (rowH - inkHeight(r.value, 'wide', valSize)) / 2, last ? inks.stampInk : inks.ink, 'right'), 'step', -i / rows.length),
+        ];
+      });
+    },
+  });
+}
+
+/** 26. Magnum Opus: master reel week-by-week activity bars for your biggest project. */
+function masterReel(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'magnum-opus');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  const f = facts.opus(d);
+  return panel(card, input, {
+    title: 'Master reel',
+    big: { value: n(d.commits), count: true },
+    label: f.label,
+    said: f.said,
+    note: d.note,
+    key: f.key,
+    art: (area) => {
+      const named = d.title ? paragraph(d.title, 'courier', story ? 36 : 26, area.x, area.y, area.width, story ? 2 : 1, { color: inks.pen, leading: 1.2 }) : null;
+      const y = named ? named.bottom + (story ? 24 : 12) : area.y;
+      const plot: Area = { ...area, y, height: Math.max(40, area.y + area.height - 38 - y) };
+      const slot = area.width / Math.max(6, d.weekly.length);
+      const left = (area.width - slot * d.weekly.length) / 2;
+      const bg = drawing(
+        plot,
+        `<rect x="1" y="1" width="${r1(plot.width - 2)}" height="${r1(plot.height - 2)}" fill="${inks.paper}" stroke="${inks.rule}" stroke-width="2"/>`,
+      );
+      return [
+        bg,
+        ...comeOn(
+          plot,
+          d.weekly.map((v, i) => {
+            const h = scaled(v, f.peak, plot.height, input.progress);
+            const x = left + slot * i;
+            return h ? `<g ${mark('week', h)}><rect x="${r1(x)}" y="${r1(plot.height - h)}" width="${r1(Math.max(2, slot - 1.5))}" height="${r1(h)}" fill="${v === f.peak ? inks.stamp : inks.ink}"/></g>` : '';
+          }),
+          { layers: 4 },
+        ),
+        box(area.x, plot.y + plot.height, area.width, 3, { backgroundColor: inks.ink }),
+        ...(named?.nodes ?? []),
+        ...set(d.first.toUpperCase(), 'courier', MIN_TEXT, area.x, area.y + area.height - 24, inks.ink).nodes,
+        ...set(f.last.toUpperCase(), 'courier', MIN_TEXT, area.x + area.width, area.y + area.height - 24, inks.ink, 'right').nodes,
+      ];
+    },
+  });
+}
+
+/** 29. Back Cover: plain sleeve tracklist sheet with stamped track numbers. */
+function tracklist(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'back-cover');
+  const { inks } = input.kit;
+  return panel(card, input, {
+    title: 'Tracklist',
+    big: null,
+    said: `That's the pressing, ${card.place!.year}. Now cut your own.`,
+    note: 'all commits reserved',
+    stamp: { top: 'END OF SIDE', sub: `${d.tracks.length} TRACKS`, turn: -7 },
+    art: (area) => {
+      const slot = Math.min(130, area.height / Math.max(1, d.tracks.length));
+      const top = area.y + (area.height - slot * d.tracks.length) / 2;
+      return d.tracks.flatMap((t, i) => {
+        const mid = top + slot * (i + 0.5);
+        const no = String(i + 1).padStart(2, '0');
+        return [
+          box(area.x, top + slot * i, area.width, 2, { backgroundColor: inks.rule }),
+          moving(set(no, 'wide', 30, area.x, mid - inkHeight(no, 'wide', 30) / 2, inks.stampInk), 'step', -i / d.tracks.length),
+          ...label(t, area.width - 104, Math.min(40, Math.floor(slot * 0.44)), area.x + 88, mid, inks.ink),
+        ].map((x) => withAnim(x, 'fade'));
+      });
+    },
+  });
+}
+
 export const MIXED_CARDS: MixedScenes = {
   hero: theSingle,
   credits: linerCredits,
@@ -826,4 +1174,13 @@ export const MIXED_CARDS: MixedScenes = {
   'bug-feature': fixesVsCuts,
   reviews: testListen,
   orchestra: mostAgents,
+  'hours-with': studioClock,
+  'studio-time': tapeTime,
+  factory: whoPressedStart,
+  discography: newPressings,
+  prompts: cueSheet,
+  'band-roles': sessionSheet,
+  spend: pressingInvoice,
+  'magnum-opus': masterReel,
+  'back-cover': tracklist,
 };
