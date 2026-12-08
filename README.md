@@ -132,7 +132,8 @@ and schedules run 30% of your hours without you typing a word? **The Hit Factory
 `--genre` picks the **artists** you can match and the **artwork**. In every genre, hip-hop by default, every card
 is its own album cover, drawn from your numbers: speakers, cassettes and graffiti; roses, gold chains and a city at
 night; flat color blocks and slab type, like a 1950s record sleeve; a photocopied gig flyer with cut-out letters; an
-engraved concert program; or a techno poster with its title up the side. `--genre mixed` is a plain liner-notes look with artists from every genre. Pass `--no-artists` for archetypes only. Artists are
+engraved concert program; a techno poster with its title up the side; or a xeroxed black-metal demo flyer, with a
+blackletter logo over a row of thorns. `--genre mixed` is a plain liner-notes look with artists from every genre. Pass `--no-artists` for archetypes only. Artists are
 named for fun, with no images or logos; nothing here implies that any artist knows of or endorses mergetape.
 
 | `--genre` | Artwork | The Conductor | The Marathon Runner | The Hit Factory |
@@ -143,6 +144,7 @@ named for fun, with no images or logos; nothing here implies that any artist kno
 | `classical` | An album cover for every card | Leonard Bernstein | Beethoven | Vivaldi |
 | `rock` | An album cover for every card | George Martin | Tom Petty | Trent Reznor |
 | `electronic` | An album cover for every card | Jean-Michel Jarre | Carl Cox | Skrillex |
+| `metal` | An album cover for every card | Septicflesh | Motörhead | Meshuggah |
 
 <div align="center">
 
@@ -167,8 +169,12 @@ named for fun, with no images or logos; nothing here implies that any artist kno
 <img src="docs/examples/electronic-hero-square.png" alt="The Signal: 15,400 commits, under a level meter for each month" width="260">
 <img src="docs/examples/electronic-night-owl-square.png" alt="Afterhours: 900 commits after midnight, with a pulse for every hour of the day" width="260">
 <img src="docs/examples/electronic-hours-with-square.png" alt="Uptime: 24 segments, lit for the hours of the average day" width="260">
+<br>
+<img src="docs/examples/metal-hero-square.png" alt="The Onslaught: 15,400 commits, under a spire for each month" width="260">
+<img src="docs/examples/metal-biggest-day-square.png" alt="Blood Moon: the biggest day, with a fang for each day of its week" width="260">
+<img src="docs/examples/metal-musician-square.png" alt="Most Like: the musician match, set as a blackletter band logo" width="260">
 
-<sub>The same made-up year with `--genre rnb`, `jazz`, `rock`, `classical` and `electronic`, one to a row.</sub>
+<sub>The same made-up year with `--genre rnb`, `jazz`, `rock`, `classical`, `electronic` and `metal`, one to a row.</sub>
 
 </div>
 
@@ -308,7 +314,7 @@ Wrote ./mergetape-2026/mergetape-2026.mp4 (46 s, 1080×1920) for Stories and Ree
 | `--drop <id,id>` | Leave cards out of that set | none |
 | `--opus-title "<text>"` | Your own name for the magnum-opus card, shown at `minimal` and `standard`; at `full` the ticket's real name from `--tickets` leads when there is one | |
 | `--no-artists` | Name the musician card by archetype ("The Night Shift") instead of artist | |
-| `--genre <name>` | The artwork, and the artists you can match: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock` (or `punk`), `electronic`, or `mixed` for the plain liner-notes look | `hiphop` |
+| `--genre <name>` | The artwork, and the artists you can match: `hiphop` (or `rap`), `rnb`, `jazz`, `classical`, `rock` (or `punk`), `electronic`, `metal` (or `heavy-metal`, `black-metal`, `death-metal`, `thrash`, `doom`), or `mixed` for the plain liner-notes look | `hiphop` |
 | `--show-spend` | Add the studio-bill card: your agents' tokens at API list prices. Off unless you ask, at every level | |
 | `--no-video` | Don't make the MP4. It is made whenever `ffmpeg` is installed; set `MERGETAPE_FFMPEG` to use a specific `ffmpeg` | |
 | `--out <dir>` | Output folder | `./mergetape-<year>` |
@@ -939,6 +945,7 @@ MIT. Bundled fonts: Yellowtail, Permanent Marker and Special Elite, under the Ap
 Alfa Slab One, renamed Mergetape Slab ([`assets/OFL-AlfaSlabOne.txt`](assets/OFL-AlfaSlabOne.txt)), Cinzel ([`assets/OFL-Cinzel.txt`](assets/OFL-Cinzel.txt)),
 Cormorant Garamond ([`assets/OFL-CormorantGaramond.txt`](assets/OFL-CormorantGaramond.txt)), a cut-down Playfair Display,
 renamed Mergetape Figures ([`assets/OFL-PlayfairDisplay.txt`](assets/OFL-PlayfairDisplay.txt)), Unbounded
-([`assets/OFL-Unbounded.txt`](assets/OFL-Unbounded.txt)), Space Grotesk ([`assets/OFL-SpaceGrotesk.txt`](assets/OFL-SpaceGrotesk.txt))
+([`assets/OFL-Unbounded.txt`](assets/OFL-Unbounded.txt)), Space Grotesk ([`assets/OFL-SpaceGrotesk.txt`](assets/OFL-SpaceGrotesk.txt)), a cut-down
+Pirata One, renamed Mergetape Blackletter ([`assets/OFL-PirataOne.txt`](assets/OFL-PirataOne.txt))
 and Inter, used for symbols the others
 lack ([`assets/OFL.txt`](assets/OFL.txt)).

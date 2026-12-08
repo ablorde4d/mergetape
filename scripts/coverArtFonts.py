@@ -35,10 +35,12 @@ FONTS = {
     "garamond": ("CormorantGaramond-BoldItalic.woff", "ofl/cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf", {"wght": 700}),
     "wideset": ("Unbounded-Black.woff", "ofl/unbounded/Unbounded%5Bwght%5D.ttf", {"wght": 900}),
     "grotesk": ("SpaceGrotesk-Bold.woff", "ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf", {"wght": 700}),
+    # Pirata One reserves the name "Pirata", so our cut-down copy is renamed (see RENAMED).
+    "blackletter": ("MergetapeBlackletter-Regular.woff", "ofl/pirataone/PirataOne-Regular.ttf", None),
     "voice": ("InstrumentSerif-Italic.woff", "ofl/instrumentserif/InstrumentSerif-Italic.ttf", None),
 }
 # JetBrains Mono Bold is already bundled; only its measurements are needed.
-RENAMED = {"slab": "Mergetape Slab", "figures": "Mergetape Figures"}
+RENAMED = {"slab": "Mergetape Slab", "figures": "Mergetape Figures", "blackletter": "Mergetape Blackletter"}
 # Faces whose digits hang below the line by default: a 1 reads as an I, so the upright ones are made the default.
 LINING = {"figures", "garamond"}
 BUNDLED = {"mono": "JetBrainsMono-Bold.woff"}

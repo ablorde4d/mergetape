@@ -48,7 +48,14 @@ export type ElectronicKit = {
   /** A warehouse poster: one flat colour, black, and a signal on it. */
   inks: { black: string; white: string; lime: string; blue: string; silver: string; coral: string };
 };
-export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit;
+export type MetalKit = {
+  genre: 'metal';
+  fonts: FontRole[];
+  tempo: Tempo;
+  /** A xeroxed demo-tape flyer: black, bone and blood. `red` is for marks on black; `blood` and `gore` read as type on bone. */
+  inks: { black: string; bone: string; red: string; blood: string; gore: string; steel: string; ash: string };
+};
+export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit | MetalKit;
 
 const RAP: RapKit = {
   genre: 'hiphop', tempo: { bpm: 90, beats: 2 }, fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
@@ -90,10 +97,15 @@ const ELECTRONIC: ElectronicKit = {
   inks: { black: '#0b0b0f', white: '#f6f7f8', lime: '#c9fb1e', blue: '#2a2cf0', silver: '#cfd3da', coral: '#ff5a3c' },
 };
 
+const METAL: MetalKit = {
+  genre: 'metal', tempo: { bpm: 160, beats: 4 }, fonts: ['blackletter', 'mega', 'typed', 'mono'],
+  inks: { black: '#0b0a0a', bone: '#ece6d6', red: '#ff3333', blood: '#9e0f16', gore: '#7a0b11', steel: '#a6abb3', ash: '#3b3836' },
+};
+
 /** Every kit. The tests draw them all, including one that isn't switched on yet. */
-export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC];
+export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC, METAL];
 /** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
-const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC } satisfies Partial<Record<Genre, Kit>>;
+const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC, metal: METAL } satisfies Partial<Record<Genre, Kit>>;
 export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
 
 /** The kit a genre is drawn with, or null for the original look. */
