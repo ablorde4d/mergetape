@@ -49,7 +49,8 @@ describe('readCommits', () => {
         { ...ada, date: '2027-01-01T00:30:00-06:00', message: 'next year', files: { 'e.md': 'w' } },
       ]);
       const events = await readCommits(repo, 2026, noCaveat);
-      expect(events.map((e) => e.authoredAt).sort()).toEqual([
+      // Git < 2.45 formats UTC in %aI as +00:00; newer Git uses Z. Non-UTC offsets (+09:00) stay untouched.
+      expect(events.map((e) => e.authoredAt.replace(/Z$/, '+00:00')).sort()).toEqual([
         '2026-01-01T06:10:00+00:00',
         '2026-06-15T12:00:00+00:00',
         '2027-01-01T03:00:00+00:00',
