@@ -48,7 +48,20 @@ export type ElectronicKit = {
   /** A warehouse poster: one flat colour, black, and a signal on it. */
   inks: { black: string; white: string; lime: string; blue: string; silver: string; coral: string };
 };
-export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit;
+export type MixedKit = {
+  genre: 'mixed';
+  /** White label (test pressing) or black label (promo pressing); both share the same scenes. */
+  edition: 'white' | 'black';
+  fonts: FontRole[];
+  tempo: Tempo;
+  /** Plain sleeve, rubber stamps, handwritten notes and the commit-kind mix palette. `stampInk` is `stamp` tuned to read as small type. */
+  inks: {
+    sleeve: string; paper: string; label: string; ink: string; stamp: string; stampInk: string; pen: string;
+    muted: string; rule: string; vinyl: string; groove: string;
+    mix0: string; mix1: string; mix2: string; mix3: string; mix4: string; mix5: string; other: string;
+  };
+};
+export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit | MixedKit;
 
 const RAP: RapKit = {
   genre: 'hiphop', tempo: { bpm: 90, beats: 2 }, fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
@@ -90,8 +103,30 @@ const ELECTRONIC: ElectronicKit = {
   inks: { black: '#0b0b0f', white: '#f6f7f8', lime: '#c9fb1e', blue: '#2a2cf0', silver: '#cfd3da', coral: '#ff5a3c' },
 };
 
-/** Every kit. The tests draw them all, including one that isn't switched on yet. */
-export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC];
+// 133 BPM × 4 beats = 1.800s per cycle (27 draws at 15 fps): one revolution of a 33⅓ RPM pressing.
+const MIXED_TEMPO: Tempo = { bpm: 133, beats: 4 };
+const MIXED_FONTS: FontRole[] = ['mega', 'wide', 'voice', 'mono', 'hand', 'courier'];
+
+export const MIXED: MixedKit = {
+  genre: 'mixed', edition: 'white', tempo: MIXED_TEMPO, fonts: MIXED_FONTS,
+  inks: {
+    sleeve: '#f4f2ec', paper: '#ffffff', label: '#ffffff', ink: '#141414', stamp: '#d8342a', stampInk: '#c4281f', pen: '#2c40e3',
+    muted: '#8c887e', rule: '#d2cfc6', vinyl: '#141414', groove: '#2a2826',
+    mix0: '#ff4422', mix1: '#e3a72f', mix2: '#ff2e88', mix3: '#5b2a92', mix4: '#2a2cf0', mix5: '#24463a', other: '#9a968c',
+  },
+};
+
+export const MIXED_BLACK: MixedKit = {
+  genre: 'mixed', edition: 'black', tempo: MIXED_TEMPO, fonts: MIXED_FONTS,
+  inks: {
+    sleeve: '#0e0e0f', paper: '#1b1b1d', label: '#232325', ink: '#ece8de', stamp: '#ff4a3a', stampInk: '#ff5b4c', pen: '#ffe7a8',
+    muted: '#8c8a86', rule: '#333338', vinyl: '#141416', groove: '#2d2d32',
+    mix0: '#ff4422', mix1: '#e3a72f', mix2: '#ff2e88', mix3: '#a57be0', mix4: '#5f61ff', mix5: '#4bb88a', other: '#6e6c66',
+  },
+};
+
+/** Every kit. The tests draw them all, including ones that aren't switched on yet. */
+export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC, MIXED, MIXED_BLACK];
 /** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
 const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC } satisfies Partial<Record<Genre, Kit>>;
 export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
