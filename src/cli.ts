@@ -93,7 +93,7 @@ Usage: npx github:ablorde4d/mergetape [options]
                           (e.g. minimal,standard), read everything once and write one folder per
                           level under --out
   --cards default|all|<id,id>
-                          Which cards (default: the ten marked *): ${CARD_IDS.map((id) => (DEFAULT_CARDS.includes(id) ? `${id}*` : id)).join(', ')}
+                          Which cards (default: the eleven marked *): ${CARD_IDS.map((id) => (DEFAULT_CARDS.includes(id) ? `${id}*` : id)).join(', ')}
   --drop <id,id>          Leave cards out of that set
   --opus-title "<text>"   Your own name for the magnum-opus card
   --no-artists            Name the musician card by archetype, not artist
