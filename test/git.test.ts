@@ -1,9 +1,10 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { agentBranchCommits, NotAGitRepoError, prNumbersFromMerges, readCommits, repoNameFromRemote } from '../src/connectors/git.js';
+import { localLineRows } from '../src/lines.js';
 import { fullClone, gitIn, makeRepo, shallowClone } from './helpers/fixtureRepo.js';
 import { useTimeZone } from './helpers/timeZone.js';
 
@@ -489,5 +490,25 @@ describe('prNumbersFromMerges', () => {
 
   it('returns an empty map for a repo with no commits', async () => {
     expect((await prNumbersFromMerges(await makeRepo([]))).size).toBe(0);
+  });
+
+  it('does not execute repo-configured fsmonitor, external diff or textconv commands', async () => {
+    const marker = join(mkdtempSync(join(tmpdir(), 'mergetape-git-safe-')), 'pwned');
+    const cmd = `sh -c 'touch "${marker}"'`;
+    const repo = await makeRepo([
+      {
+        ...ada, date: '2026-04-01T10:00:00+00:00', message: 'feat: initial',
+        files: { '.gitattributes': '*.txt diff=evil\n', 'note.txt': 'hello\n' },
+      },
+      { ...ada, date: '2026-04-02T10:00:00+00:00', message: 'feat: update', files: { 'note.txt': 'hello\nworld\n' } },
+    ]);
+    gitIn(repo, ['config', 'core.fsmonitor', cmd]);
+    gitIn(repo, ['config', 'diff.external', cmd]);
+    gitIn(repo, ['config', 'diff.evil.textconv', cmd]);
+    const events = await readCommits(repo, 2026, noCaveat);
+    expect(events).toHaveLength(2);
+    const lines = await localLineRows(repo, events.map((e) => e.sha));
+    expect(lines.size).toBe(2);
+    expect(existsSync(marker)).toBe(false);
   });
 });

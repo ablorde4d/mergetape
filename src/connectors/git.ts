@@ -13,10 +13,16 @@ export class NotAGitRepoError extends Error {
 
 export type GitResult = { code: number; stdout: string; stderr: string };
 
+/**
+ * Safe git overrides applied to every invocation so a crafted `.git/config` in a scanned repo
+ * cannot spawn external commands via fsmonitor, pagers or external diff drivers.
+ */
+const SAFE_GIT_CONFIG = ['-c', 'core.fsmonitor=false', '-c', 'core.pager=cat', '-c', 'diff.external='] as const;
+
 /** Runs git; `input`, when given, is written to its stdin. */
 export function runGit(cwd: string, args: string[], input?: string): Promise<GitResult> {
   return new Promise((resolve) => {
-    const child = spawn('git', args, { cwd, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
+    const child = spawn('git', [...SAFE_GIT_CONFIG, ...args], { cwd, stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'] });
     if (input !== undefined) {
       child.stdin!.on('error', () => {});
       child.stdin!.end(input);
@@ -35,7 +41,7 @@ export function runGit(cwd: string, args: string[], input?: string): Promise<Git
 /** Runs git and stops it at the first line of output that `match` accepts. True when there was one. */
 export function gitHasLine(cwd: string, args: string[], match: (line: string) => boolean): Promise<boolean> {
   return new Promise((resolve) => {
-    const child = spawn('git', args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+    const child = spawn('git', [...SAFE_GIT_CONFIG, ...args], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
     let rest = '';
     let found = false;
     child.stdout!.setEncoding('utf8');
@@ -228,7 +234,7 @@ export async function readCommits(
       '-c', 'core.quotepath=off',
       'log', '--no-walk=unsorted', '--stdin',
       // --name-only, not --numstat: a tree diff is ~40x faster than line counts (perf budget G5).
-      '--use-mailmap', '--name-only', '--no-renames', '--no-color',
+      '--use-mailmap', '--name-only', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color',
       `--format=${FORMAT}`,
     ],
     `${inYear.join('\n')}\n`,
