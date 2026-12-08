@@ -3,7 +3,7 @@ import * as facts from '../facts.js';
 import { COMMAND, dataOf, n, type DataOf } from '../frame.js';
 import type { ClassicalKit } from '../kit.js';
 import { comeOn, mark, r1, scaled } from '../marks.js';
-import { drawing, MIN_TEXT, offsetText, withAnim } from '../parts.js';
+import { drawing, MIN_TEXT, offsetText, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, STACK_GAP, stackName } from '../type.js';
 import { border, flourish, hatch, heading, label, LEAF, listing, MONTH_NAMES, on, PAD, page, set, WIDTH, type ClassicalInput, type Inks, type Scene } from './frame.js';
 
@@ -44,7 +44,7 @@ export function classicalCover(cards: Card[], meta: { displayName: string; year:
     ground: inks.burgundy,
     nodes: [
       drawing({ x: 0, y: 0, width: 1080, height: 1920 }, `<rect width="1080" height="1920" fill="${inks.burgundy}"/>${border('story', tone.line)}${flourish(540, r1(logo.bottom + 52), 460, inks.gilt)}<rect x="${PAD}" y="${r1(stage.y + stage.height)}" width="${WIDTH}" height="14" fill="${inks.gilt}"/><rect x="${PAD + 20}" y="${r1(stage.y + stage.height + 18)}" width="${WIDTH - 40}" height="4" fill="${inks.gilt}"/>`),
-      ...(months ? comeOn(stage, pipes(months, stage, Math.max(...months), progress, inks, 'month'), { defs: hatch(inks.ink, 7, 2) }) : [drawing(stage, laurel(stage.width / 2, stage.height / 2, 270, 9, inks.gilt, inks.gilt))]),
+      ...(months ? comeOn(stage, pipes(months, stage, Math.max(...months), progress, inks, 'month'), { defs: hatch(inks.ink, 7, 2) }) : [withLoop(drawing(stage, laurel(stage.width / 2, stage.height / 2, 270, 9, inks.gilt, inks.gilt)), 'sway')]),
       ...(months ? MONTH_NAMES.flatMap((m, i) => set(m, 'mono', MIN_TEXT, PAD + (WIDTH / 12) * (i + 0.5), stage.y + stage.height + 42, inks.ivory, 'center').nodes) : []),
       ...top.nodes, ...logo.nodes, ...artist.nodes, ...label(facts.guests(find('credits')?.agents ?? [], hero), WIDTH, 58, 540, artist.bottom + 62, inks.ivory, 'center'), ...(line ? set(line, 'garamond', 58, 540, artist.bottom + 122, inks.gilt, 'center').nodes : []),
       ...(months ? label('the taller the pipe, the busier the month', WIDTH, 36, 540, 1718, inks.ivory, 'center') : []), ...set(COMMAND, 'mono', 28, 540, 1774, inks.ivory, 'center').nodes,
@@ -66,7 +66,7 @@ export function classicalDivider(side: Side, cards: Card[], kit: ClassicalKit): 
     ground: inks[of.ground],
     nodes: [
       drawing(all, `<rect width="1080" height="1920" fill="${inks[of.ground]}"/>${border('story', tone.line)}<circle cx="540" cy="760" r="262" fill="${inks.ivory}"/><circle cx="540" cy="760" r="244" fill="none" stroke="${inks.bronze}" stroke-width="5"/>${Array.from({ length: 60 }, (_, i) => `<circle cx="540" cy="510" r="5" fill="${inks.gilt}" transform="rotate(${i * 6} 540 760)"/>`).join('')}`),
-      ...comeOn(all, [laurel(540, 760, 360, 11, inks.gilt, inks.gilt)]), ...set(of.big, 'figures', size, 540, 760 - inkHeight(of.big, 'figures', size) / 2, inks.burgundy, 'center').nodes, ...name.nodes, ...who.nodes, ...(tracks ? set(tracks, 'mono', 34, 540, who.bottom + 46, inks.ivory, 'center').nodes : []), ...set(COMMAND, 'mono', 28, 540, 1774, inks.ivory, 'center').nodes,
+      ...comeOn({ x: 0, y: 310, width: 1080, height: 900 }, [laurel(540, 450, 360, 11, inks.gilt, inks.gilt)], { loop: 'sway' }), ...set(of.big, 'figures', size, 540, 760 - inkHeight(of.big, 'figures', size) / 2, inks.burgundy, 'center').nodes, ...name.nodes, ...who.nodes, ...(tracks ? set(tracks, 'mono', 34, 540, who.bottom + 46, inks.ivory, 'center').nodes : []), ...set(COMMAND, 'mono', 28, 540, 1774, inks.ivory, 'center').nodes,
     ],
   };
 }

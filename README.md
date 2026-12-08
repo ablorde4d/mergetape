@@ -331,7 +331,8 @@ Wrote ./mergetape-2026/mergetape-2026.mp4 (46 s, 1080×1920) for Stories and Ree
 
 **The page.** Open `index.html` to play the deck. Like a Wrapped story it plays on its own: each card runs
 about five seconds (the cover and side breaks half that) while its segment in the top bar fills, big
-numbers count up and charts draw in. Tap the middle of the screen or press space to pause, tap the left or
+numbers count up and charts draw in. In a genre with its own covers the artwork then keeps moving at that music's
+tempo: records spin, speakers thump, neon glows. Charts keep their true height; light passes over them. Tap the middle of the screen or press space to pause, tap the left or
 right third to go back or skip, or use the arrow keys, Home and End. If your system asks for reduced
 motion, nothing moves or advances by itself and taps step through. Without JavaScript the cards stack into
 one long page.
@@ -342,10 +343,10 @@ same folder removes card PNGs from earlier runs that it didn't produce.
 
 **The MP4.** With `ffmpeg` installed (`brew install ffmpeg` or `apt install ffmpeg`), each run also writes
 `mergetape-<year>.mp4`: 1080×1920 H.264 at 30 fps, which phones, Instagram and TikTok play as is. It opens on
-the cover, then plays each card (and, in hip-hop, a divider before each side) the way the page does, about a second of counting up and drawing in and
-then a hold, roughly 3.5 seconds a card. The frames are drawn by the same renderer as the PNG cards, from
+the cover, then plays each card (and, in a genre with its own covers, a divider before each side) the way the page
+does: about a second of counting up and drawing in, then a hold with the artwork still moving, roughly 3.5 seconds a card. The frames are drawn by the same renderer as the PNG cards, from
 the same cards, so the video shows nothing the cards don't. It is the slow part of a run: a few
-seconds a card, so about a minute for the default eleven. Without `ffmpeg`, the summary says how to
+seconds a card, so a minute or two for the default eleven. Without `ffmpeg`, the summary says how to
 install it and everything else is written as usual; `--no-video` skips it. A run that makes no video
 removes the one an earlier run left in the folder.
 

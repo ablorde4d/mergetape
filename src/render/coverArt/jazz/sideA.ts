@@ -1,7 +1,7 @@
 import type { Card } from '../../../cards.js';
 import { dataOf, n } from '../frame.js';
 import { comeOn, eachOf, pack, partOf, r1 } from '../marks.js';
-import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight } from '../type.js';
 import { cap, hourName, KIND, MONTH, roundShare, singleCaption, WEEKDAY } from '../words.js';
 import { block, legend, LINE, MONTH_NAMES, on, PAD, personnel, set, sleeve, WIDTH, type Area, type JazzInput, type JazzScenes, type Scene } from './frame.js';
@@ -57,7 +57,7 @@ function credits(card: Card, input: JazzInput): Scene {
         const bar = y + size * 1.35;
         return [
           ...legend(r.name.toLowerCase(), WIDTH - share.width - 30, size, PAD, y + (share.bottom - y) / 2, black), ...share.nodes,
-          withAnim(block(0, bar, Math.max(2, panel.width * r.share * part(input.progress)), Math.max(10, slot - size * 1.35 - slot * 0.18), inks[i]![0]), 'fill'),
+          withLoop(withAnim(block(0, bar, Math.max(2, panel.width * r.share * part(input.progress)), Math.max(10, slot - size * 1.35 - slot * 0.18), inks[i]![0]), 'fill'), 'shimmer', -i / list.length),
         ];
       });
     },
@@ -130,7 +130,7 @@ function lateSet(card: Card, input: JazzInput): Scene {
       const room = peak ? base - r * 2 - 24 : base;
       const pipes = d.hourly.map((v, i) => (v ? `<rect class="${i < 5 ? 'late' : 'pipe'}" x="${r1(i * slot + 4)}" y="${r1(base - Math.max(2, (room * v * part(input.progress)) / peak))}" width="${r1(slot - 8)}" height="${r1(Math.max(2, (room * v * part(input.progress)) / peak))}" fill="${i < 5 ? mustard : teal}"/>` : ''));
       return [
-        drawing(area, `<circle cx="${r1(area.width * 0.2)}" cy="${r1(r)}" r="${r1(r)}" fill="${cream}"/><circle cx="${r1(area.width * 0.2 + r * 0.45)}" cy="${r1(r * 0.8)}" r="${r1(r * 0.86)}" fill="${black}"/>`), ...comeOn(area, pipes),
+        withLoop(drawing(area, `<circle cx="${r1(area.width * 0.2)}" cy="${r1(r)}" r="${r1(r)}" fill="${cream}"/><circle cx="${r1(area.width * 0.2 + r * 0.45)}" cy="${r1(r * 0.8)}" r="${r1(r * 0.86)}" fill="${black}"/>`), 'bob'), ...comeOn(area, pipes),
         ...(peak ? ([[0, '12A'], [6, '6A'], [12, '12P'], [18, '6P']] as const).flatMap(([h, t]) => set(t, 'mono', MIN_TEXT, area.x + h * slot, area.y + base + 18, cream).nodes) : []),
       ];
     },
@@ -229,7 +229,7 @@ function neighborhood(card: Card, input: JazzInput): Scene {
       return list.flatMap((r, i) => {
         const size = Math.min(46, h * 0.4);
         const name = cutType(r.name, 'lower', size, area.width - 170);
-        return [block(area.x, y + i * h + 5, area.width, h - 10, i ? cream : mustard), withAnim(block(area.x, y + i * h + 5, 100, h - 10, doors[i % 3]!), 'fade'), ...set(name, 'lower', size, area.x + 136, y + i * h + (h - inkHeight(name, 'lower', size)) / 2, black).nodes];
+        return [block(area.x, y + i * h + 5, area.width, h - 10, i ? cream : mustard), withLoop(withAnim(block(area.x, y + i * h + 5, 100, h - 10, doors[i % 3]!), 'fade'), 'shimmer', -i / d.rows.length), ...set(name, 'lower', size, area.x + 136, y + i * h + (h - inkHeight(name, 'lower', size)) / 2, black).nodes];
       });
     },
   });
@@ -292,13 +292,14 @@ function takeTwo(card: Card, input: JazzInput): Scene {
   return sleeve(card, input, {
     plan: 'side', ground: 'cream', panel: 'orange', beside: 'teal', title: ['take two', 'from the top'], big: { value: n(d.count), count: true }, label: d.count === 1 ? 'change undone' : 'changes undone', said: 'Some takes go back to the start.', note: `reverts: ${card.footer}`,
     art: (area) => {
-      const r = Math.min(area.width, area.height) * 0.4;
+      // Small enough to turn right round inside its panel.
+      const r = Math.min(area.width, area.height) * 0.34;
       const [cx, cy] = [area.width / 2, area.height / 2];
       const w = r * 0.42;
       return [...comeOn(area, [
         `<g transform="translate(${r1(cx)} ${r1(cy)}) scale(-1 1)"><g transform="rotate(50)">${ringArc(0, r1(r), r1(w), 0.8, black)}</g></g>`,
         `<g transform="translate(${r1(cx)} ${r1(cy)}) rotate(22)"><path d="M2 ${r1(-r - w * 1.1)}V${r1(-r + w * 1.1)}L${r1(-w * 1.5)} ${r1(-r)}Z" fill="${black}"/></g><circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r * 0.36)}" fill="${mustard}"/><circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r * 0.07)}" fill="${cream}"/>`,
-      ])];
+      ], { loop: 'rewind' })];
     },
   });
 }
@@ -365,10 +366,12 @@ function tempo(card: Card, input: JazzInput): Scene {
       const w = Math.min(area.width * 0.6, h * 0.78);
       const cx = area.width / 2;
       const slot = area.width / TICKS;
+      const arm = Math.ceil(h * 0.74);
       const days = Array.from({ length: TICKS }, (_, i) => Math.max(0, Math.min(1, d.days - i)));
       return [
         drawing(area, `<path d="M${r1(cx - w * 0.2)} 0H${r1(cx + w * 0.2)}L${r1(cx + w / 2)} ${r1(h)}H${r1(cx - w / 2)}Z" fill="${black}"/><path d="M${r1(cx - w * 0.14)} ${r1(h * 0.08)}H${r1(cx + w * 0.14)}L${r1(cx + w * 0.3)} ${r1(h * 0.7)}H${r1(cx - w * 0.3)}Z" fill="${cream}"/>${days.map((_, i) => `<rect x="${r1(i * slot + 2)}" y="${r1(area.height - row)}" width="${r1(slot - 4)}" height="${r1(row)}" fill="${black}" fill-opacity=".16"/>`).join('')}`),
-        ...comeOn(area, [`<g transform="rotate(24 ${r1(cx)} ${r1(h * 0.74)})"><rect x="${r1(cx - 7)}" y="${r1(h * 0.02)}" width="14" height="${r1(h * 0.72)}" fill="${orange}"/><rect x="${r1(cx - 34)}" y="${r1(h * 0.2)}" width="68" height="${r1(h * 0.1)}" fill="${orange}"/></g>`]),
+        // Drawn in a square about its pivot, so it swings from there.
+        withLoop(withAnim(drawing({ x: area.x + cx - arm, y: area.y + h * 0.74 - arm, width: arm * 2, height: arm * 2 }, `<g transform="rotate(24 ${arm} ${arm})"><rect x="${arm - 7}" y="${r1(arm - h * 0.72)}" width="14" height="${r1(h * 0.72)}" fill="${orange}"/><rect x="${arm - 34}" y="${r1(arm - h * 0.54)}" width="68" height="${r1(h * 0.1)}" fill="${orange}"/></g>`), 'fade'), 'tick'),
         // Half a day fills half a block.
         ...comeOn(area, days.map((s, i) => (s > 0 ? `<rect class="day" x="${r1(i * slot + 2)}" y="${r1(area.height - row)}" width="${r1((slot - 4) * s)}" height="${r1(row)}" fill="${black}"/>` : '')).filter(Boolean)),
       ];

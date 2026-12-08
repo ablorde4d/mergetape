@@ -2,8 +2,9 @@ import type { Card } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import * as facts from '../facts.js';
 import { dataOf, n } from '../frame.js';
+import { moving } from '../loops.js';
 import { comeOn, eachOf, mark, pack, partOf, r1, scaled } from '../marks.js';
-import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
 import { cap, singleCaption } from '../words.js';
 import { skyline } from './cover.js';
@@ -45,7 +46,7 @@ function lineUp(card: Card, input: RockInput): Scene {
         const thick = Math.max(8, slot * 0.24);
         return [
           ...share.nodes, ...set(cutType(r.name.toUpperCase(), 'marker', s, area.width - share.width - 30), 'marker', s, area.x, y, inks.black).nodes,
-          withAnim(drawing({ x: area.x, y: y + slot * 0.56, width: area.width, height: thick + 4 }, `<rect ${mark('share', w)} x="0" y="2" width="${r1(w)}" height="${r1(thick)}" fill="${i % 2 ? inks.pink : inks.black}"/>`), 'fill'),
+          withLoop(withAnim(drawing({ x: area.x, y: y + slot * 0.56, width: area.width, height: thick + 4 }, `<rect ${mark('share', w)} x="0" y="2" width="${r1(w)}" height="${r1(thick)}" fill="${i % 2 ? inks.pink : inks.black}"/>`), 'fill'), 'shimmer', -i / list.length),
         ];
       });
     },
@@ -203,7 +204,7 @@ function homeTurf(card: Card, input: RockInput): Scene {
           const size = Math.max(MIN_TEXT, Math.min(h * 0.5, fitType(r.name, i % 2 ? 'typed' : 'poster', w - 70, 110)));
           const name = cutType(r.name, i % 2 ? 'typed' : 'poster', size, w - 70);
           const y = i ? y0 + first + step * (i - 1) : y0;
-          return [withAnim(box(area.x + (area.width - w) / 2, y, w, h, { backgroundColor: back, border: `5px solid ${inks.black}`, transform: `rotate(${r1(odd(i, 5) * 1.4)}deg)` }, set(name, i % 2 ? 'typed' : 'poster', size, 30, (h - inkHeight(name, i % 2 ? 'typed' : 'poster', size)) / 2 - 5, ink).nodes), 'fade')];
+          return [withLoop(withAnim(box(area.x + (area.width - w) / 2, y, w, h, { backgroundColor: back, border: `5px solid ${inks.black}`, transform: `rotate(${r1(odd(i, 5) * 1.4)}deg)` }, set(name, i % 2 ? 'typed' : 'poster', size, 30, (h - inkHeight(name, i % 2 ? 'typed' : 'poster', size)) / 2 - 5, ink).nodes), 'fade'), 'jitter', (i * 3) / 8)];
         }),
       ];
     },
@@ -249,7 +250,7 @@ function writeCut(card: Card, input: RockInput): Scene {
         const y = slot * i + (slot - tall - 46) / 2;
         const rules = Array.from({ length: Math.floor((tall - 20) / 24) }, (_, k) => `<rect x="18" y="${r1(y + 18 + k * 24)}" width="${r1(Math.max(0, w - 36 - Math.abs(odd(k + i * 9, 3)) * Math.min(120, w * 0.3)))}" height="7" fill="${inks.black}" fill-opacity=".75"/>`).join('');
         return [
-          ...(w ? [withAnim(drawing(area, `<rect ${mark('line', w)} x="0" y="${r1(y)}" width="${r1(w)}" height="${r1(tall)}" fill="${back}" stroke="${inks.black}" stroke-width="${Math.min(4, w / 4)}"/>${w > 60 ? rules : ''}`), 'fade')] : []),
+          ...(w ? [withLoop(withAnim(drawing(area, `<rect ${mark('line', w)} x="0" y="${r1(y)}" width="${r1(w)}" height="${r1(tall)}" fill="${back}" stroke="${inks.black}" stroke-width="${Math.min(4, w / 4)}"/>${w > 60 ? rules : ''}`), 'fade'), 'shimmer', -i / 2)] : []),
           ...label(`${n(v)} ${word}`, area.width, 42, area.x, area.y + y + tall + 32, inks.black),
         ];
       });
@@ -273,10 +274,10 @@ function firstLast(card: Card, input: RockInput): Scene {
         const date = m.date.toUpperCase();
         const subject = m.subject ? (input.format === 'story' ? 2 : 1) * 32 + 10 : 0;
         const size = Math.min(fitType(date, 'poster', w - 100, 210), Math.floor((h - 100 - subject) / 0.8));
-        return [withAnim(box(x, y, w, h, { backgroundColor: back, border: `6px solid ${inks.black}`, transform: `rotate(${turn}deg)` }, [
+        return [withLoop(withAnim(box(x, y, w, h, { backgroundColor: back, border: `6px solid ${inks.black}`, transform: `rotate(${turn}deg)` }, [
           ...set(`${word} · ${m.time}`, 'mono', 30, 36, 28, ink).nodes, ...set(date, 'poster', size, 34, 74 + (h - 104 - subject - inkHeight(date, 'poster', size)) / 2, i ? inks.hot : inks.yellow).nodes,
           ...(m.subject ? paragraph(m.subject, 'mono', MIN_TEXT, 36, h - 30 - subject, w - 80, input.format === 'story' ? 2 : 1, { color: ink, leading: 1.3 }).nodes : []),
-        ]), 'fade')];
+        ]), 'fade'), 'jitter', (i * 3) / 8)];
       }).concat([drawing(area, tape(area.width * 0.3, 4, 130, -6) + tape(area.width * 0.72, h + gap + 4, 130, 8))]);
     },
   });
@@ -555,10 +556,11 @@ function shoutIt(card: Card, input: RockInput): Scene {
     art: (area) => {
       const k = Math.min(area.width / 900, area.height / 560);
       const g = (body: string) => `<g transform="translate(${r1((area.width - 900 * k) / 2)} ${r1((area.height - 560 * k) / 2)}) scale(${k.toFixed(3)})">${body}</g>`;
-      return comeOn(area, [
+      return [...comeOn(area, [
         g(`<path d="M70 230H230L560 70V490L230 330H70Z" fill="${inks.black}"/><rect x="545" y="50" width="42" height="460" rx="20" fill="${inks.yellow}" stroke="${inks.black}" stroke-width="10"/><path d="M150 330H250L290 520H190Z" fill="${inks.black}"/><rect x="40" y="250" width="50" height="60" fill="${inks.yellow}"/>`),
+      ], { loop: 'shake' }), ...comeOn(area, [
         g(`<path d="M650 280H850M635 170L810 70M635 390L810 490" stroke="${inks.black}" stroke-width="30" stroke-linecap="round"/>`),
-      ]);
+      ], { loop: 'blink' })];
     },
   });
 }
@@ -591,7 +593,7 @@ function theBand(card: Card, input: RockInput): Scene {
             const h = scaled(s.pct, 100, room, input.progress);
             const still = scaled(s.pct, 100, room);
             return [
-              withAnim(drawing({ x, y: base - room - 4, width: cell - 16, height: room + 8 }, `<rect x="2" y="2" width="${r1(cell - 20)}" height="${r1(room + 2)}" fill="none" stroke="${inks.grey}" stroke-width="3"/>${h ? `<rect ${mark('role', h)} x="0" y="${r1(room + 4 - h)}" width="${r1(cell - 16)}" height="${r1(h)}" fill="${main ? inks.pink : inks.black}"/>` : ''}`), 'fade'),
+              withLoop(withAnim(drawing({ x, y: base - room - 4, width: cell - 16, height: room + 8 }, `<rect x="2" y="2" width="${r1(cell - 20)}" height="${r1(room + 2)}" fill="none" stroke="${inks.grey}" stroke-width="3"/>${h ? `<rect ${mark('role', h)} x="0" y="${r1(room + 4 - h)}" width="${r1(cell - 16)}" height="${r1(h)}" fill="${main ? inks.pink : inks.black}"/>` : ''}`), 'fade'), 'shimmer', -k / p.shares.length),
               ...set(facts.rolePct(s, p.role), 'mono', MIN_TEXT, x + 6, Math.max(about.bottom + 12, base - still - 30), inks.black).nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, x, labels, main ? inks.hot : inks.black).nodes,
             ];
           }),
@@ -664,7 +666,7 @@ function setlist(card: Card, input: RockInput): Scene {
         const value = t.toUpperCase();
         const size = Math.max(30, Math.min(Math.floor(slot * 0.56), fitType(value, 'marker', area.width, 78)));
         const line = cutType(value, 'marker', size, area.width);
-        return set(line, 'marker', size, area.x, top + i * slot + (slot - inkHeight(line, 'marker', size)) / 2, i === d.tracks.length - 1 ? inks.hot : inks.black).nodes.map((x) => withAnim(x, 'fade'));
+        return [withAnim(moving(set(line, 'marker', size, area.x, top + i * slot + (slot - inkHeight(line, 'marker', size)) / 2, i === d.tracks.length - 1 ? inks.hot : inks.black), 'jitter', (i * 3) / 8), 'fade')];
       });
     },
   });

@@ -7,25 +7,29 @@ import type { Card, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
 import { countsUp } from './countUp.js';
 import { kitFor } from './coverArt/kit.js';
+import { cycleDraws } from './coverArt/loops.js';
 import { renderCoverPng, renderDividerPng, renderPng } from './png.js';
+import { FPS, MOTION_HOLD } from './timing.js';
+
+export { FPS };
 
 /**
  * The deck as a 1080×1920 MP4 for Stories and Reels: the cover, then each card drawing in for about a
  * second (the page's count-up and charts, as frames) and holding. Frames come from the PNG renderer, so
  * the video shows exactly what the cards show. Only distinct frames are drawn; ffmpeg holds each one
- * for its duration, so the work grows with the number of cards, not the seconds.
+ * for its duration, so the work grows with the number of cards, not the seconds. A Cover Art card keeps moving while it
+ * holds: one turn of its loops is drawn, then played again.
  */
-export const FPS = 30;
 /** Motion frames per card, each held two video frames: one second at 15 drawings a second. */
 export const MOTION_FRAMES = 15;
-const MOTION_HOLD = 2;
 /** Video frames the finished card holds after its motion, and the cover holds. */
 export const HOLD_FRAMES = 75;
 export const COVER_FRAMES = 75;
 /** Video frames a Cover Art side divider holds after its motion. */
 export const DIVIDER_HOLD = 24;
 
-export type Shot = { kind: 'cover'; progress?: number } | { kind: 'divider'; side: Side; progress: number } | { kind: 'card'; card: Card; progress: number };
+/** `cycles` is how many times round its loops a Cover Art drawing is. */
+export type Shot = { cycles?: number } & ({ kind: 'cover'; progress?: number } | { kind: 'divider'; side: Side; progress: number } | { kind: 'card'; card: Card; progress: number });
 /** One drawing and how many video frames (at FPS) it stays on screen. */
 export type Frame = { shot: Shot; frames: number };
 
@@ -38,32 +42,38 @@ export const moves = (card: Card) =>
 /** Where the cover's motion starts: far enough in that the first frame, which apps use as the thumbnail, has its title. */
 const COVER_START = 0.4;
 
-/** A second of motion, then a hold. */
-const drawIn = (shot: (progress: number) => Shot, hold: number, start = 0): Frame[] =>
-  Array.from({ length: MOTION_FRAMES }, (_, k) => {
-    const last = k === MOTION_FRAMES - 1;
-    return { shot: shot(last ? 1 : start + (1 - start) * easeOut(k / (MOTION_FRAMES - 1))), frames: MOTION_HOLD + (last ? hold : 0) };
+/** A second of motion, then a hold: one drawing, or, with loops of `turn` drawings, as many as fill it, coming round again. */
+function drawIn(shot: (progress: number) => Shot, hold: number, turn: number | null, start = 0): Frame[] {
+  const last = MOTION_FRAMES - 1;
+  const progress = (k: number) => (k >= last ? 1 : start + (1 - start) * easeOut(k / last));
+  if (turn === null) return Array.from({ length: MOTION_FRAMES }, (_, k) => ({ shot: shot(progress(k)), frames: MOTION_HOLD + (k === last ? hold : 0) }));
+  const shots: Shot[] = [];
+  return Array.from({ length: MOTION_FRAMES + Math.ceil(hold / MOTION_HOLD) }, (_, k) => {
+    shots.push(k - turn >= last ? shots[k - turn]! : { ...shot(progress(k)), cycles: k / turn });
+    return { shot: shots[k]!, frames: Math.min(MOTION_HOLD, (MOTION_FRAMES * MOTION_HOLD + hold) - k * MOTION_HOLD) };
   });
+}
 
 /**
  * Every drawing of the video in order, cover first. A card that doesn't move is one held frame. In a Cover
  * Art deck everything moves, the cover too, and each side opens with its divider, as on the page.
  */
 export function planVideo(cards: Card[], genre: Genre = 'mixed'): Frame[] {
-  const kit = kitFor(genre) !== null;
-  const plan: Frame[] = kit ? drawIn((progress) => ({ kind: 'cover', progress }), COVER_FRAMES - MOTION_FRAMES * MOTION_HOLD, COVER_START) : [{ shot: { kind: 'cover' }, frames: COVER_FRAMES }];
+  const kit = kitFor(genre);
+  const turn = kit && cycleDraws(kit.tempo);
+  const plan: Frame[] = kit ? drawIn((progress) => ({ kind: 'cover', progress }), COVER_FRAMES - MOTION_FRAMES * MOTION_HOLD, turn, COVER_START) : [{ shot: { kind: 'cover' }, frames: COVER_FRAMES }];
   let side: Side | null = null;
   for (const card of cards) {
     if (kit && card.side !== side) {
       const next: Side = card.side;
       side = next;
-      plan.push(...drawIn((progress) => ({ kind: 'divider', side: next, progress }), DIVIDER_HOLD));
+      plan.push(...drawIn((progress) => ({ kind: 'divider', side: next, progress }), DIVIDER_HOLD, turn));
     }
     if (!kit && !moves(card)) {
       plan.push({ shot: { kind: 'card', card, progress: 1 }, frames: MOTION_FRAMES * MOTION_HOLD + HOLD_FRAMES });
       continue;
     }
-    plan.push(...drawIn((progress) => ({ kind: 'card', card, progress }), HOLD_FRAMES));
+    plan.push(...drawIn((progress) => ({ kind: 'card', card, progress }), HOLD_FRAMES, turn));
   }
   return plan;
 }
@@ -85,6 +95,9 @@ export async function findFfmpeg(env: Record<string, string | undefined>): Promi
   }
   return null;
 }
+
+/** Drawings made side by side: painting runs off the main thread, so this keeps a few cores busy. */
+const AT_ONCE = 8;
 
 /** Runs ffmpeg with an argument list (never a shell) in `cwd`; resolves with its exit code and the end of stderr. */
 export type FfmpegRunner = (bin: string, args: string[], cwd: string) => Promise<{ code: number; stderr: string }>;
@@ -111,9 +124,9 @@ export type VideoDeps = {
 };
 
 const drawShot: NonNullable<VideoDeps['draw']> = (shot, cards, meta) => {
-  if (shot.kind === 'cover') return renderCoverPng(cards, meta, shot.progress);
-  if (shot.kind === 'divider') return renderDividerPng(shot.side, cards, kitFor(meta.genre ?? 'mixed')!, shot.progress);
-  return renderPng(shot.card, 'story', shot.progress, meta.genre);
+  if (shot.kind === 'cover') return renderCoverPng(cards, meta, shot.progress, shot.cycles);
+  if (shot.kind === 'divider') return renderDividerPng(shot.side, cards, kitFor(meta.genre ?? 'mixed')!, shot.progress, shot.cycles);
+  return renderPng(shot.card, 'story', shot.progress, meta.genre, shot.cycles);
 };
 
 /** The ffmpeg arguments: the frame list in, H.264 yuv420p at a constant 30 fps out, ready to stream. */
@@ -142,19 +155,28 @@ export async function renderVideo(
   const plan = planVideo(cards, meta.genre);
   const dir = await mkdtemp(join(tmpdir(), 'mergetape-frames-'));
   try {
-    // Consecutive identical drawings (a chart that has finished, a headline that doesn't count) share one file.
-    const entries: { name: string; frames: number }[] = [];
-    let previous: Buffer | null = null;
-    for (const f of plan) {
-      const png = await (deps.draw ?? drawShot)(f.shot, cards, meta);
-      if (previous && png.equals(previous)) {
-        entries[entries.length - 1]!.frames += f.frames;
-        continue;
+    // A drawing that comes round again is the same shot, drawn once. Neighbours that came out identical (a chart that has
+    // finished, a headline that doesn't count) share a file too.
+    const shots = [...new Set(plan.map((f) => f.shot))];
+    const names = new Map<Shot, string>();
+    let previous: { png: Buffer; name: string } | null = null;
+    let drawn = 0;
+    for (let at = 0; at < shots.length; at += AT_ONCE) {
+      const batch = shots.slice(at, at + AT_ONCE);
+      const pngs = await Promise.all(batch.map((shot) => (deps.draw ?? drawShot)(shot, cards, meta)));
+      for (const [i, png] of pngs.entries()) {
+        if (!previous?.png.equals(png)) {
+          previous = { png, name: `f${String(drawn++).padStart(5, '0')}.png` };
+          await writeFile(join(dir, previous.name), png);
+        }
+        names.set(batch[i]!, previous.name);
       }
-      const name = `f${String(entries.length).padStart(5, '0')}.png`;
-      await writeFile(join(dir, name), png);
-      entries.push({ name, frames: f.frames });
-      previous = png;
+    }
+    const entries: { name: string; frames: number }[] = [];
+    for (const f of plan) {
+      const name = names.get(f.shot)!;
+      if (entries.at(-1)?.name === name) entries.at(-1)!.frames += f.frames;
+      else entries.push({ name, frames: f.frames });
     }
     // The concat demuxer ignores the last entry's duration unless the file is listed once more.
     const lines = ['ffconcat version 1.0', ...entries.flatMap((e) => [`file '${e.name}'`, `duration ${(e.frames / FPS).toFixed(6)}`]), `file '${entries.at(-1)!.name}'`];
@@ -170,7 +192,7 @@ export async function renderVideo(
       await rm(partial, { force: true });
       throw err;
     }
-    return { seconds: planSeconds(plan), drawn: entries.length };
+    return { seconds: planSeconds(plan), drawn };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -513,7 +513,7 @@ async function writeVideo(
   if (cards.length === 0) return skip('MP4 skipped: no cards to show');
   const ffmpeg = await (deps.video?.find ?? findFfmpeg)(env);
   if (!ffmpeg) return skip(env.MERGETAPE_FFMPEG?.trim() ? 'MP4 skipped: MERGETAPE_FFMPEG is not an executable file' : INSTALL_FFMPEG);
-  io.stderr.write(`Making the ${level ? `${level} ` : ''}MP4 from ${cards.length} ${cards.length === 1 ? 'card' : 'cards'} (this can take a minute)…\n`);
+  io.stderr.write(`Making the ${level ? `${level} ` : ''}MP4 from ${cards.length} ${cards.length === 1 ? 'card' : 'cards'} (this can take a few minutes)…\n`);
   try {
     const made = await renderVideo(cards, meta, file, ffmpeg, deps.video);
     return `Wrote ${shown(file)} (${Math.round(made.seconds)} s, 1080×1920) for Stories and Reels`;

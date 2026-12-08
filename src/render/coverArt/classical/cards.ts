@@ -2,8 +2,9 @@ import type { Card } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import * as facts from '../facts.js';
 import { dataOf, n } from '../frame.js';
+import { moving } from '../loops.js';
 import { comeOn, eachOf, mark, pack, partOf, r1, scaled } from '../marks.js';
-import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
 import { cap, singleCaption } from '../words.js';
 import { laurel, pipes } from './cover.js';
@@ -47,7 +48,7 @@ function soloists(card: Card, input: ClassicalInput): Scene {
         const h = Math.max(10, slot * 0.3);
         return [
           ...label(r.name, area.width - share.width - 30, size, area.x, y + size * 0.36, inks.ivory), ...share.nodes,
-          withAnim(drawing({ x: area.x, y: y + slot * 0.54, width: area.width, height: h + 4 }, `<path ${mark('share', w)} d="M0 ${r1(h / 2 + 2)}L${r1(w)} 2V${r1(h + 2)}Z" fill="${i % 2 ? inks.pale : inks.gilt}"/>`), 'fill'),
+          withLoop(withAnim(drawing({ x: area.x, y: y + slot * 0.54, width: area.width, height: h + 4 }, `<path ${mark('share', w)} d="M0 ${r1(h / 2 + 2)}L${r1(w)} 2V${r1(h + 2)}Z" fill="${i % 2 ? inks.pale : inks.gilt}"/>`), 'fill'), 'shimmer', -i / list.length),
         ];
       });
     },
@@ -121,7 +122,7 @@ function nocturne(card: Card, input: ClassicalInput): Scene {
         const trunk = Math.min(14, h * 0.15);
         return `<g ${mark(i < 5 ? 'late' : 'hour', h)} fill="${i < 5 ? inks.gilt : '#6d7fa6'}"><path d="M${r1(x)} ${r1(top)}C${r1(x + w * 0.5)} ${r1(top + h * 0.3)} ${r1(x + w * 0.62)} ${r1(base - trunk - h * 0.1)} ${r1(x)} ${r1(base - trunk)}C${r1(x - w * 0.62)} ${r1(base - trunk - h * 0.1)} ${r1(x - w * 0.5)} ${r1(top + h * 0.3)} ${r1(x)} ${r1(top)}Z"/><rect x="${r1(x - 2)}" y="${r1(base - trunk - 1)}" width="4" height="${r1(trunk + 1)}"/></g>`;
       });
-      return [drawing(area, `<circle cx="${r1(area.width / 2)}" cy="${r1(r)}" r="${r1(r)}" fill="${inks.ivory}"/>`), ...comeOn(area, trees), ...(peak ? [box(area.x, area.y + base, area.width, 5, { backgroundColor: inks.ivory }), ...hourMarks(area, area.y + base + 22, inks.ivory)] : [])];
+      return [withLoop(drawing({ x: area.x + area.width / 2 - r, y: area.y, width: r * 2, height: r * 2 }, `<circle cx="${r1(r)}" cy="${r1(r)}" r="${r1(r)}" fill="${inks.ivory}"/>`), 'breathe'), ...comeOn(area, trees), ...(peak ? [box(area.x, area.y + base, area.width, 5, { backgroundColor: inks.ivory }), ...hourMarks(area, area.y + base + 22, inks.ivory)] : [])];
     },
   });
 }
@@ -255,7 +256,7 @@ function counterpoint(card: Card, input: ClassicalInput): Scene {
         const stem = Math.min(8, w * 0.03 + 1);
         const nib = Math.min(w * 0.24, 150);
         const feather = `<path d="M${r1(w)} ${r1(m)}C${r1(w * 0.9)} ${r1(up - 4)} ${r1(nib + (w - nib) * 0.4)} ${r1(up)} ${r1(nib)} ${r1(m)}C${r1(nib + (w - nib) * 0.4)} ${r1(down)} ${r1(w * 0.9)} ${r1(down + 4)} ${r1(w)} ${r1(m)}Z" fill="${ink}"/><path d="M0 ${r1(m)}L${r1(nib * 0.3)} ${r1(m - stem)}H${r1(w * 0.94)}V${r1(m + 2)}H${r1(nib * 0.3)}Z" fill="${i ? inks.gilt : inks.ivory}"/>${w > 300 ? Array.from({ length: 9 }, (_, k) => { const x = nib + (w - nib) * (0.2 + k * 0.08); return `<path d="M${r1(x)} ${r1(m - 8)}l${r1(tall * 0.3)} ${r1(-tall * 0.28)}M${r1(x)} ${r1(m + 2)}l${r1(tall * 0.3)} ${r1(tall * 0.28)}" stroke="${inks.navy}" stroke-width="3"/>`; }).join('') : ''}`;
-        return [...(w ? [withAnim(drawing(area, `<g ${mark('line', w)}>${w > 14 ? feather : `<rect x="0" y="${r1(y)}" width="${r1(w)}" height="${r1(tall)}" fill="${ink}"/>`}</g>`), 'fade')] : []), ...label(`${n(v)} ${word}`, area.width, 48, area.x + area.width / 2, area.y + y + tall + 36, inks.ivory, 'center')];
+        return [...(w ? [withLoop(withAnim(drawing(area, `<g ${mark('line', w)}>${w > 14 ? feather : `<rect x="0" y="${r1(y)}" width="${r1(w)}" height="${r1(tall)}" fill="${ink}"/>`}</g>`), 'fade'), 'shimmer', -i / 2)] : []), ...label(`${n(v)} ${word}`, area.width, 48, area.x + area.width / 2, area.y + y + tall + 36, inks.ivory, 'center')];
       });
     },
   });
@@ -623,7 +624,7 @@ function ensemble(card: Card, input: ClassicalInput): Scene {
             const main = s.role === p.role;
             const cx = area.x + cell * (k + 0.5);
             const h = scaled(s.pct, 100, room, input.progress);
-            return [...(h ? [withAnim(drawing({ x: cx - cell * 0.3, y: base - room, width: cell * 0.6, height: room }, `<rect ${mark('role', h)} x="0" y="${r1(room - h)}" width="${r1(cell * 0.6)}" height="${r1(h)}" fill="${main ? inks.gilt : inks.pale}"/>`), 'fade')] : []), ...set(facts.rolePct(s, p.role), 'mono', MIN_TEXT, cx, base - scaled(s.pct, 100, room) - 30, inks.ivory, 'center').nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, cx, labels, main ? inks.gilt : inks.ivory, 'center').nodes];
+            return [...(h ? [withLoop(withAnim(drawing({ x: cx - cell * 0.3, y: base - room, width: cell * 0.6, height: room }, `<rect ${mark('role', h)} x="0" y="${r1(room - h)}" width="${r1(cell * 0.6)}" height="${r1(h)}" fill="${main ? inks.gilt : inks.pale}"/>`), 'fade'), 'shimmer', -k / p.shares.length)] : []), ...set(facts.rolePct(s, p.role), 'mono', MIN_TEXT, cx, base - scaled(s.pct, 100, room) - 30, inks.ivory, 'center').nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, cx, labels, main ? inks.gilt : inks.ivory, 'center').nodes];
           }),
         ];
       });
@@ -695,7 +696,7 @@ function movements(card: Card, input: ClassicalInput): Scene {
       return d.tracks.flatMap((t, i) => {
         const no = ROMAN[i] ?? String(i + 1);
         const mid = top + slot * (i + 0.5);
-        return [...set(no, 'capitals', size * 0.8, area.x + 70, mid - inkHeight(no, 'capitals', size * 0.8) / 2, inks.gilt, 'center').nodes, ...label(t, area.width - 170, size, area.x + 160, mid, inks.ivory)].map((x) => withAnim(x, 'fade'));
+        return [moving(set(no, 'capitals', size * 0.8, area.x + 70, mid - inkHeight(no, 'capitals', size * 0.8) / 2, inks.gilt, 'center'), 'step', -i / d.tracks.length), ...label(t, area.width - 170, size, area.x + 160, mid, inks.ivory)].map((x) => withAnim(x, 'fade'));
       });
     },
   });

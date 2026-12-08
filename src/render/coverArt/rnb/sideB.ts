@@ -1,9 +1,10 @@
 import type { Card } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { dataOf, n } from '../frame.js';
-import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, paragraph, ringArc, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth, wrapType } from '../type.js';
 import { cap, HOURS_A_YEAR, wholeHours, withSubagents } from '../words.js';
+import { moving } from '../loops.js';
 import { across, bud, comeOn, dusk, eachOf, leaves, lin, pack, r1, rad, ROSE, satin, stars } from './brush.js';
 import { entries, LINE, set, still, type Area, type RnbInput, type RnbScenes, type Scene } from './frame.js';
 
@@ -171,7 +172,7 @@ function textMe(card: Card, input: RnbInput): Scene {
           const x = area.x + area.width - w;
           return withAnim(box(x, top + i * (h + gap), w, h, { backgroundColor: rose, borderRadius: h / 2 }, set(l, 'didoneText', size, pad, (h - inkHeight(l, 'didoneText', size)) / 2, cream).nodes), 'fade');
         }),
-        withAnim(box(area.x, top + lines.length * (h + gap), dots, h, { backgroundColor: wine, borderRadius: h / 2 }, [drawing({ x: 0, y: 0, width: dots, height: h }, [0.28, 0.5, 0.72].map((f, i) => `<circle cx="${r1(dots * f)}" cy="${r1(h / 2)}" r="${r1(h * 0.09)}" fill="${amber}" fill-opacity="${1 - i * 0.25}"/>`).join(''))]), 'fade'),
+        withAnim(box(area.x, top + lines.length * (h + gap), dots, h, { backgroundColor: wine, borderRadius: h / 2 }, [0.28, 0.5, 0.72].map((f, i) => withLoop(drawing({ x: 0, y: 0, width: dots, height: h }, `<circle cx="${r1(dots * f)}" cy="${r1(h / 2)}" r="${r1(h * 0.09)}" fill="${amber}" fill-opacity="${1 - i * 0.25}"/>`), 'blink', -i / 4))), 'fade'),
       ];
     },
   });
@@ -208,7 +209,7 @@ function theGroup(card: Card, input: RnbInput): Scene {
             const cx = area.x + cell * (k + 0.5);
             const pct = `${s.pct === 0 && on ? '<1' : s.pct}%`;
             const num = set(pct, 'didoneText', 44, cx, sharesTop, on ? gold : cream, 'center');
-            return [...num.nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, cx, sharesTop + 52, on ? gold : cream, 'center').nodes];
+            return [on ? moving(num, 'step', -i / 4) : num.nodes[0]!, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, cx, sharesTop + 52, on ? gold : cream, 'center').nodes];
           }),
           ...about.nodes,
         ];
@@ -250,7 +251,7 @@ function studioBill(card: Card, input: RnbInput): Scene {
           const label = cutType(l.label.toLowerCase(), 'didoneText', size, w - 88 - value.width - 24);
           return [box(area.x + x + 44, ly, w - 88, last ? 4 : 2, { backgroundColor: last ? rose : '#d9c3ad' }), ...set(label, 'didoneText', size, area.x + x + 44, ly + (row - inkHeight(label, 'didoneText', size)) / 2, plum).nodes, ...value.nodes];
         }),
-        withAnim(drawing({ x: area.x, y: area.y, width: 220, height: area.height }, `<path d="M${stemX} ${r1(bloom * 60)}C${stemX - 24} ${r1(area.height * 0.5)} ${stemX + 20} ${r1(area.height * 0.7)} ${stemX - 6} ${r1(area.height)}" fill="none" stroke="#4b7d57" stroke-width="9"/>${area.height > 320 ? `<g transform="translate(${stemX} ${r1(area.height * 0.55)}) scale(2)">${leaves(0, 0)}</g>` : ''}${bud(stemX, bloom * 46, bloom, ROSE.red)}`), 'fade'),
+        withLoop(withAnim(drawing({ x: area.x, y: area.y, width: 220, height: area.height }, `<path d="M${stemX} ${r1(bloom * 60)}C${stemX - 24} ${r1(area.height * 0.5)} ${stemX + 20} ${r1(area.height * 0.7)} ${stemX - 6} ${r1(area.height)}" fill="none" stroke="#4b7d57" stroke-width="9"/>${area.height > 320 ? `<g transform="translate(${stemX} ${r1(area.height * 0.55)}) scale(2)">${leaves(0, 0)}</g>` : ''}${bud(stemX, bloom * 46, bloom, ROSE.red)}`), 'fade'), 'sway'),
       ];
     },
   });
@@ -305,7 +306,7 @@ function tracklist(card: Card, input: RnbInput): Scene {
         const w = textWidth(line, 'didoneText', size);
         const no = String(i + 1).padStart(2, '0');
         const x = 540 - w / 2;
-        return withAnim(box(0, top + i * slot, 1080, slot, {}, [...set(no, 'mono', MIN_TEXT, x - 46, (slot - inkHeight(no, 'mono', MIN_TEXT)) / 2, gold).nodes, ...set(line, 'didoneText', size, x + 6, (slot - inkHeight(line, 'didoneText', size)) / 2, cream).nodes]), 'fade');
+        return withLoop(withAnim(box(0, top + i * slot, 1080, slot, {}, [...set(no, 'mono', MIN_TEXT, x - 46, (slot - inkHeight(no, 'mono', MIN_TEXT)) / 2, gold).nodes, ...set(line, 'didoneText', size, x + 6, (slot - inkHeight(line, 'didoneText', size)) / 2, cream).nodes]), 'fade'), 'glow', -i / d.tracks.length);
       });
     },
   });

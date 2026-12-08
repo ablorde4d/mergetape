@@ -1,18 +1,20 @@
 import type { Card, CardId } from '../../cards.js';
 import type { Node } from '../nodes.js';
 import { dataOf, n, poster, type Area, type Scene, type SceneInput } from './frame.js';
-import { box, cone, drawing, graffiti, MIN_TEXT, paragraph, ringArc, text, vinyl, withAnim } from './parts.js';
+import { moving } from './loops.js';
+import { comeOn } from './marks.js';
+import { box, cone, drawing, graffiti, MIN_TEXT, paragraph, ringArc, text, vinyl, withAnim, withLoop } from './parts.js';
 import { cutType, fitType, inkHeight, textWidth } from './type.js';
 import { cap, hourName, KIND, MONTH, roundShare, WEEKDAY } from './words.js';
 
 /** Side A, tracks 2 on: you. Each scene is the shared poster with its own artwork, drawn from the card's numbers. */
-/** Columns for 24 hours or any run of numbers, the tallest filling the area. Zero draws nothing. */
+/** Columns for 24 hours or any run of numbers, the tallest filling the area. Zero draws nothing. Light runs along them; their height never moves. */
 export function columns(values: number[], area: Area, gap: number, colorOf: (i: number) => string, progress: number): Node[] {
   const peak = Math.max(0, ...values);
   const w = (area.width - gap * (values.length - 1)) / values.length;
   return values.flatMap((v, i) => {
     const h = peak > 0 ? Math.max(v > 0 ? 4 : 0, (area.height * v * Math.min(1, progress)) / peak) : 0;
-    return h > 0 ? [withAnim(box(area.x + i * (w + gap), area.y + area.height - h, w, h, { backgroundColor: colorOf(i) }), 'grow')] : [];
+    return h > 0 ? [withLoop(withAnim(box(area.x + i * (w + gap), area.y + area.height - h, w, h, { backgroundColor: colorOf(i) }), 'grow'), 'shimmer', -i / values.length)] : [];
   });
 }
 
@@ -32,7 +34,7 @@ export function rows(list: Row[], area: Area, color: string, accent: string, rul
     const about = r.about ? cutType(r.about, 'mono', MIN_TEXT, area.width - 60 - 420 - share.width - 24) : null;
     return [
       box(area.x, y, area.width, 2, { backgroundColor: rule }),
-      ...(numbered ? text(String(i + 1), 'mega', 44, area.x, mid, { color: accent }).nodes : []),
+      ...(numbered ? [moving(text(String(i + 1), 'mega', 44, area.x, mid, { color: accent }), 'step', -i / list.length)] : []),
       ...text(name, 'wide', 28, area.x + (numbered ? 46 : 0), mid + 5, { color }).nodes,
       ...(about ? text(about, 'mono', MIN_TEXT, area.x + 46 + 420, mid + 7, { color }).nodes : []),
       ...(r.share ? share.nodes : []),
@@ -131,11 +133,11 @@ function peakHour(card: Card, input: SceneInput): Scene {
       return [
         box(area.x, area.y, area.width, area.height, { backgroundColor: black, borderRadius: 28 }),
         ...text('MT · FM · STEREO', 'mono', MIN_TEXT, area.x + pad, area.y + pad, { color: yellow }).nodes,
-        ...text(`TUNED TO ${card.big.toUpperCase()}`, 'mono', MIN_TEXT, area.x + area.width - pad, area.y + pad, { color: red, align: 'right' }).nodes,
+        moving(text(`TUNED TO ${card.big.toUpperCase()}`, 'mono', MIN_TEXT, area.x + area.width - pad, area.y + pad, { color: red, align: 'right' }), 'glow'),
         box(face.x, face.y, face.width, face.height, { backgroundColor: casing }),
         ...columns(d.hourly, plot, 6, (i) => (i === d.hour ? red : paper), input.progress),
         ...hourMarks(plot, plot.y + plot.height + 18, paper),
-        ...(knobs ? [knob(area.x + 90), knob(area.x + area.width - 200)] : []),
+        ...(knobs ? [knob(area.x + 90), knob(area.x + area.width - 200)].map((x, i) => withLoop(x, 'sway', i / 2)) : []),
       ];
     },
   });
@@ -156,7 +158,8 @@ function afterHours(card: Card, input: SceneInput): Scene {
       const star = (x: number, y: number, s: number) => `<path d="M${x} ${y - s}L${x + s / 5} ${y - s / 5}L${x + s} ${y}L${x + s / 5} ${y + s / 5}L${x} ${y + s}L${x - s / 5} ${y + s / 5}L${x - s} ${y}L${x - s / 5} ${y - s / 5}Z" fill="${paper}"/>`;
       const cx = area.width * 0.76;
       return [
-        drawing({ ...area, height: sky + 20 }, `<circle cx="${cx}" cy="${r + 4}" r="${r}" fill="${yellow}"/><circle cx="${cx + r * 0.42}" cy="${r * 0.72}" r="${r * 0.86}" fill="${black}"/>${star(120, sky * 0.3, 16)}${star(330, sky * 0.66, 11)}${star(520, sky * 0.22, 13)}${star(60, sky * 0.8, 9)}`),
+        withLoop(drawing({ ...area, height: sky + 20 }, `<circle cx="${cx}" cy="${r + 4}" r="${r}" fill="${yellow}"/><circle cx="${cx + r * 0.42}" cy="${r * 0.72}" r="${r * 0.86}" fill="${black}"/>`), 'float'),
+        ...comeOn({ ...area, height: sky + 20 }, [star(120, sky * 0.3, 16), star(330, sky * 0.66, 11), star(520, sky * 0.22, 13), star(60, sky * 0.8, 9)]),
         ...columns(d.hourly, plot, 6, (i) => (i < 5 ? red : pad), input.progress), ...hourMarks(plot, plot.y + plot.height + 18, paper),
       ];
     },
@@ -190,7 +193,7 @@ function streak(card: Card, input: SceneInput): Scene {
       const at = (size: number) => graffiti(number, size, area.x - 16, 0, inks);
       const unit = at(400);
       const size = Math.floor(400 * Math.min(1.15, room / unit.bottom, area.width / unit.width));
-      return [...(weeks ? [withAnim(drawing({ ...area, height }, tiles), 'fade')] : []), ...graffiti(number, size, area.x - 16, area.y + area.height - at(size).bottom, inks).nodes];
+      return [...(weeks ? [withAnim(drawing({ ...area, height }, tiles), 'fade')] : []), ...graffiti(number, size, area.x - 16, area.y + area.height - at(size).bottom, inks).nodes.map((x) => withLoop(x, 'thump'))];
     },
   });
 }
@@ -217,7 +220,7 @@ function genre(card: Card, input: SceneInput): Scene {
         const y = top + i * slot;
         const drip = w > 90 ? [box(area.x + w - 52, y + thick - 8, 10, slot * (0.2 + i * 0.05), { backgroundColor: inks[i]!, borderRadius: 5 })] : [];
         return [
-          ...drip, withAnim(box(area.x, y, w, thick, { backgroundColor: inks[i]!, borderRadius: thick / 2 }), 'fill'),
+          ...drip, withLoop(withAnim(box(area.x, y, w, thick, { backgroundColor: inks[i]!, borderRadius: thick / 2 }), 'fill'), 'shimmer', -i / d.rows.length),
           ...text(labels[i]!, 'mono', size, area.x + w + 24, y + (thick - inkHeight(labels[i]!, 'mono', size)) / 2, { color: black }).nodes,
         ];
       });
@@ -256,8 +259,8 @@ function albums(card: Card, input: SceneInput): Scene {
         const c = cell / 2;
         const shape = i % 3 === 0 ? `<circle cx="${x + c}" cy="${y + c}" r="${c * 0.45}" fill="${mark}"/>` : i % 3 === 1 ? `<rect x="${x + c * 0.5}" y="${y + c * 0.5}" width="${c}" height="${c}" fill="${mark}"/>` : `<path d="M${x + c * 0.4} ${y + c * 1.5}L${x + c} ${y + c * 0.45}L${x + c * 1.6} ${y + c * 1.5}Z" fill="${mark}"/>`;
         return `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${back}"/>${shape}`;
-      }).join('');
-      return [withAnim(drawing(area, body), 'fade')];
+      });
+      return comeOn(area, body, { mix: true });
     },
   });
 }
@@ -298,7 +301,7 @@ function lines(card: Card, input: SceneInput): Scene {
         // Cut into bars like a level meter; the height is the number, the cuts are only style.
         const cuts = Array.from({ length: Math.floor(h / 34) }, (_, k) => box(x, area.y + plot - (k + 1) * 34, w, 6, { backgroundColor: blue }));
         return [
-          ...(h > 0 ? [withAnim(box(x, area.y + plot - h, w, h, { backgroundColor: color }), 'grow')] : []), ...cuts, box(x, area.y + plot, w, 4, { backgroundColor: black }),
+          ...(h > 0 ? [withLoop(withAnim(box(x, area.y + plot - h, w, h, { backgroundColor: color }), 'grow'), 'shimmer', -i / 2)] : []), ...cuts, box(x, area.y + plot, w, 4, { backgroundColor: black }),
           ...text(`${n(value)} ${label}`, 'mono', fitType(`${n(value)} ${label}`, 'mono', w, 30), x, area.y + plot + 26, { color }).nodes,
         ];
       });
@@ -332,7 +335,7 @@ function openingClosing(card: Card, input: SceneInput): Scene {
       const h = w / 1.58;
       const at = { x: area.x + (area.width - w) / 2, y: area.y + (area.height - h) / 2 };
       const k = w / 940;
-      const reel = (x: number) => withAnim(drawing({ x: at.x + (x - 62) * k, y: at.y + (296 - 62) * k, width: 124 * k, height: 124 * k }, `<g transform="scale(${k})"><circle cx="62" cy="62" r="60" fill="${paper}"/>${[0, 120, 240].map((a) => `<circle cx="62" cy="28" r="15" fill="${black}" transform="rotate(${a} 62 62)"/>`).join('')}<circle cx="62" cy="62" r="13" fill="${black}"/></g>`), 'spin');
+      const reel = (x: number) => withLoop(withAnim(drawing({ x: at.x + (x - 62) * k, y: at.y + (296 - 62) * k, width: 124 * k, height: 124 * k }, `<g transform="scale(${k})"><circle cx="62" cy="62" r="60" fill="${paper}"/>${[0, 120, 240].map((a) => `<circle cx="62" cy="28" r="15" fill="${black}" transform="rotate(${a} 62 62)"/>`).join('')}<circle cx="62" cy="62" r="13" fill="${black}"/></g>`), 'spin'), 'reel');
       const shell = `<g transform="scale(${k})"><rect width="940" height="595" rx="34" fill="${black}"/><rect x="50" y="44" width="840" height="366" rx="10" fill="${paper}"/><rect x="50" y="44" width="840" height="70" rx="10" fill="${yellow}"/><rect x="238" y="214" width="464" height="164" rx="82" fill="${black}"/><path d="M230 595L275 478H665L710 595Z" fill="${inner}"/></g>`;
       const yy = String(card.place!.year);
       const label = Math.max(MIN_TEXT, Math.round(34 * k));
@@ -372,7 +375,7 @@ function bSides(card: Card, input: SceneInput): Scene {
       const x = area.x + (area.width - size) / 2;
       const y = area.y + (area.height - size) / 2;
       const letter = graffiti('B', size * 0.26, 0, 0, { fill: yellow, block: red, outline: black, lean: 8 });
-      return [...vinyl(size, x, y, input.kit, { label: blue, labelSize: 215, plain: true }), ...graffiti('B', size * 0.26, x + (size - letter.width) / 2, y + (size - letter.bottom) / 2, { fill: yellow, block: red, outline: black, lean: 8 }).nodes];
+      return [...vinyl(size, x, y, input.kit, { label: blue, labelSize: 215, plain: true }), ...graffiti('B', size * 0.26, x + (size - letter.width) / 2, y + (size - letter.bottom) / 2, { fill: yellow, block: red, outline: black, lean: 8 }).nodes.map((x) => withLoop(x, 'thump'))];
     },
   });
 }
@@ -397,7 +400,7 @@ function tickets(card: Card, input: SceneInput): Scene {
       const no = n(d.completed);
       const inner = w * 0.28 - 50;
       return [
-        ...([[yellow, 5, 0], [paper, -4, 1]] as const).map(([fill, turn, i]) => box(x, area.y + 45 + spread * i, w, h, { transform: `rotate(${turn}deg)` }, [drawing({ x: 0, y: 0, width: w, height: h }, stub(w, h, fill))])),
+        ...([[yellow, 5, 0], [paper, -4, 1]] as const).map(([fill, turn, i]) => withLoop(box(x, area.y + 45 + spread * i, w, h, { transform: `rotate(${turn}deg)` }, [drawing({ x: 0, y: 0, width: w, height: h }, stub(w, h, fill))]), 'sway', i / 2)),
         drawing({ x, y: front, width: w, height: h }, stub(w, h, red)),
         box(x + 24, front + 24, w * 0.72 - 60, h - 48, { backgroundColor: red }), box(x + w * 0.72 + 22, front + 24, w * 0.28 - 40, h - 48, { backgroundColor: red }),
         ...text('ADMIT ONE', 'mono', MIN_TEXT, x + 34, front + 32, { color: black, tracking: 2 }).nodes,
@@ -436,7 +439,7 @@ function cycle(card: Card, input: SceneInput): Scene {
           // Half a day lights half a pad.
           const share = Math.max(0, Math.min(1, d.days - i));
           const at = [x + edge + (i % cols) * (cell + gap), y + edge + bar + Math.floor(i / cols) * (cell + gap)] as const;
-          return [box(...at, cell, cell, { borderRadius: 12, backgroundColor: pad }), ...(share > 0 ? [withAnim(box(...at, cell * share, cell, { borderRadius: 12, backgroundColor: inks[i % 4]! }), 'fade')] : [])];
+          return [box(...at, cell, cell, { borderRadius: 12, backgroundColor: pad }), ...(share > 0 ? [withLoop(withAnim(box(...at, cell * share, cell, { borderRadius: 12, backgroundColor: inks[i % 4]! }), 'fade'), 'shimmer', -i / Math.min(16, Math.ceil(d.days)))] : [])];
         }).flat(),
       ];
     },
@@ -496,8 +499,8 @@ function reviews(card: Card, input: SceneInput): Scene {
         const cx = left + (i % cols) * step + step / 2;
         const cy = top + Math.floor(i / cols) * step + step / 2;
         return `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(step * 0.41).toFixed(1)}" fill="${i % 7 === 0 ? yellow : paper}"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(step * 0.08).toFixed(1)}" fill="${black}"/>`;
-      }).join('');
-      return [withAnim(drawing(area, body), 'fade')];
+      });
+      return comeOn(area, body, { mix: true });
     },
   });
 }

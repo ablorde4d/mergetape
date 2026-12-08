@@ -1,7 +1,7 @@
 import type { Card } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { dataOf, n } from '../frame.js';
-import { box, drawing, MIN_TEXT, paragraph, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
 import { cap, KIND, MONTH, roundShare, WEEKDAY } from '../words.js';
 import { across, comeOn, dusk, eachOf, heart, lin, moon, pack, partOf, petal, r1, rad, satin, stars } from './brush.js';
@@ -41,7 +41,7 @@ function credits(card: Card, input: RnbInput): Scene {
           const line = y + slot * 0.5 + size * 0.22;
           return [
             ...set(name, 'didoneText', size, page.x + edge, y, plum).nodes, ...share.nodes, box(page.x + edge, line + band / 2 - 1, inner, 2, { backgroundColor: amber }),
-            withAnim(box(page.x + edge, line, Math.max(2, inner * r.share * Math.min(1, input.progress)), band, { backgroundColor: inks[i]! }), 'fill'),
+            withLoop(withAnim(box(page.x + edge, line, Math.max(2, inner * r.share * Math.min(1, input.progress)), band, { backgroundColor: inks[i]! }), 'fill'), 'shimmer', -i / d.shares.length),
           ];
         }),
       ];

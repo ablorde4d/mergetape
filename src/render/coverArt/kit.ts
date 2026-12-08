@@ -1,4 +1,5 @@
 import type { Genre } from '../../genres.js';
+import type { Tempo } from './loops.js';
 import type { FontRole } from './type.js';
 
 /**
@@ -8,36 +9,42 @@ import type { FontRole } from './type.js';
 export type RapKit = {
   genre: 'hiphop';
   fonts: FontRole[];
+  tempo: Tempo;
   inks: { black: string; paper: string; red: string; blue: string; yellow: string; casing: string; cone: string; well: string; rim: string; pad: string; tile0: string; tile1: string };
   words: { presents: (agent: string) => string; stamp: string; flyer: string; flyerLine: string };
 };
 export type RnbKit = {
   genre: 'rnb';
   fonts: FontRole[];
+  tempo: Tempo;
   /** For type, rules and flat shapes. Painted grounds (satin, skies, petals) mix their own tints of these. */
   inks: { night: string; plum: string; violet: string; lilac: string; rose: string; wine: string; deep: string; navy: string; teal: string; umber: string; amber: string; cream: string; gold: string; paper: string };
 };
 export type JazzKit = {
   genre: 'jazz';
   fonts: FontRole[];
+  tempo: Tempo;
   /** Flat blocks. `orange` is for blocks; `rust` is the same ink dark enough to read as type on cream. */
   inks: { black: string; cream: string; teal: string; orange: string; rust: string; mustard: string; blue: string };
 };
 export type RockKit = {
   genre: 'rock';
   fonts: FontRole[];
+  tempo: Tempo;
   /** Two-colour photocopies. `pink` is for paper and blocks; `hot` is the same ink dark enough to read as type on white. */
   inks: { black: string; white: string; pink: string; hot: string; yellow: string; grey: string };
 };
 export type ClassicalKit = {
   genre: 'classical';
   fonts: FontRole[];
+  tempo: Tempo;
   /** An engraved concert program. `gilt` is for lines and shapes; `bronze` is the same ink dark enough to read as type on ivory. */
   inks: { ink: string; ivory: string; burgundy: string; navy: string; green: string; gilt: string; bronze: string; pale: string };
 };
 export type ElectronicKit = {
   genre: 'electronic';
   fonts: FontRole[];
+  tempo: Tempo;
   /** A warehouse poster: one flat colour, black, and a signal on it. */
   inks: { black: string; white: string; lime: string; blue: string; silver: string; coral: string };
 };
@@ -50,7 +57,7 @@ export type MetalKit = {
 export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit | MetalKit;
 
 const RAP: RapKit = {
-  genre: 'hiphop', fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
+  genre: 'hiphop', tempo: { bpm: 90, beats: 2 }, fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
   inks: {
     black: '#15130f', paper: '#f2ede3', red: '#ff4422', blue: '#2c40e3', yellow: '#ffd43b',
     casing: '#1b1a18', cone: '#2b2824', well: '#211e1a', rim: '#6f685d', pad: '#3a3731', tile0: '#e0d9ca', tile1: '#b9b0a0',
@@ -62,7 +69,7 @@ const RAP: RapKit = {
 };
 
 const RNB: RnbKit = {
-  genre: 'rnb', fonts: ['didone', 'didoneText', 'script', 'mono'],
+  genre: 'rnb', tempo: { bpm: 70, beats: 2 }, fonts: ['didone', 'didoneText', 'script', 'mono'],
   inks: {
     night: '#0e0619', plum: '#1a0b2e', violet: '#5b2a92', lilac: '#8d5bc4', rose: '#b5303c', wine: '#43101a', deep: '#1f0a10',
     navy: '#0a1230', teal: '#082328', umber: '#24120a', amber: '#ffa573', cream: '#f7ede4', gold: '#e0b058', paper: '#f6ead9',
@@ -70,22 +77,22 @@ const RNB: RnbKit = {
 };
 
 const JAZZ: JazzKit = {
-  genre: 'jazz', fonts: ['slab', 'lower', 'voice', 'mono'],
+  genre: 'jazz', tempo: { bpm: 120, beats: 4 }, fonts: ['slab', 'lower', 'voice', 'mono'],
   inks: { black: '#1a1a1a', cream: '#efe6d2', teal: '#114749', orange: '#e2643b', rust: '#b03a1a', mustard: '#e3a72f', blue: '#1c3f66' },
 };
 
 const ROCK: RockKit = {
-  genre: 'rock', fonts: ['poster', 'marker', 'typed', 'mono'],
+  genre: 'rock', tempo: { bpm: 180, beats: 4 }, fonts: ['poster', 'marker', 'typed', 'mono'],
   inks: { black: '#0d0d0d', white: '#f1efe8', pink: '#ff2e88', hot: '#cf1263', yellow: '#f5e50a', grey: '#b9b6ad' },
 };
 
 const CLASSICAL: ClassicalKit = {
-  genre: 'classical', fonts: ['capitals', 'figures', 'garamond', 'mono'],
+  genre: 'classical', tempo: { bpm: 60, beats: 2 }, fonts: ['capitals', 'figures', 'garamond', 'mono'],
   inks: { ink: '#1f1a24', ivory: '#f5edda', burgundy: '#651425', navy: '#1a2847', green: '#24463a', gilt: '#d0a856', bronze: '#76541a', pale: '#e0d3b6' },
 };
 
 const ELECTRONIC: ElectronicKit = {
-  genre: 'electronic', fonts: ['wideset', 'grotesk', 'mono'],
+  genre: 'electronic', tempo: { bpm: 128, beats: 4 }, fonts: ['wideset', 'grotesk', 'mono'],
   inks: { black: '#0b0b0f', white: '#f6f7f8', lime: '#c9fb1e', blue: '#2a2cf0', silver: '#cfd3da', coral: '#ff5a3c' },
 };
 

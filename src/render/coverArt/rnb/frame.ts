@@ -2,7 +2,8 @@ import type { Card, CardId } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { ARTBOARD, COMMAND, header, MONTH_NAMES, PAD, WIDTH, type Area, type Format, type Scene } from '../frame.js';
 import type { RnbKit } from '../kit.js';
-import { barcode, box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, type Placed, type TextOptions } from '../parts.js';
+import { moving } from '../loops.js';
+import { barcode, box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, withLoop, type Placed, type TextOptions } from '../parts.js';
 import { cutType, fitType, inkHeight, type FontRole } from '../type.js';
 
 export { MONTH_NAMES, PAD, WIDTH, type Area, type Format, type Scene };
@@ -26,7 +27,7 @@ export function neon(value: string, size: number, x: number, y: number, color: s
     const ink = `${color}${Math.round(3 + i * 0.75).toString(16).padStart(2, '0')}`;
     return { ...word, props: { ...word.props, hidden: true, count: true, style: { ...word.props.style, color: ink, WebkitTextStroke: `${Math.round(size * 0.36 * (1 - i / 12))}px ${ink}` } } };
   });
-  return { ...t, nodes: [withAnim(box(0, 0, 1080, Math.ceil(t.bottom), {}, [...light, { ...word, props: { ...word.props, shadow: `0 0 ${Math.round(size * 0.06)}px ${color}, 0 0 ${Math.round(size * 0.22)}px ${color}99` } }]), 'flicker')] };
+  return { ...t, nodes: [withLoop(withAnim(box(0, 0, 1080, Math.ceil(t.bottom), {}, [...light, { ...word, props: { ...word.props, shadow: `0 0 ${Math.round(size * 0.06)}px ${color}, 0 0 ${Math.round(size * 0.22)}px ${color}99` } }]), 'flicker'), 'glow')] };
 }
 
 /** The foot: how to make your own, a barcode and, on the tall card, how the number was counted. Returns where it starts. */
@@ -146,7 +147,7 @@ export function entries(list: Entry[], area: Area, color: string, accent: string
     const about = r.about ? cutType(r.about, 'mono', MIN_TEXT, area.width - 430 - (share?.width ?? 0) - 24) : null;
     return [
       box(area.x, y, area.width, 2, { backgroundColor: rule }), ...set(name, 'didoneText', 40, area.x, mid(name, 'didoneText', 40), color).nodes,
-      ...(about ? set(about, 'mono', MIN_TEXT, area.x + 430, mid(about, 'mono', MIN_TEXT), color).nodes : []), ...(share?.nodes ?? []),
+      ...(about ? set(about, 'mono', MIN_TEXT, area.x + 430, mid(about, 'mono', MIN_TEXT), color).nodes : []), ...(share ? [moving(share, 'step', -i / list.length)] : []),
     ];
   });
 }

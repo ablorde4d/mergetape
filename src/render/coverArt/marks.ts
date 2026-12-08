@@ -1,19 +1,23 @@
-import type { Node } from '../nodes.js';
+import type { Loop, Node } from '../nodes.js';
 import type { Area } from './frame.js';
-import { drawing, withAnim } from './parts.js';
+import { drawing, withAnim, withLoop } from './parts.js';
 
 /** Counting things with drawn marks, in any genre: how many each mark stands for, where it goes and how it arrives. */
 export const r1 = (v: number) => Math.round(v * 10) / 10;
 
+const TOGETHER = new Set<Loop>(['thump', 'shake', 'bob', 'spin', 'rewind', 'sway']);
 /**
  * Marks that come on in turn, like windows at dusk: shared between a few layers that fade in one after another.
- * `mix` scatters them between the layers; without it the first layer is the first marks.
+ * `mix` scatters them between the layers; without it the first layer is the first marks. Then each layer keeps up its
+ * `loop` a little behind the one before, or all together if the loop is on the beat: by default light passes over them,
+ * which leaves a chart true. A single piece, which may be paper with words on it, only glows.
  */
-export function comeOn(area: Area, marks: string[], o: { mix?: boolean; layers?: number; defs?: string } = {}): Node[] {
+export function comeOn(area: Area, marks: string[], o: { mix?: boolean; layers?: number; defs?: string; loop?: Loop } = {}): Node[] {
   const layers = Math.min(o.layers ?? 3, marks.length);
   return Array.from({ length: layers }, (_, k) => {
+    const loop = o.loop ?? (layers > 1 ? 'shimmer' : 'glow');
     const mine = marks.filter((_, i) => (o.mix ? (i * 7 + (i >> 2)) % layers : Math.floor((i * layers) / marks.length)) === k).join('');
-    return withAnim(drawing(area, `${o.defs ? `<defs>${o.defs}</defs>` : ''}${mine}`), 'fade');
+    return withLoop(withAnim(drawing(area, `${o.defs ? `<defs>${o.defs}</defs>` : ''}${mine}`), 'fade'), loop, TOGETHER.has(loop) ? 0 : -k / layers);
   });
 }
 

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { Resvg } from '@resvg/resvg-js';
+import { renderAsync } from '@resvg/resvg-js';
 import satori from 'satori';
 import type { Card, CardLine, HypeBadge, Side } from '../cards.js';
 import type { Genre } from '../genres.js';
@@ -130,11 +130,12 @@ function badgeNode(badge: HypeBadge, top: number, right: number, baseSize: numbe
 /**
  * A card as PNG, rendered without a browser: object tree → satori (SVG) → resvg (PNG). `progress`
  * (0–1, default 1) draws an MP4 motion frame: the headline counted up, the chart and list partway in,
- * with every size taken from the finished card so nothing jumps.
+ * with every size taken from the finished card so nothing jumps. `cycles` is how many times round a Cover Art card's
+ * loops have gone; without it nothing loops.
  */
-export async function renderPng(card: Card, size: PngSize, progress = 1, genre: Genre = 'mixed'): Promise<Buffer> {
+export async function renderPng(card: Card, size: PngSize, progress = 1, genre: Genre = 'mixed', cycles?: number): Promise<Buffer> {
   const kit = kitFor(genre);
-  if (kit) return drawScene(sceneFor(card, { format: size, kit, progress }), kit, size, progress);
+  if (kit) return drawScene(sceneFor(card, { format: size, kit, progress }), kit, size, progress, cycles);
   const sleeve = asSleeve(genre);
   const baseTheme = themeFor(genre);
   const t = card.flip ? flipTheme(baseTheme) : baseTheme;
@@ -251,25 +252,25 @@ function loadCoverFonts(kit: Kit): Promise<Font[]> {
   return faces;
 }
 
-export const drawScene = async (scene: Scene, kit: Kit, size: PngSize, progress: number) =>
-  toPng(artboard(scene, size, progress), DIMENSIONS[size].width, DIMENSIONS[size].height, await loadCoverFonts(kit));
+export const drawScene = async (scene: Scene, kit: Kit, size: PngSize, progress: number, cycles?: number) =>
+  toPng(artboard(scene, size, progress, cycles === undefined ? undefined : { cycles, beats: kit.tempo.beats }), DIMENSIONS[size].width, DIMENSIONS[size].height, await loadCoverFonts(kit));
 
 /** The slide before a side, for the video. Only Cover Art decks have one. */
-export const renderDividerPng = (side: Side, cards: Card[], kit: Kit, progress = 1): Promise<Buffer> => drawScene(dividerScene(side, cards, kit), kit, 'story', progress);
+export const renderDividerPng = (side: Side, cards: Card[], kit: Kit, progress = 1, cycles?: number): Promise<Buffer> => drawScene(dividerScene(side, cards, kit), kit, 'story', progress, cycles);
 
 async function toPng(tree: Node, width: number, height: number, faces?: Font[]): Promise<Buffer> {
   const svg = await satori(tree as unknown as Parameters<typeof satori>[0], { width, height, fonts: faces ?? (await loadFonts()) });
-  return new Resvg(svg, { fitTo: { mode: 'width', value: width } }).render().asPng();
+  return (await renderAsync(svg, { fitTo: { mode: 'width', value: width } })).asPng();
 }
 
 /**
  * The front cover as a story-size PNG, the MP4's first frame: the page's cover slide (year, your name,
  * your agents from the credits card, the sides), drawn from the same cards and nothing else.
  */
-export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }, progress = 1): Promise<Buffer> {
+export async function renderCoverPng(cards: Card[], meta: { displayName: string; year: number; genre?: Genre }, progress = 1, cycles?: number): Promise<Buffer> {
   const genre = meta.genre ?? 'mixed';
   const kit = kitFor(genre);
-  if (kit) return drawScene(coverScene(cards, meta, { kit, progress }), kit, 'story', progress);
+  if (kit) return drawScene(coverScene(cards, meta, { kit, progress }), kit, 'story', progress, cycles);
   const sleeve = asSleeve(genre);
   const t = themeFor(genre);
   const { width, height } = DIMENSIONS.story;

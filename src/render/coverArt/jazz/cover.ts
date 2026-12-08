@@ -2,7 +2,7 @@ import type { Card, CardData, Side } from '../../../cards.js';
 import { COMMAND, dataOf, n, type DataOf } from '../frame.js';
 import type { JazzKit } from '../kit.js';
 import { comeOn, r1 } from '../marks.js';
-import { drawing, MIN_TEXT, offsetText, withAnim } from '../parts.js';
+import { drawing, MIN_TEXT, offsetText, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, STACK_GAP, stackName } from '../type.js';
 import { band, block, foot, LINE, MONTH_NAMES, on, PAD, personnel, set, title, WIDTH, type JazzInput, type Scene } from './frame.js';
 
@@ -54,7 +54,7 @@ export function jazzDivider(side: Side, cards: Card[], kit: JazzKit): Scene {
     ground: cream,
     nodes: [
       block(0, 152, 1080, 1180, of.ground), ...comeOn({ x: 0, y: 142, width: 1080, height: 1200 }, [`<circle cx="540" cy="600" r="520" fill="${of.shape}"/>`, `<circle cx="540" cy="600" r="400" fill="${black}"/>`]),
-      ...set(of.letter, 'slab', size, 540, 742 - inkHeight(of.letter, 'slab', size) / 2, cream, 'center').nodes, ...top.nodes, ...[...name.nodes, ...who.nodes].map((x) => withAnim(x, 'slide')),
+      ...set(of.letter, 'slab', size, 540, 742 - inkHeight(of.letter, 'slab', size) / 2, cream, 'center').nodes.map((x) => withLoop(x, 'bob')), ...top.nodes, ...[...name.nodes, ...who.nodes].map((x) => withAnim(x, 'slide')),
       ...(tracks ? set(tracks, 'mono', 34, 1080 - PAD, who.bottom - 40, black, 'right').nodes : []), ...set(COMMAND, 'mono', 28, PAD, 1840, black).nodes,
     ],
   };
@@ -98,7 +98,7 @@ export function mostLike(card: Card, { format, kit, progress }: JazzInput): Scen
     ground: inks.blue,
     nodes: [
       block(0, top.bottom, 1080, floor - top.bottom, inks.mustard), block(760, name.bottom + (story ? 30 : 10), 320, floor - name.bottom - (story ? 30 : 10), inks.orange),
-      withAnim(drawing({ x: 0, y: floor - hornH * 0.53, width: 1080, height: hornH }, horn), 'fade'), ...top.nodes, ...name.nodes, ...names, ...tag, ...caption, ...runners, ...end.nodes,
+      withLoop(withAnim(drawing({ x: 0, y: floor - hornH * 0.53, width: 1080, height: hornH }, horn), 'fade'), 'bob'), ...top.nodes, ...name.nodes, ...names, ...tag, ...caption, ...runners, ...end.nodes,
     ],
   };
 }
@@ -136,7 +136,7 @@ export function linerNotes(card: Card, { format, kit }: JazzInput): Scene {
         const tall = story ? 0 : inkHeight(cut, 'lower', small) + 20;
         const by = y + (row - inkHeight(big, 'slab', size) - tall) / 2;
         return [
-          block(x, y, w, 3, inks.black), withAnim(block(x, y + 3, 24, row - 3, colors[i % 4]!), 'fade'), ...set(big, 'slab', size, x + 50, by, inks.black).nodes,
+          block(x, y, w, 3, inks.black), withLoop(withAnim(block(x, y + 3, 24, row - 3, colors[i % 4]!), 'fade'), 'shimmer', -i / tiles.length), ...set(big, 'slab', size, x + 50, by, inks.black).nodes,
           ...(story ? set(cut, 'lower', small, x + w, y + (row - inkHeight(cut, 'lower', small)) / 2, inks.black, 'right') : set(cut, 'lower', small, x + 50, by + inkHeight(big, 'slab', size) + 20, inks.black)).nodes,
         ];
       }),
