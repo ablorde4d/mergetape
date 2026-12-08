@@ -2,7 +2,8 @@ import type { Card, CardId } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { ARTBOARD, COMMAND, MONTH_NAMES, PAD, WIDTH, type Area, type Format, type Scene } from '../frame.js';
 import type { JazzKit } from '../kit.js';
-import { box, MIN_TEXT, offsetText, paragraph, text, withAnim, type Placed, type TextOptions } from '../parts.js';
+import { moving } from '../loops.js';
+import { box, MIN_TEXT, offsetText, paragraph, text, withAnim, withLoop, type Placed, type TextOptions } from '../parts.js';
 import { cutType, fitType, inkHeight, inkSpan, textWidth, wrapType, type FontRole } from '../type.js';
 
 export { MONTH_NAMES, PAD, WIDTH, type Area, type Format, type Scene };
@@ -41,7 +42,8 @@ export function title([a, b]: [string, string], format: Format, y: number, ink: 
     const first = set(a, 'slab', fitType(a, 'slab', WIDTH, max), PAD - 4, y, ink);
     const size = Math.max(54, fitType(b, 'voice', WIDTH, Math.round(max * 0.9)));
     const second = set(cutType(b, 'voice', size, WIDTH), 'voice', size, PAD, first.bottom + 20, aside);
-    return { ...second, y, nodes: [...first.nodes, ...second.nodes].map((x) => withAnim(x, 'slide')) };
+    // The aside keeps time.
+    return { ...second, y, nodes: [...first.nodes, ...second.nodes.map((x) => withLoop(x, 'bob'))].map((x) => withAnim(x, 'slide')) };
   }
   const gap = 24;
   const unit = textWidth(a, 'slab', 1) + textWidth(b, 'voice', 1);
@@ -211,7 +213,7 @@ export function personnel(list: Entry[], area: Area, ink: string, loud: string, 
     const about = r.about ? cutType(r.about, 'mono', MIN_TEXT, area.width - 430 - (share?.width ?? 0) - 24) : null;
     return [
       block(area.x, y, area.width, 3, ink), ...set(name, 'lower', 32, area.x, mid(name, 'lower', 32), ink).nodes,
-      ...(about ? set(about, 'mono', MIN_TEXT, area.x + 430, mid(about, 'mono', MIN_TEXT), ink).nodes : []), ...(share?.nodes ?? []),
+      ...(about ? set(about, 'mono', MIN_TEXT, area.x + 430, mid(about, 'mono', MIN_TEXT), ink).nodes : []), ...(share ? [moving(share, 'step', -i / list.length)] : []),
     ];
   });
 }

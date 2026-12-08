@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import type { Card, Side } from '../../cards.js';
 import { SIDE_TITLES } from '../theme.js';
-import type { Child, Node } from '../nodes.js';
+import type { Child, Loop, Node } from '../nodes.js';
 import type { Kit } from './kit.js';
+import { cycleSeconds, loopCss } from './loops.js';
 import { artboard, coverScene, dividerScene, sceneFor, type Scene } from './scenes.js';
 import { assetUrl, FAMILY, FONT_FILE } from './type.js';
 
@@ -29,6 +30,13 @@ export function sceneHtml(node: Child): string {
   if (typeof node === 'string') return esc(node);
   const p = node.props;
   if (p.count && p.hidden) return '';
+  if (p.loop) {
+    // The loop is on a wrapper with no size of its own, turning about the piece's middle, so it adds to the entrance.
+    const s = p.style as { left?: number; top?: number; width?: number; height?: number };
+    const { loop, phase, ...rest } = p;
+    const at = `${unit((s.left ?? 0) + (s.width ?? 0) / 2)} ${unit((s.top ?? 0) + (s.height ?? 0) / 2)}`;
+    return `<div data-loop="${loop}" style="transform-origin:${at};--from:${phase ? `calc(${phase}*var(--cycle)*-1)` : '0s'}">${sceneHtml({ ...node, props: rest })}</div>`;
+  }
   const style = ` style="${esc(css({ ...p.style, ...(p.shadow ? { textShadow: p.shadow } : {}) }))}"`;
   const anim = p.anim ? ` data-anim="${p.anim}"` : '';
   if (node.type === 'img') return `<img alt="" src="${esc(p.src ?? '')}"${anim}${style}>`;
@@ -52,14 +60,16 @@ export const dividerSection = (side: Side, cards: Card[], kit: Kit) => section('
 export const cardSection = (card: Card, kit: Kit) => section(`card card-${card.id}`, card.label, sceneFor(card, { format: 'story', kit, progress: 1 }));
 
 /** The look's fonts and rules, added after the page's own. */
-export function coverArtCss(kit: Kit): string {
+export function coverArtCss(kit: Kit, loops: Loop[]): string {
   const faces = kit.fonts.map(
     (r) => `@font-face { font-family: "${FAMILY[r]}"; src: url(data:font/woff;base64,${readFileSync(assetUrl(FONT_FILE[r])).toString('base64')}) format("woff"); }`,
   );
   return `${faces.join('\n')}
 section.art { --u: min(calc(100vw / 1080), calc(100vh / 1920)); padding: 0; align-items: center; justify-content: center; }
 @supports (height: 100dvh) { section.art { --u: min(calc(100vw / 1080), calc(100dvh / 1920)); } }
-section.art > div { flex-shrink: 0; overflow: hidden; }
+section.art > div { flex-shrink: 0; overflow: hidden; --cycle: ${cycleSeconds(kit.tempo).toFixed(3)}s; }
+section.art [data-loop] { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+section.on [data-loop] { will-change: transform, opacity; }
 section.art .hint { position: absolute; left: 16px; bottom: 12px; margin: 0; padding: 2px 6px; font: 12px var(--mono); color: var(--brown); background: var(--paper); z-index: 2; }
 body.paused section.art .hint { display: none; }
 /* On screens the card nearly fills there is no spare edge: no hint, and the counter moves up beside the progress bar. */
@@ -71,12 +81,10 @@ section.art .big { margin: 0; overflow-wrap: normal; font-variant-numeric: norma
   section.play [data-anim=flicker] { animation: flicker .9s linear both; }
   section.play [data-anim=slide] { animation: slide .6s cubic-bezier(.1,.9,.2,1) both; }
   section.play [data-anim=slap] { animation: slap .45s cubic-bezier(.2,.9,.3,1.2) .7s both; }
-  section.on [data-anim=thump] { animation: thump .667s infinite; }
-  section.on img[data-anim=spin] { animation: spin 8s linear infinite; }
   @keyframes rise { from { opacity: 0; transform: translateY(40px); } }
   @keyframes flicker { 0% { opacity: .45; } 8%, 16% { opacity: 1; } 17%, 26% { opacity: .55; } 27% { opacity: 1; } }
   @keyframes slide { from { transform: translateX(-4vw); } }
   @keyframes slap { from { opacity: 0; transform: scale(1.9) rotate(-24deg); } }
-  @keyframes thump { 0% { transform: scale(1.05); } 30%, 100% { transform: scale(1); } }
+${loopCss(kit.tempo, loops)}
 }`;
 }

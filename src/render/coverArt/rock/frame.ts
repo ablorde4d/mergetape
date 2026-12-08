@@ -2,8 +2,9 @@ import type { Card, CardId } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { ARTBOARD, COMMAND, MONTH_NAMES, SIDE_NAME, TRACK, type Area, type Format, type Scene } from '../frame.js';
 import type { RockKit } from '../kit.js';
+import { moving } from '../loops.js';
 import { r1 } from '../marks.js';
-import { box, drawing, MIN_TEXT, paragraph, text, withAnim, type Placed, type TextOptions } from '../parts.js';
+import { box, drawing, MIN_TEXT, paragraph, text, withAnim, withLoop, type Placed, type TextOptions } from '../parts.js';
 import { cutType, fitType, inkHeight, inkSpan, textWidth, wrapType, type FontRole } from '../type.js';
 
 export { MONTH_NAMES, type Area, type Format, type Scene };
@@ -81,7 +82,7 @@ export function ransom(value: string, inks: Inks, width: number, height: number,
     const ink = inkSpan(q.c, q.look.role, size);
     const top = small(q.c) ? tall - (ink.bottom - ink.top) - 14 * k : (tall - (ink.bottom - ink.top)) / 2;
     const scrap = box(0, 0, w, tall, { backgroundColor: q.look.back, border: `${Math.max(2, Math.round(2.5 * k))}px solid ${inks.black}`, transform: `rotate(${r1(odd(i, 3) * 5)}deg)` }, set(q.c, q.look.role, size, (w - textWidth(q.c, q.look.role, size)) / 2 - Math.max(2, Math.round(2.5 * k)), top - Math.max(2, Math.round(2.5 * k)), q.look.ink).nodes);
-    return [withAnim(box(left, y + 6 * k + (100 * k - tall) + odd(i, 5) * 8 * k, w, tall, {}, [scrap]), 'fade')];
+    return [withLoop(withAnim(box(left, y + 6 * k + (100 * k - tall) + odd(i, 5) * 8 * k, w, tall, {}, [scrap]), 'fade'), 'jitter', (i * 3) / 8)];
   });
   const node: Node = { ...box(0, 0, 1080, 10, {}, bits), props: { ...box(0, 0, 1080, 10, {}, bits).props, label: value } };
   return { nodes: [node], x, y, width: total * k, bottom: y + 112 * k };
@@ -196,7 +197,7 @@ export function typedList(list: Entry[], area: Area, inks: Inks, line = LINE): N
     const share = r.share ? set(r.share, 'poster', 36, area.x + area.width, mid(r.share, 'poster', 36), inks.black, 'right') : null;
     const name = cutType(r.name, 'typed', 38, r.about ? 400 : area.width - (share?.width ?? 0) - 30);
     const about = r.about ? cutType(r.about, 'mono', MIN_TEXT, area.width - 420 - (share?.width ?? 0) - 24) : null;
-    return [...set(name, 'typed', 38, area.x, mid(name, 'typed', 38), inks.black).nodes, ...(about ? set(about, 'mono', MIN_TEXT, area.x + 420, mid(about, 'mono', MIN_TEXT), inks.black).nodes : []), ...(share?.nodes ?? []), box(area.x, y + line - 5, area.width, 4, { backgroundColor: inks.black })];
+    return [...set(name, 'typed', 38, area.x, mid(name, 'typed', 38), inks.black).nodes, ...(about ? set(about, 'mono', MIN_TEXT, area.x + 420, mid(about, 'mono', MIN_TEXT), inks.black).nodes : []), ...(share ? [moving(share, 'step', -i / list.length)] : []), box(area.x, y + line - 5, area.width, 4, { backgroundColor: inks.black })];
   });
 }
 

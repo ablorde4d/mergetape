@@ -2,8 +2,9 @@ import type { Card } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import * as facts from '../facts.js';
 import { dataOf, n } from '../frame.js';
+import { moving } from '../loops.js';
 import { comeOn, eachOf, mark, pack, partOf, r1, scaled } from '../marks.js';
-import { barcode, box, drawing, MIN_TEXT, paragraph, withAnim } from '../parts.js';
+import { barcode, box, drawing, MIN_TEXT, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
 import { cap, singleCaption } from '../words.js';
 import { meters, moire } from './cover.js';
@@ -22,7 +23,7 @@ function signal(card: Card, input: ElectronicInput): Scene {
   return panel(card, input, {
     ground: 'lime', title: 'THE SIGNAL', big: { value: n(d.commits), count: true }, label: d.commits === 1 ? 'commit' : 'commits', said: singleCaption(d), note: card.footer, key: any ? 'a meter a month: the taller, the busier' : null,
     art: (area, tone) => {
-      if (!any) return comeOn(area, moire(area.width / 2, area.height / 2, Math.min(area.width / 2 - 60, area.height / 2), tone.ink, tone.hot));
+      if (!any) return comeOn(area, moire(area.width / 2, area.height / 2, Math.min(area.width / 2 - 60, area.height / 2), tone.ink, tone.hot), { loop: 'drift' });
       const room = { ...area, height: area.height - 42 };
       return [...comeOn(room, meters(d.monthly, room, peak, input.progress, tone.ink, tone.hot, inks.lime, 'month'), { layers: 4 }), ...d.monthly.flatMap((_, i) => set(MONTH_NAMES[i]![0]!, 'mono', MIN_TEXT, area.x + (area.width / 12) * (i + 0.5), area.y + area.height - 24, tone.ink, 'center').nodes)];
     },
@@ -47,7 +48,7 @@ function patchBay(card: Card, input: ElectronicInput): Scene {
         const plug = Math.min(h / 2, w / 2);
         return [
           ...label(r.name, area.width - share.width - 30, size, area.x, y + size * 0.36, tone.ink), ...share.nodes, box(area.x, y + slot * 0.56 + h / 2 - 1, area.width, 3, { backgroundColor: tone.dim }),
-          withAnim(drawing({ x: area.x, y: y + slot * 0.56, width: area.width, height: h }, `<rect ${mark('share', w)} x="0" y="${r1(h * 0.28)}" width="${r1(w)}" height="${r1(h * 0.44)}" fill="${i % 2 ? tone.ink : tone.hot}"/><circle cx="${r1(plug)}" cy="${r1(h / 2)}" r="${r1(plug)}" fill="${i % 2 ? tone.ink : tone.hot}"/><circle cx="${r1(w - plug)}" cy="${r1(h / 2)}" r="${r1(plug)}" fill="${i % 2 ? tone.ink : tone.hot}"/>`), 'fill'),
+          withLoop(withAnim(drawing({ x: area.x, y: y + slot * 0.56, width: area.width, height: h }, `<rect ${mark('share', w)} x="0" y="${r1(h * 0.28)}" width="${r1(w)}" height="${r1(h * 0.44)}" fill="${i % 2 ? tone.ink : tone.hot}"/><circle cx="${r1(plug)}" cy="${r1(h / 2)}" r="${r1(plug)}" fill="${i % 2 ? tone.ink : tone.hot}"/><circle cx="${r1(w - plug)}" cy="${r1(h / 2)}" r="${r1(plug)}" fill="${i % 2 ? tone.ink : tone.hot}"/>`), 'fill'), 'shimmer', -i / list.length),
         ];
       });
     },
@@ -85,7 +86,7 @@ function sync(card: Card, input: ElectronicInput): Scene {
   return panel(card, input, {
     ground: 'silver', title: 'IN SYNC', big: { value: card.big.toUpperCase() }, label: 'when you peak', ...facts.peakHour(d), key: peak ? 'a trace an hour, midnight at the top, as long as its commits' : null,
     art: (area, tone) => {
-      if (!peak) return comeOn(area, moire(area.width / 2, area.height / 2, Math.min(area.width / 2 - 60, area.height / 2), tone.ink, tone.hot));
+      if (!peak) return comeOn(area, moire(area.width / 2, area.height / 2, Math.min(area.width / 2 - 60, area.height / 2), tone.ink, tone.hot), { loop: 'drift' });
       const left = 74;
       const slot = area.height / 24;
       const thick = Math.max(3, slot * 0.66);
@@ -107,7 +108,7 @@ function afterhours(card: Card, input: ElectronicInput): Scene {
     art: (area, tone) => {
       const h0 = area.height - (peak ? 42 : 0);
       const slot = area.width / 24;
-      if (!peak) return comeOn(area, moire(area.width / 2, area.height / 2, Math.min(area.width / 2 - 60, area.height / 2), inks.white, inks.lime));
+      if (!peak) return comeOn(area, moire(area.width / 2, area.height / 2, Math.min(area.width / 2 - 60, area.height / 2), inks.white, inks.lime), { loop: 'drift' });
       return [
         drawing({ ...area, height: h0 }, `<rect x="0" y="${r1(h0 / 2 - 1)}" width="${area.width}" height="3" fill="${tone.dim}"/>`),
         ...comeOn({ ...area, height: h0 }, d.hourly.map((v, i) => { const h = scaled(v, peak, h0, input.progress); const w = slot * 0.7; return h ? `<rect ${mark(i < 5 ? 'late' : 'hour', h)} x="${r1(slot * i + slot * 0.15)}" y="${r1((h0 - h) / 2)}" width="${r1(w)}" height="${r1(h)}" rx="${r1(Math.min(w, h) / 2)}" fill="${i < 5 ? inks.lime : inks.blue}"/>` : ''; }), { layers: 4 }),
@@ -161,7 +162,7 @@ function waveforms(card: Card, input: ElectronicInput): Scene {
         const ink = i ? tone.ink : tone.hot;
         return [
           box(area.x, area.y + y + h / 2 - 1, area.width, 3, { backgroundColor: tone.dim }),
-          ...(w ? [withAnim(drawing({ x: area.x - 8, y: area.y + y - 8, width: area.width + 16, height: h + 16 }, `<g ${mark('kind', w)} transform="translate(8 8)">${w > 34 ? wave(i, w, h, 0, ink, 12) : `<rect x="0" y="0" width="${r1(w)}" height="${r1(h)}" fill="${ink}"/>`}</g>`), 'fade')] : []),
+          ...(w ? [withLoop(withAnim(drawing({ x: area.x - 8, y: area.y + y - 8, width: area.width + 16, height: h + 16 }, `<g ${mark('kind', w)} transform="translate(8 8)">${w > 34 ? wave(i, w, h, 0, ink, 12) : `<rect x="0" y="0" width="${r1(w)}" height="${r1(h)}" fill="${ink}"/>`}</g>`), 'fade'), 'shimmer', -i / f.labels.length)] : []),
           ...label(f.labels[i]!, area.width, line, area.x, area.y + y + h + 14 + line / 2, tone.ink),
         ];
       });
@@ -185,7 +186,7 @@ function homeAddress(card: Card, input: ElectronicInput): Scene {
         const w = area.width - (i ? 70 : 0);
         const size = Math.max(MIN_TEXT, Math.min(h * 0.46, fitType(r.name, i ? 'grotesk' : 'wideset', w - 60, i ? 56 : 110)));
         const name = cutType(r.name, i ? 'grotesk' : 'wideset', size, w - 60);
-        const out = [withAnim(box(x, y, w, h, { backgroundColor: i ? inks.black : inks.blue }), 'fade'), ...(i ? [box(area.x + 24, y - 12, 6, h / 2 + 15, { backgroundColor: inks.black }), box(area.x + 24, y + h / 2 - 3, 46, 6, { backgroundColor: inks.black })] : []), ...set(name, i ? 'grotesk' : 'wideset', size, x + 30, y + (h - inkHeight(name, i ? 'grotesk' : 'wideset', size)) / 2, i ? inks.lime : inks.white).nodes];
+        const out = [withLoop(withAnim(box(x, y, w, h, { backgroundColor: i ? inks.black : inks.blue }), 'fade'), 'glow', -i / list.length), ...(i ? [box(area.x + 24, y - 12, 6, h / 2 + 15, { backgroundColor: inks.black }), box(area.x + 24, y + h / 2 - 3, 46, 6, { backgroundColor: inks.black })] : []), ...set(name, i ? 'grotesk' : 'wideset', size, x + 30, y + (h - inkHeight(name, i ? 'grotesk' : 'wideset', size)) / 2, i ? inks.lime : inks.white).nodes];
         y += h + 12;
         return out;
       });
@@ -256,7 +257,7 @@ function powerOnOff(card: Card, input: ElectronicInput): Scene {
         const icon = Math.min(120, h * 0.3);
         const size = Math.min(fitType(date, 'wideset', area.width - 80, 200), Math.floor((h - 110 - under) / 0.8));
         return [
-          withAnim(box(area.x, y, area.width, h, { backgroundColor: back }), 'fade'), ...set(`${word} / ${m.time}`, 'mono', 30, area.x + 36, y + 34, ink).nodes, ...set(date, 'wideset', size, area.x + 34, y + h - under - 40 - inkHeight(date, 'wideset', size), ink).nodes,
+          withLoop(withAnim(box(area.x, y, area.width, h, { backgroundColor: back }), 'fade'), 'glow', -i / 2), ...set(`${word} / ${m.time}`, 'mono', 30, area.x + 36, y + 34, ink).nodes, ...set(date, 'wideset', size, area.x + 34, y + h - under - 40 - inkHeight(date, 'wideset', size), ink).nodes,
           drawing({ x: area.x + area.width - icon - 24, y: y + 22, width: icon, height: icon }, `<path d="M${r1(icon * 0.3)} ${r1(icon * 0.26)}A${r1(icon * 0.36)} ${r1(icon * 0.36)} 0 1 0 ${r1(icon * 0.7)} ${r1(icon * 0.26)}" fill="none" stroke="${i ? '#8b909c' : inks.blue}" stroke-width="${r1(icon * 0.11)}"/><path d="M${r1(icon / 2)} ${r1(icon * 0.08)}V${r1(icon * 0.46)}" stroke="${i ? '#8b909c' : inks.blue}" stroke-width="${r1(icon * 0.11)}"/>`),
           ...(m.subject ? paragraph(m.subject, 'mono', MIN_TEXT, area.x + 36, y + h - under - 4, area.width - 72, rows, { color: ink, leading: 1.3 }).nodes : []),
         ];
@@ -316,7 +317,7 @@ function accessPass(card: Card, input: ElectronicInput): Scene {
       const size = fitType('ALL ZONES', 'wideset', w - 80, h * 0.26);
       return [
         withAnim(box(area.x, y, w, h, { backgroundColor: inks.black, borderRadius: 26 }), 'fade'), box(area.x + w / 2 - 70, y + h * 0.07, 140, Math.max(12, h * 0.05), { backgroundColor: inks.silver, borderRadius: 20 }),
-        ...set('ALL ZONES', 'wideset', size, area.x + 40, y + h * 0.22, inks.lime).nodes, ...set(`SEASON ${card.place!.year}`, 'mono', 28, area.x + 42, y + h * 0.22 + inkHeight('ALL ZONES', 'wideset', size) + h * 0.07, inks.white).nodes, barcode(card.hash, area.x + 40, y + h * 0.7, w - 80, h * 0.2, inks.white),
+        moving(set('ALL ZONES', 'wideset', size, area.x + 40, y + h * 0.22, inks.lime), 'glow'), ...set(`SEASON ${card.place!.year}`, 'mono', 28, area.x + 42, y + h * 0.22 + inkHeight('ALL ZONES', 'wideset', size) + h * 0.07, inks.white).nodes, withLoop(barcode(card.hash, area.x + 40, y + h * 0.7, w - 80, h * 0.2, inks.white), 'shimmer'),
       ];
     },
   });
@@ -520,7 +521,7 @@ function commandLine(card: Card, input: ElectronicInput): Scene {
       const h = Math.min(area.height - 40, 520);
       const y = (area.height - h) / 2;
       const x = Math.max(20, (area.width - h * 1.4) / 2);
-      return [drawing(area, grid(area, tone.dim, 10, 8)), ...comeOn(area, [`<path d="M${r1(x)} ${r1(y + h * 0.08)}L${r1(x + h * 0.5)} ${r1(y + h / 2)}L${r1(x)} ${r1(y + h * 0.92)}" fill="none" stroke="${inks.lime}" stroke-width="${r1(h * 0.15)}"/>`, `<rect x="${r1(x + h * 0.72)}" y="${r1(y + h * 0.8)}" width="${r1(Math.min(h * 0.68, area.width - x - h * 0.72))}" height="${r1(h * 0.15)}" fill="${inks.white}"/>`])];
+      return [drawing(area, grid(area, tone.dim, 10, 8)), ...comeOn(area, [`<path d="M${r1(x)} ${r1(y + h * 0.08)}L${r1(x + h * 0.5)} ${r1(y + h / 2)}L${r1(x)} ${r1(y + h * 0.92)}" fill="none" stroke="${inks.lime}" stroke-width="${r1(h * 0.15)}"/>`]), ...comeOn(area, [`<rect x="${r1(x + h * 0.72)}" y="${r1(y + h * 0.8)}" width="${r1(Math.min(h * 0.68, area.width - x - h * 0.72))}" height="${r1(h * 0.15)}" fill="${inks.white}"/>`], { loop: 'blink' })];
     },
   });
 }
@@ -550,7 +551,7 @@ function theRig(card: Card, input: ElectronicInput): Scene {
             const main = s.role === p.role;
             const x = area.x + cell * k;
             const h = scaled(s.pct, 100, room, input.progress);
-            return [...(h ? [withAnim(drawing({ x, y: base - room, width: cell - 14, height: room }, `<rect ${mark('role', h)} x="0" y="${r1(room - h)}" width="${r1(cell - 14)}" height="${r1(h)}" fill="${main ? tone.hot : tone.ink}"/>`), 'fade')] : []), ...set(facts.rolePct(s, p.role), 'mono', MIN_TEXT, x, base - scaled(s.pct, 100, room) - 30, tone.ink).nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, x, labels, main ? tone.hot : tone.ink).nodes];
+            return [...(h ? [withLoop(withAnim(drawing({ x, y: base - room, width: cell - 14, height: room }, `<rect ${mark('role', h)} x="0" y="${r1(room - h)}" width="${r1(cell - 14)}" height="${r1(h)}" fill="${main ? tone.hot : tone.ink}"/>`), 'fade'), 'shimmer', -k / p.shares.length)] : []), ...set(facts.rolePct(s, p.role), 'mono', MIN_TEXT, x, base - scaled(s.pct, 100, room) - 30, tone.ink).nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, x, labels, main ? tone.hot : tone.ink).nodes];
           }),
         ];
       });
@@ -574,7 +575,7 @@ function powerBill(card: Card, input: ElectronicInput): Scene {
         const y = top + i * (row + gap);
         const last = r.label === 'total';
         const size = Math.min(row * 0.34, fitType(r.value, 'wideset', area.width * 0.48, 60));
-        return [withAnim(box(area.x, y, area.width, row, { backgroundColor: last ? inks.blue : inks.black }), 'fade'), ...label(r.label, area.width * 0.4, Math.min(44, row * 0.34), area.x + 30, y + row / 2, inks.white), ...set(r.value, 'wideset', size, area.x + area.width - 30, y + (row - inkHeight(r.value, 'wideset', size)) / 2, inks.lime, 'right').nodes];
+        return [withAnim(box(area.x, y, area.width, row, { backgroundColor: last ? inks.blue : inks.black }), 'fade'), ...label(r.label, area.width * 0.4, Math.min(44, row * 0.34), area.x + 30, y + row / 2, inks.white), moving(set(r.value, 'wideset', size, area.x + area.width - 30, y + (row - inkHeight(r.value, 'wideset', size)) / 2, inks.lime, 'right'), 'step', -i / rows.length)];
       });
     },
   });
@@ -614,7 +615,7 @@ function queue(card: Card, input: ElectronicInput): Scene {
       return d.tracks.flatMap((t, i) => {
         const mid = top + slot * (i + 0.5);
         const no = String(i + 1).padStart(2, '0');
-        return [box(area.x, top + slot * i, area.width, 4, { backgroundColor: tone.ink }), ...set(no, 'wideset', 34, area.x, mid - inkHeight(no, 'wideset', 34) / 2, tone.hot).nodes, ...label(t, area.width - 120, Math.min(52, slot * 0.46), area.x + 110, mid, tone.ink)].map((x) => withAnim(x, 'fade'));
+        return [box(area.x, top + slot * i, area.width, 4, { backgroundColor: tone.ink }), moving(set(no, 'wideset', 34, area.x, mid - inkHeight(no, 'wideset', 34) / 2, tone.hot), 'step', -i / d.tracks.length), ...label(t, area.width - 120, Math.min(52, slot * 0.46), area.x + 110, mid, tone.ink)].map((x) => withAnim(x, 'fade'));
       });
     },
   });

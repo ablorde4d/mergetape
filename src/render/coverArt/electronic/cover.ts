@@ -3,7 +3,7 @@ import * as facts from '../facts.js';
 import { COMMAND, dataOf, n, type DataOf } from '../frame.js';
 import type { ElectronicKit } from '../kit.js';
 import { comeOn, mark, r1, scaled } from '../marks.js';
-import { box, MIN_TEXT, offsetText, paragraph, withAnim } from '../parts.js';
+import { box, MIN_TEXT, offsetText, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, STACK_GAP, stackName } from '../type.js';
 import { grid, label, MONTH_NAMES, on, page, poster, readout, set, type ElectronicInput, type Scene } from './frame.js';
 
@@ -41,7 +41,7 @@ export function electronicCover(cards: Card[], meta: { displayName: string; year
     ground: inks.black,
     nodes: [
       page('story', `<rect width="1080" height="1920" fill="${inks.black}"/><g transform="translate(${stage.x} ${r1(stage.y)})">${grid(stage, tone.dim, 12, 10)}</g>`),
-      ...(months ? comeOn(stage, meters(months, stage, Math.max(...months), progress, inks.blue, inks.lime, inks.black, 'month'), { layers: 4 }) : comeOn(stage, moire(w / 2, 400, 360, inks.lime, inks.blue))),
+      ...(months ? comeOn(stage, meters(months, stage, Math.max(...months), progress, inks.blue, inks.lime, inks.black, 'month'), { layers: 4 }) : comeOn(stage, moire(w / 2, 400, 360, inks.lime, inks.blue), { loop: 'drift' })),
       ...(months ? MONTH_NAMES.flatMap((m, i) => set(m, 'mono', MIN_TEXT, x + (w / 12) * (i + 0.5), stage.y + stage.height + 24, inks.white, 'center').nodes) : []),
       ...logo.nodes.map((q) => withAnim(q, 'slide')), ...top.nodes, ...(hero ? set(`${n(hero.commits)} ${hero.commits === 1 ? 'COMMIT' : 'COMMITS'}`, 'mono', 34, x + w, logo.bottom + 40, inks.lime, 'right').nodes : []),
       ...artist.nodes, ...label(facts.guests(find('credits')?.agents ?? [], hero), w, 54, x, artist.bottom + 60, inks.lime), ...(months ? set('the taller the meter, the busier the month', 'mono', MIN_TEXT, x, 1764, inks.white).nodes : []), ...set(COMMAND, 'mono', 28, x, 1824, inks.white).nodes,
@@ -59,7 +59,7 @@ export function electronicDivider(side: Side, cards: Card[], kit: ElectronicKit)
   const who = set(of.who, 'grotesk', 90, 62, name.bottom + 44, tone.ink);
   return {
     ground: inks[of.ground],
-    nodes: [...comeOn({ x: 0, y: 160, width: 1080, height: 1080 }, moire(540, 540, 480, of.a, of.b)), ...name.nodes.map((q) => withAnim(q, 'slide')), ...who.nodes, ...(tracks ? set(tracks, 'mono', 34, 62, who.bottom + 50, tone.ink).nodes : []), ...set(COMMAND, 'mono', 28, 62, 1824, tone.ink).nodes],
+    nodes: [...comeOn({ x: 0, y: 160, width: 1080, height: 1080 }, moire(540, 540, 480, of.a, of.b), { loop: 'drift' }), ...name.nodes.map((q) => withAnim(q, 'slide')), ...who.nodes, ...(tracks ? set(tracks, 'mono', 34, 62, who.bottom + 50, tone.ink).nodes : []), ...set(COMMAND, 'mono', 28, 62, 1824, tone.ink).nodes],
   };
 }
 
@@ -90,7 +90,7 @@ export function mostLike(card: Card, { format, kit, progress }: ElectronicInput)
   const step = Math.max(30, Math.min(tall * 0.62, room / 5));
   const echoes = Array.from({ length: Math.min(5, Math.floor((room - 6) / step)) }, (_, i) => i + 1).reverse().map((i) => {
     const q = set(stack.lines[0]!, 'wideset', stack.size, x - 4, first - i * step, inks.lime).nodes[0]!;
-    return withAnim({ ...q, props: { ...q.props, hidden: true, style: { ...q.props.style, color: inks.blue, WebkitTextStroke: `10px ${i % 2 ? inks.lime : inks.white}` } } }, 'fade');
+    return withLoop(withAnim({ ...q, props: { ...q.props, hidden: true, style: { ...q.props.style, color: inks.blue, WebkitTextStroke: `10px ${i % 2 ? inks.lime : inks.white}` } } }, 'fade'), 'float', i / 6);
   });
   return { ground: inks.blue, nodes: [...echoes, ...sheet.nodes, ...names, ...(tag?.nodes ?? []), ...caption, ...runners] };
 }
@@ -123,7 +123,8 @@ export function readoutCard(card: Card, { format, kit }: ElectronicInput): Scene
         const words = cutType(t.label, 'grotesk', small, tw - pad * 2);
         const size = Math.max(MIN_TEXT, fitType(t.big, 'wideset', tw - pad * 2, story ? 96 : 60));
         const big = cutType(t.big, 'wideset', size, tw - pad * 2);
-        return withAnim(box(x + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), tw, h, { backgroundColor: back }, [...set(big, 'wideset', size, pad, h - pad - inkHeight(big, 'wideset', size), ink).nodes, ...set(words, 'grotesk', small, pad, pad, ink).nodes]), 'fade');
+        // Only the tile is lit: the image engine fades words and what they sit on separately.
+        return withAnim(box(x + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), tw, h, {}, [withLoop(box(0, 0, tw, h, { backgroundColor: back }), 'glow', -i / tiles.length), ...set(big, 'wideset', size, pad, h - pad - inkHeight(big, 'wideset', size), ink).nodes, ...set(words, 'grotesk', small, pad, pad, ink).nodes]), 'fade');
       }),
     ],
   };

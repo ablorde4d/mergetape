@@ -280,7 +280,7 @@ describe('the run and the MP4', () => {
     expect(readFileSync(join(out, 'mergetape-2026.mp4'), 'utf8')).toBe('fake mp4');
     expect(c.out).toMatch(/Wrote .*mergetape-2026\.mp4 \(\d+ s, 1080×1920\) for Stories and Reels/);
     expect(c.err).toContain('Making the MP4');
-    expect(d.shots[0]).toEqual({ kind: 'cover', progress: 0.4 });
+    expect(d.shots[0]).toEqual({ kind: 'cover', progress: 0.4, cycles: 0 });
     const drawn = [...new Set(d.shots.flatMap((s) => (s.kind === 'card' ? [s.card] : [])))];
     expect(drawn).toEqual(cards);
   });
