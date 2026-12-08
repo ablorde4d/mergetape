@@ -110,7 +110,7 @@ export async function localLineRows(repo: string, shas: string[]): Promise<Map<s
   if (shas.length === 0) return out;
   const r = await runGit(
     repo,
-    ['-c', 'core.quotepath=off', 'log', '--no-walk=unsorted', '--stdin', '--numstat', '-M', `--format=${RS}%H`, '--no-color'],
+    ['-c', 'core.quotepath=off', 'log', '--no-walk=unsorted', '--stdin', '--numstat', '-M', '--no-ext-diff', '--no-textconv', `--format=${RS}%H`, '--no-color'],
     shas.join('\n') + '\n',
   );
   if (r.code !== 0) throw new Error(`git log --numstat failed: ${r.stderr.trim()}`);

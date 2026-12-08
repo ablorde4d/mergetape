@@ -134,9 +134,11 @@ A named credit needs evidence: a `Co-authored-by` line, a Claude cloud session l
 The CLI does all the math; the bundled skill ([`skills/mergetape/SKILL.md`](skills/mergetape/SKILL.md)) handles setup, sanity checks and your sharing draft.
 
 ```bash
-git clone --depth 1 https://github.com/ablorde4d/mergetape /tmp/mergetape
-cp -r /tmp/mergetape/skills/mergetape ~/.claude/skills/   # Claude Code
-cp -r /tmp/mergetape/skills/mergetape ~/.agents/skills/   # Codex, Gemini CLI, Copilot CLI
+tmp=$(mktemp -d)
+git clone --depth 1 https://github.com/ablorde4d/mergetape "$tmp"
+cp -r "$tmp/skills/mergetape" ~/.claude/skills/   # Claude Code
+cp -r "$tmp/skills/mergetape" ~/.agents/skills/   # Codex, Gemini CLI, Copilot CLI
+rm -rf "$tmp"
 ```
 
 Open a session in your repo and say "make my mergetape". The skill:
@@ -192,6 +194,7 @@ See [Reference](docs/reference.md#cli-options) for every flag, `mergetape export
 
 - **[Reference](docs/reference.md)** — all CLI flags, `--repos`, `mergetape export`, `--tickets`, `--show-spend`, all 29 cards and all 31 musician archetypes.
 - **[How it works](docs/how-it-works.md)** — network calls, sharing levels, every source read, commit-counting rules, caveats, agent/model recognition and contributing a connector.
+- **[Security](SECURITY.md)** — vulnerability reporting, supply-chain release policy and local execution model.
 
 ## Contributing
 

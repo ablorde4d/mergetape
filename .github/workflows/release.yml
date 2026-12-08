@@ -1,0 +1,43 @@
+name: Release to npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Build, verify & publish to npm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      # Node 24 ships npm >= 11.5.1, which supports OIDC Trusted Publishing with provenance.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+
+      - name: Verify release tag matches package.json version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          pkg_version=$(node -p "require('./package.json').version")
+          if [ "$TAG" != "v$pkg_version" ]; then
+            echo "Release tag '$TAG' does not match package.json version 'v$pkg_version'" >&2
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx vitest run --maxWorkers=2
+      - run: npm run build
+      # Typecheck, tests and build already ran above; --ignore-scripts avoids running prepublishOnly a second time.
+      - run: npm publish --ignore-scripts --provenance --access public
