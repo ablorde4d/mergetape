@@ -3,7 +3,7 @@ import type { AttributedCommit } from '../src/attribute.js';
 import { buildCards } from '../src/cards.js';
 import { projectStats } from '../src/projects.js';
 import { filterStats } from '../src/share.js';
-import { renderHtml } from '../src/render/html.js';
+import { toHtml } from '../src/render/nodes.js';
 import { renderPng } from '../src/render/png.js';
 import { visualNode } from '../src/render/visuals.js';
 import { sensitiveStats } from './fixtures/stats.js';
@@ -147,7 +147,7 @@ describe('the albums card layout', () => {
       expect(find(meta!, (n) => n.props.children === 'Jun–Oct · feat. Claude')).toHaveLength(1);
     }
 
-    const html = renderHtml([card], { displayName: 'Ada', year: 2026 });
+    const html = toHtml(visualNode(card.visual!, { width: 904, height: 700, text: 30 }));
     const cell = new RegExp(`<div style="([^"]*)">${LONG.replace(/[—→]/g, '.')}</div>`).exec(html);
     expect(cell?.[1]).toContain('text-overflow:ellipsis');
     expect(cell?.[1]).toContain('white-space:nowrap');

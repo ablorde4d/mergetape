@@ -62,39 +62,26 @@ describe('genre themes', () => {
     }
   });
 
-  it('applies each genre palette, emblem and dark-mode policy in renderHtml', () => {
-    expect(SLEEVES).toEqual(['mixed']);
-    for (const genre of SLEEVES) {
-      const t = themeFor(genre);
-      const html = renderHtml(sampleDeck, { displayName: 'Ada Example', year: 2026, genre });
-      expect(html).toContain(`--paper: ${t.paper};`);
-      expect(html).toContain(`--accent: ${t.accent};`);
-      expect(html).toContain(`--scope: ${t.scope};`);
-      // Same three places as vinyl: cover, hero and back-cover (not credits).
-      expect(html.match(/<div class="vinyl"/g)).toHaveLength(3);
-      // Visual uses CSS variables, never hardcoded hex colours.
-      const viz = /<div class="viz"[^>]*>([\s\S]*?)<\/div>\s*<\/div>\s*<footer>/.exec(html)?.[1] ?? '';
-      expect(viz).toContain('var(--accent)');
-      expect(viz).not.toMatch(/#[0-9a-f]{6}/i);
-      expect(html).toContain('prefers-color-scheme: dark');
+  it('every genre now draws with an album-cover kit', () => {
+    expect(SLEEVES).toEqual([]);
+    for (const genre of GENRES) {
+      expect(kitFor(genre)).not.toBeNull();
+      expect(themeFor(genre)).toBe(THEMES[genre]);
     }
   });
 
-  it('renders valid PNGs and covers', async () => {
-    const deck = buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop: [], cards: ['hero', 'credits'] });
+  it('renders valid PNGs and covers for mixed', async () => {
+    const deck = buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop: [], cards: ['hero', 'credits'], genre: 'mixed' });
     const hero = deck.find((c) => c.id === 'hero')!;
     const credits = deck.find((c) => c.id === 'credits')!;
-
-    for (const genre of SLEEVES) {
-      const sq = await renderPng(hero, 'square', 1, genre);
-      const st = await renderPng(hero, 'story', 1, genre);
-      const cr = await renderPng(credits, 'square', 1, genre);
-      const cov = await renderCoverPng(deck, { displayName: 'Ada Example', year: 2026, genre });
-      for (const buf of [sq, st, cr, cov]) expect(buf.subarray(0, 8).equals(SIGNATURE)).toBe(true);
-      expect(size(sq)).toEqual({ width: 1080, height: 1080 });
-      expect(size(st)).toEqual({ width: 1080, height: 1920 });
-      expect(size(cov)).toEqual({ width: 1080, height: 1920 });
-    }
+    const sq = await renderPng(hero, 'square', 1, 'mixed');
+    const st = await renderPng(hero, 'story', 1, 'mixed');
+    const cr = await renderPng(credits, 'square', 1, 'mixed');
+    const cov = await renderCoverPng(deck, { displayName: 'Ada Example', year: 2026, genre: 'mixed' });
+    for (const buf of [sq, st, cr, cov]) expect(buf.subarray(0, 8).equals(SIGNATURE)).toBe(true);
+    expect(size(sq)).toEqual({ width: 1080, height: 1080 });
+    expect(size(st)).toEqual({ width: 1080, height: 1920 });
+    expect(size(cov)).toEqual({ width: 1080, height: 1920 });
   });
 
   it('generative emblems reflect agent shares and MP4 rotation without <text>', () => {
@@ -109,7 +96,7 @@ describe('genre themes', () => {
       expect(personalised, genre).not.toContain('<text');
     }
 
-    for (const genre of SLEEVES) {
+    for (const genre of GENRES) {
       const t = themeFor(genre);
       const flipped = flipTheme(t);
       expect(flipped.paper).toBe(t.accent);

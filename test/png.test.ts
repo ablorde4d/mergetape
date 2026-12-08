@@ -7,10 +7,8 @@ import { sensitiveStats } from './fixtures/stats.js';
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const size = (png: Buffer) => ({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) });
 
-const hero: Card = {
-  id: 'hero', side: 'A', label: 'THE SINGLE', tag: 'SIDE A · 2026', command: '$ git log', big: '15,400',
-  caption: 'commits · 75% feat. your agents', footer: 'f', hash: 'abc1234',
-};
+const fullDeck = buildCards(filterStats(sensitiveStats(), 'full', { showSpend: true }), { displayName: 'Ada Example', drop: [], cards: 'all', genre: 'mixed' });
+const hero: Card = fullDeck.find((c) => c.id === 'hero')!;
 
 describe('renderPng', () => {
   it('renders a 1080×1080 square card', async () => {
@@ -21,9 +19,8 @@ describe('renderPng', () => {
   });
 
   it('renders every card of the deck at both sizes without throwing', async () => {
-    const deck = buildCards(filterStats(sensitiveStats(), 'full', { showSpend: true }), { displayName: 'Ada Example', drop: [], cards: 'all' });
-    expect(deck).toHaveLength(29);
-    for (const card of deck) {
+    expect(fullDeck).toHaveLength(29);
+    for (const card of fullDeck) {
       expect(size(await renderPng(card, 'square'))).toEqual({ width: 1080, height: 1080 });
       expect(size(await renderPng(card, 'story'))).toEqual({ width: 1080, height: 1920 });
     }
@@ -31,8 +28,9 @@ describe('renderPng', () => {
 
   it('shrinks long values to fit instead of throwing', async () => {
     const long: Card = {
-      ...hero, id: 'credits', big: 'A'.repeat(60), caption: 'x '.repeat(200), command: `$ ${'y'.repeat(300)}`, footer: 'z'.repeat(300),
-      lines: Array.from({ length: 20 }, (_, i) => ({ accent: 'feat', text: `(${'w'.repeat(120)})`, value: `${i} ${'v'.repeat(80)}` })),
+      ...fullDeck.find((c) => c.id === 'credits')!,
+      big: 'A'.repeat(60), caption: 'x '.repeat(200), command: `$ ${'y'.repeat(300)}`, footer: 'z'.repeat(300),
+      data: { id: 'credits', agents: Array.from({ length: 6 }, (_, i) => `Agent ${'w'.repeat(40)} ${i}`), shares: Array.from({ length: 6 }, (_, i) => ({ name: `Agent ${'w'.repeat(40)} ${i}`, share: 0.15, label: '15%' })) },
     };
     for (const s of ['square', 'story'] as const) expect(size(await renderPng(long, s)).width).toBe(1080);
     expect(fitSize('A'.repeat(60), 936, 230)).toBeLessThan(fitSize('15,400', 936, 230));
@@ -43,7 +41,7 @@ describe('renderPng', () => {
 });
 
 describe('MP4 frames', () => {
-  const deck = buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop: [], cards: 'default' });
+  const deck = buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop: [], cards: 'default', genre: 'mixed' });
 
   it('a partly drawn card is the same size as the card, differs from it, and progress 1 is the card itself', async () => {
     const card = deck.find((c) => c.id === 'hero')!;
@@ -54,11 +52,10 @@ describe('MP4 frames', () => {
     expect(half.equals(done)).toBe(false);
   });
 
-  it('counts the headline up in a motion frame; a headline that is not a quantity never changes', async () => {
+  it('animates cards partway in for MP4 motion frames', async () => {
     expect((await renderPng(hero, 'story', 0.5)).equals(await renderPng(hero, 'story'))).toBe(false);
-    const day: Card = { ...hero, id: 'biggest-day', big: 'Mar 14' };
-    const done = await renderPng(day, 'story');
-    for (const p of [0, 0.5]) expect((await renderPng(day, 'story', p)).equals(done)).toBe(true);
+    const day = deck.find((c) => c.id === 'biggest-day')!;
+    expect((await renderPng(day, 'story', 0.5)).equals(await renderPng(day, 'story'))).toBe(false);
   });
 
   it('draws the cover at story size', async () => {

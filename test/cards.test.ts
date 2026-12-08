@@ -44,7 +44,7 @@ describe('the deck', () => {
       expect(c.tag).toMatch(/^(SIDE A|SIDE B|BONUS) · 2026$/);
       expect(c.command.startsWith('$ ')).toBe(true);
       expect(c.command).not.toMatch(/[\w.]+@[\w-]+\.\w|\/home\//);
-      expect(c.hash).toBe(fingerprint(c.id, [c.big, c.caption, c.lines ?? [], c.grid ?? [], c.footer, c.visual ?? null]));
+      expect(c.hash).toBe(fingerprint(c.id, [c.big, c.caption, c.lines ?? [], c.grid ?? [], c.footer, c.visual ?? null, c.data]));
       expect(c.hash).toMatch(/^[0-9a-f]{7}$/);
     }
   });

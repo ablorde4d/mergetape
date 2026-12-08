@@ -399,10 +399,10 @@ describe('colours', () => {
 describe('which decks are album covers', () => {
   const cards = deck();
 
-  it('genres with a kit are, each with only its own typefaces, and the other genres keep the original look', () => {
+  it('every genre draws with its kit and only its own typefaces', () => {
     for (const genre of GENRES) {
       const html = renderHtml(cards, { displayName: 'Ada Example', year: 2026, genre });
-      const art = genre !== 'mixed' && ALL_KITS.some((k) => k.genre === genre);
+      const art = ALL_KITS.some((k) => k.genre === genre);
       expect(html.includes('class="card card-hero art"'), genre).toBe(art);
       expect(kitFor(genre) !== null, genre).toBe(art);
       for (const role of roles) expect(html.includes(`font-family: "${FAMILY[role]}"; src`), `${genre} ${role}`).toBe(kitFor(genre)?.fonts.includes(role) ?? false);
@@ -420,16 +420,16 @@ describe('which decks are album covers', () => {
     const drop = ['hero', 'streak', 'orchestra', 'studio-time', 'credits', 'tickets', 'biggest-day', 'musician'];
     const ids = (genre: 'hiphop' | 'mixed') => buildCards(filterStats(sensitiveStats(), 'minimal'), { displayName: 'Ada Example', drop, cards: 'all', genre }).map((c) => c.id);
     expect(ids('hiphop')).not.toContain('liner-sheet');
-    expect(ids('mixed')).toContain('liner-sheet');
+    expect(ids('mixed')).not.toContain('liner-sheet');
   });
 
-  it("a card's fingerprint changes with anything it draws, and other genres' fingerprints don't", () => {
+  it("a card's fingerprint changes with anything it draws", () => {
     const hash = (genre: 'hiphop' | 'mixed', over: Partial<YearStats> = {}, drop: string[] = []) =>
       buildCards(filterStats({ ...sensitiveStats(), ...over }, 'minimal'), { displayName: 'Ada Example', drop, cards: 'all', genre }).find((c) => c.id === 'liner-sheet')!.hash;
     const louder = { biggestDay: { date: '2026-03-10', commits: 999 } };
     expect(hash('hiphop', louder)).not.toBe(hash('hiphop'));
     expect(hash('hiphop', {}, ['streak'])).not.toBe(hash('hiphop'));
-    expect(hash('mixed', louder)).toBe(hash('mixed'));
+    expect(hash('mixed', louder)).not.toBe(hash('mixed'));
   });
 });
 
@@ -480,14 +480,14 @@ describe('motion', () => {
     const first = plan[0]!.shot.progress!;
     const opening = artboard(coverScene(cards, { displayName: 'Ada', year: 2026 }, { kit, progress: first }), 'story', first);
     expect(tagged(opening, 'rise')[0]!.props.style!.opacity).toBe(1);
-    expect(planVideo(cards, 'mixed').some((f) => f.shot.kind === 'divider')).toBe(false);
+    expect(planVideo(cards, 'mixed').some((f) => f.shot.kind === 'divider')).toBe(true);
   });
 });
 
 describe('the page', () => {
   const html = renderHtml(deck(), { displayName: '<b>Ada</b>', year: 2026, genre: 'hiphop' });
 
-  it.each(ALL_KITS.map((k) => k.genre))('%s makes no network requests and stays under 1 MB', (genre) => {
+  it.each([...new Set(ALL_KITS.map((k) => k.genre))])('%s makes no network requests and stays under 1 MB', (genre) => {
     // A heavy but real year: a commit every day, many models and agents.
     const heavy = deck({ longestStreak: { days: 365, start: '2026-01-01', end: '2026-12-31' }, modelDebuts: Array.from({ length: 40 }, (_, i) => ({ model: `Claude Opus ${i}`, date: '2026-09-28' })), bSides: 120, orchestra: { top: { peak: 40, date: '2026-10-14' }, all: { peak: 60, date: '2026-10-14' } } });
     const page = renderHtml(heavy, { displayName: 'Ada', year: 2026, genre });

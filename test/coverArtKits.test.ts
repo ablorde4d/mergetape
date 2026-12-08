@@ -178,9 +178,9 @@ describe.each(ALL_KITS.filter((k) => KEYS[k.genre]).map((k) => [kitName(k), k] a
 });
 
 describe('mixed edition checks', () => {
-  it('draws every card id electronic draws, uses real commit-kind shares on the cover, and leaves --genre mixed on the sleeve look', () => {
+  it('draws every card id electronic draws, uses real commit-kind shares on the cover, and enables black label for --genre mixed', () => {
     const electronic = ALL_KITS.find((k) => k.genre === 'electronic')!;
-    expect(kitFor('mixed')).toBeNull();
+    expect(kitFor('mixed')).toBe(MIXED_BLACK);
     for (const kit of [MIXED, MIXED_BLACK]) {
       expect([...scenesIn(kit)].sort()).toEqual([...scenesIn(electronic)].sort());
       const withGenre = wordsOf(coverScene(deck({}, 'Ada Example', true, 'full'), { displayName: 'Ada Example', year: 2026 }, { kit, progress: 1 })).join(' ');

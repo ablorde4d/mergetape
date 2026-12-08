@@ -91,9 +91,9 @@ add Linear").
    names your magnum opus)? I can pull from [Linear/Jira], read a CSV export, or skip (default)." Otherwise:
    "Have a Linear or Jira CSV export for ticket stats (adds 3 cards and names your magnum opus)? Skip by
    default."
-6. **Music genre:** "Which music do you know best: hip-hop (default), R&B, jazz, classical, rock or
-   electronic? It picks the artwork and the artist on your musician card. Every card is
-   its own album cover." Skip `--genre` if they don't care; `--genre mixed` is a plain look with artists from
+6. **Music genre:** "Which music do you know best: hip-hop (default), R&B, jazz, classical, rock,
+   electronic or mixed? It picks the artwork and the artist on your musician card. Every card is
+   its own album cover." Skip `--genre` if they don't care; `--genre mixed` is a black-label promo pressing with artists from
    every genre.
 
 If they say yes to another laptop or server, have them run this there and copy the file back here:

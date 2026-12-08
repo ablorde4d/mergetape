@@ -125,11 +125,11 @@ export const MIXED_BLACK: MixedKit = {
   },
 };
 
-/** Every kit. The tests draw them all, including ones that aren't switched on yet. */
+/** Every kit. The tests draw them all, including editions that aren't the active default. */
 export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC, MIXED, MIXED_BLACK];
-/** Genres drawn as album covers. The others keep the original look: a themed sleeve around a chart. */
-const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC } satisfies Partial<Record<Genre, Kit>>;
-export type SleeveGenre = Exclude<Genre, keyof typeof KITS>;
+/** Genres drawn as album covers. Every genre now has a kit (`mixed` uses the black-label edition). */
+const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC, mixed: MIXED_BLACK } satisfies Record<Genre, Kit>;
+export type SleeveGenre = 'mixed';
 
 /** The kit a genre is drawn with, or null for the original look. */
 export const kitFor = (genre: Genre): Kit | null => (KITS as Partial<Record<Genre, Kit>>)[genre] ?? null;
