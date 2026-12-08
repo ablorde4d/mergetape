@@ -17,7 +17,7 @@ export type Node = {
 /** The page's motions: bars grow up, fills grow right, bars sweep in, dots pop, rows fade in, stamps slam in. */
 export type Anim = 'grow' | 'fill' | 'sweep' | 'pop' | 'fade' | 'stamp' | 'rise' | 'slap' | 'spin' | 'flicker' | 'slide';
 /** What a Cover Art piece keeps doing once it's there; coverArt/loops.ts says how each one moves. */
-export type Loop = 'spin' | 'roll' | 'reel' | 'rewind' | 'thump' | 'step' | 'shake' | 'bob' | 'float' | 'drift' | 'sway' | 'tick' | 'jitter' | 'breathe' | 'glow' | 'shimmer' | 'blink';
+export type Loop = 'spin' | 'roll' | 'reel' | 'rewind' | 'thump' | 'step' | 'shake' | 'bob' | 'float' | 'drift' | 'sway' | 'tick' | 'jitter' | 'breathe' | 'glow' | 'shimmer' | 'blink' | 'xfade';
 export const animated = (anim: Anim, node: Node): Node => ({ ...node, props: { ...node.props, anim } });
 
 export const el = (type: string, style: Record<string, unknown>, children?: Child[] | Child): Node => ({ type, props: { style, children } });

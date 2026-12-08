@@ -35,6 +35,8 @@ FONTS = {
     "garamond": ("CormorantGaramond-BoldItalic.woff", "ofl/cormorantgaramond/CormorantGaramond-Italic%5Bwght%5D.ttf", {"wght": 700}),
     "wideset": ("Unbounded-Black.woff", "ofl/unbounded/Unbounded%5Bwght%5D.ttf", {"wght": 900}),
     "grotesk": ("SpaceGrotesk-Bold.woff", "ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf", {"wght": 700}),
+    "hand": ("Caveat-Bold.woff", "ofl/caveat/Caveat%5Bwght%5D.ttf", {"wght": 700}),
+    "courier": ("CourierPrime-Bold.woff", "ofl/courierprime/CourierPrime-Bold.ttf", None),
     "voice": ("InstrumentSerif-Italic.woff", "ofl/instrumentserif/InstrumentSerif-Italic.ttf", None),
 }
 # JetBrains Mono Bold is already bundled; only its measurements are needed.
