@@ -11,7 +11,7 @@ Some logs need a newer Node. Reading agentsview's archive directly and reading A
 ## CLI options
 
 ```
-npx github:ablorde4d/mergetape [options]
+npx github:ablorde4d/mergetape#v0.1.0 [options]
 ```
 
 | Flag | What it does | Default |
@@ -55,7 +55,7 @@ npx github:ablorde4d/mergetape [options]
 Point mergetape at the folder your checkouts live in and it finds the repositories itself:
 
 ```bash
-npx github:ablorde4d/mergetape --repos ~/code
+npx github:ablorde4d/mergetape#v0.1.0 --repos ~/code
 ```
 
 It looks four folders down for git repositories, worktrees included, skipping `node_modules`, `vendor`, `dist`, `build` and hidden folders. It keeps those with a commit by one of your names, emails or GitHub logins this year (on any branch) and reads each repository once: checkouts with the same `origin` remote, or worktrees of one repository, count as one. Of several clones of one remote, the one whose default branch is furthest along is read, so a clone you never fetched again doesn't stand in for the repository. You are the same person in every repository: your git identity where you run mergetape, plus any `--email`, plus the name and email git is configured with in each repository read (a personal email set in one repo only, say). `--repo` paths are always read and can be mixed in. A commit found in two repositories still counts once. The summary prints one line, such as `repos: 12 with your commits in 1 folder (40 scanned)`, naming the folder only at `full`; the hero card adds "across 12 repos" at every level, while private repository names wait for `standard`.
@@ -66,9 +66,9 @@ Agent sessions live on the machine that ran them. To count a laptop's sessions o
 
 ```bash
 # on the laptop
-npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-laptop.jsonl
+npx github:ablorde4d/mergetape#v0.1.0 export --out ~/mergetape-sessions-laptop.jsonl
 # on the machine you run mergetape on
-npx github:ablorde4d/mergetape --repo ~/code/example-app --sessions-file ~/mergetape-sessions-laptop.jsonl
+npx github:ablorde4d/mergetape#v0.1.0 --repo ~/code/example-app --sessions-file ~/mergetape-sessions-laptop.jsonl
 ```
 
 `export` reads the same sources as a run (agentsview, Claude Code, Codex, Gemini CLI, Antigravity) and writes one JSON line per session. It needs no git repo. The file holds no prompt text, branch names, folder paths, hostnames or commit messages. Each line has:
@@ -98,7 +98,7 @@ Copying `~/.codex/sessions` over and passing it with `--codex-logs` still works 
 `--share minimal,standard` (any two or three of `minimal`, `standard` and `full`, in any order) reads every source and works out the numbers once, then filters, builds and renders each level on its own: its own page, PNG cards and MP4 in `<out>/<level>/`, nothing at the top of `--out`. The reading (git, GitHub, agent logs) is what it saves; rendering, the MP4 above all, still happens once per level. Each folder holds exactly what a one-level run at that level would write, and the flags that pick and name cards (`--cards`, `--drop`, `--opus-title`, `--genre`, `--show-spend`) apply to every level. The terminal prints one summary at the strictest level listed, then the folder written for each level.
 
 ```
-$ npx github:ablorde4d/mergetape --share minimal,standard --out ~/mergetape-2026
+$ npx github:ablorde4d/mergetape#v0.1.0 --share minimal,standard --out ~/mergetape-2026
 …
 Sharing levels: minimal, standard (this summary follows minimal)
 Wrote one folder per level, each with index.html and PNG cards in cards/: minimal /home/ada/mergetape-2026/minimal · standard /home/ada/mergetape-2026/standard

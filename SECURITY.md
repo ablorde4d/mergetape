@@ -15,4 +15,4 @@ Report them privately through [GitHub Security Advisories](https://github.com/ab
 
 ## Official releases
 
-Official releases are published from this repository (`ablorde4d/mergetape`) via GitHub Actions with npm provenance (OIDC Trusted Publishing). Verify the publisher and repository link before running any package.
+Official releases are tagged `vX.Y.Z` on `ablorde4d/mergetape` with GitHub tag protection preventing release tags from being moved or deleted. Prefer running a pinned release tag (`npx github:ablorde4d/mergetape#v0.1.0`) rather than floating `main`. When npm publishing is enabled, releases publish via GitHub Actions OIDC Trusted Publishing with provenance.

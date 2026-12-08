@@ -18,10 +18,10 @@ by default leaves out private repo names, file paths, ticket IDs and prompts.
 **Run it yourself** (Node 20+ and `git`):
 
 ```bash
-npx github:ablorde4d/mergetape
+npx github:ablorde4d/mergetape#v0.1.0
 ```
 
-Run it inside any git repo, point `--repos ~/code` at a folder of checkouts, or repeat `--repo <path>`. The first run downloads and builds mergetape in about 15 seconds; later runs start from npm's cache. Keep the `github:` prefix: mergetape isn't on npm, so a package named `mergetape` there isn't this one.
+Run it inside any git repo, point `--repos ~/code` at a folder of checkouts, or repeat `--repo <path>`. The first run downloads and builds mergetape in about 15 seconds; later runs start from npm's cache. Keep the `github:` prefix and `#v0.1.0` tag: mergetape isn't on npm (a package named `mergetape` there isn't this one), and `#v0.1.0` pins you to an immutable release tag instead of the live `main` branch.
 
 Everything lands in `mergetape-2026/`: open `index.html` for the animated story deck (every card draws in and keeps moving at its genre's tempo), grab the 1080×1080 and 1080×1920 PNGs from `cards/`, or post `mergetape-2026.mp4` (made automatically when `ffmpeg` is installed). See [What you get](docs/reference.md#what-you-get).
 
@@ -135,7 +135,7 @@ The CLI does all the math; the bundled skill ([`skills/mergetape/SKILL.md`](skil
 
 ```bash
 tmp=$(mktemp -d)
-git clone --depth 1 https://github.com/ablorde4d/mergetape "$tmp"
+git clone --depth 1 --branch v0.1.0 https://github.com/ablorde4d/mergetape "$tmp"
 cp -r "$tmp/skills/mergetape" ~/.claude/skills/   # Claude Code
 cp -r "$tmp/skills/mergetape" ~/.agents/skills/   # Codex, Gemini CLI, Copilot CLI
 rm -rf "$tmp"
@@ -155,17 +155,17 @@ Anything your coding agent reads passes through its model provider; the skill re
 
 ```bash
 # Default 11-card highlight reel for the current repo
-npx github:ablorde4d/mergetape
+npx github:ablorde4d/mergetape#v0.1.0
 
 # Every repo you committed to under ~/code, full deck, metal covers
-npx github:ablorde4d/mergetape --repos ~/code --cards all --genre metal
+npx github:ablorde4d/mergetape#v0.1.0 --repos ~/code --cards all --genre metal
 
 # Bring sessions over from another laptop (no prompts or paths exported)
-npx github:ablorde4d/mergetape export --out ~/sessions-laptop.jsonl
-npx github:ablorde4d/mergetape --repos ~/code --sessions-file ~/sessions-laptop.jsonl
+npx github:ablorde4d/mergetape#v0.1.0 export --out ~/sessions-laptop.jsonl
+npx github:ablorde4d/mergetape#v0.1.0 --repos ~/code --sessions-file ~/sessions-laptop.jsonl
 
 # Write both a public copy and a team copy in one run
-npx github:ablorde4d/mergetape --repos ~/code --share minimal,standard
+npx github:ablorde4d/mergetape#v0.1.0 --repos ~/code --share minimal,standard
 ```
 
 | Flag | What it does | Default |
@@ -188,7 +188,7 @@ See [Reference](docs/reference.md#cli-options) for every flag, `mergetape export
 - **Why do my Claude Code hours only cover the last month?** Claude Code deletes its logs after 30 days by default. Set `cleanupPeriodDays` in `~/.claude/settings.json` (e.g. `400`) or use [agentsview](https://github.com/kenn-io/agentsview) to keep a full year; commit cards still cover the whole year from git. See [Caveats](docs/how-it-works.md#caveats).
 - **My team squash-merges. Will my count look low?** Not for your own pull requests when GitHub is on: squash commits whose subject ends in `(#N)` are expanded into the commits inside the PR. See [How commits are counted](docs/how-it-works.md#how-commits-are-counted), rule 7.
 - **How is this different from other git stats?** It combines your git history with your agents' session logs, credits agents on evidence even when they don't sign commits, and renders shareable album-cover cards locally with nothing uploaded.
-- **Do I need the skill?** No. `npx github:ablorde4d/mergetape` runs the full tool on its own.
+- **Do I need the skill?** No. `npx github:ablorde4d/mergetape#v0.1.0` runs the full tool on its own.
 
 ## Documentation
 

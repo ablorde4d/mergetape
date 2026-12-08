@@ -101,7 +101,7 @@ add Linear").
    every genre.
 
 If they say yes to another laptop or server, have them run this there and copy the file back here:
-`npx github:ablorde4d/mergetape export --out ~/mergetape-sessions-<machine>.jsonl` (`<machine>` is any
+`npx github:ablorde4d/mergetape#v0.1.0 export --out ~/mergetape-sessions-<machine>.jsonl` (`<machine>` is any
 short name for that laptop). The file holds no prompts, branch names, paths or commit messages. Don't
 open it yourself. If they can't run it there, copying `~/.codex/sessions` and
 `~/.codex/archived_sessions` and passing the folder with `--codex-logs` still works for Codex. For cloud
@@ -131,7 +131,7 @@ file." The cards show no ticket titles below `--share full`.
 ## 4. Run
 
 ```bash
-npx github:ablorde4d/mergetape [--year <year>] --repos <folder> [--repo <path>] --email <each extra email> \
+npx github:ablorde4d/mergetape#v0.1.0 [--year <year>] --repos <folder> [--repo <path>] --email <each extra email> \
   [--github-login <login>] [--cards all] [--show-spend] [--genre <genre>] \
   [--sessions-file ~/mergetape-sessions-<machine>.jsonl] [--codex-logs <dir>] [--tickets <file>] \
   --share <levels> --out <folder>
@@ -174,7 +174,7 @@ use another machine?" Then:
 - **Agent changes committed myself, or the co-author line turned off:** nothing to recover for this year
   beyond the logs already read. Going forward, keep the agent's co-author line on, or keep its logs a full
   year: agentsview, or `cleanupPeriodDays` in `~/.claude/settings.json` for Claude Code.
-- **Another machine:** run `npx github:ablorde4d/mergetape export` there, copy the file over and rerun
+- **Another machine:** run `npx github:ablorde4d/mergetape#v0.1.0 export` there, copy the file over and rerun
   with `--sessions-file <file>` and the same flags.
 - **Logs gone (the caveat names their start date):** they can't be recovered; say so, and point to
   agentsview or `cleanupPeriodDays` so next year covers the whole year.
