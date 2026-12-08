@@ -38,7 +38,7 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
-      - run: npx vitest run --maxWorkers=2
+      - run: npx vitest run --maxWorkers=4
       - run: npm run build
       # Typecheck, tests and build already ran above; --ignore-scripts avoids running prepublishOnly a second time.
       - run: npm publish --ignore-scripts --provenance --access public
