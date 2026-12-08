@@ -48,6 +48,13 @@ export type ElectronicKit = {
   /** A warehouse poster: one flat colour, black, and a signal on it. */
   inks: { black: string; white: string; lime: string; blue: string; silver: string; coral: string };
 };
+export type MetalKit = {
+  genre: 'metal';
+  fonts: FontRole[];
+  tempo: Tempo;
+  /** A xeroxed demo-tape flyer: black, bone and blood. `red` is for marks on black; `blood` and `gore` read as type on bone. */
+  inks: { black: string; bone: string; red: string; blood: string; gore: string; steel: string; ash: string };
+};
 export type MixedKit = {
   genre: 'mixed';
   /** White label (test pressing) or black label (promo pressing); both share the same scenes. */
@@ -61,7 +68,7 @@ export type MixedKit = {
     mix0: string; mix1: string; mix2: string; mix3: string; mix4: string; mix5: string; other: string;
   };
 };
-export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit | MixedKit;
+export type Kit = RapKit | RnbKit | JazzKit | RockKit | ClassicalKit | ElectronicKit | MetalKit | MixedKit;
 
 const RAP: RapKit = {
   genre: 'hiphop', tempo: { bpm: 90, beats: 2 }, fonts: ['mega', 'wide', 'title', 'voice', 'mono'],
@@ -103,6 +110,11 @@ const ELECTRONIC: ElectronicKit = {
   inks: { black: '#0b0b0f', white: '#f6f7f8', lime: '#c9fb1e', blue: '#2a2cf0', silver: '#cfd3da', coral: '#ff5a3c' },
 };
 
+const METAL: MetalKit = {
+  genre: 'metal', tempo: { bpm: 160, beats: 4 }, fonts: ['blackletter', 'mega', 'typed', 'mono'],
+  inks: { black: '#0b0a0a', bone: '#ece6d6', red: '#ff3333', blood: '#9e0f16', gore: '#7a0b11', steel: '#a6abb3', ash: '#3b3836' },
+};
+
 // 133 BPM × 4 beats = 1.800s per cycle (27 draws at 15 fps): one revolution of a 33⅓ RPM pressing.
 const MIXED_TEMPO: Tempo = { bpm: 133, beats: 4 };
 const MIXED_FONTS: FontRole[] = ['mega', 'wide', 'voice', 'mono', 'hand', 'courier'];
@@ -126,9 +138,9 @@ export const MIXED_BLACK: MixedKit = {
 };
 
 /** Every kit. The tests draw them all, including editions that aren't the active default. */
-export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC, MIXED, MIXED_BLACK];
+export const ALL_KITS: Kit[] = [RAP, RNB, JAZZ, ROCK, CLASSICAL, ELECTRONIC, METAL, MIXED, MIXED_BLACK];
 /** Genres drawn as album covers. Every genre now has a kit (`mixed` uses the black-label edition). */
-const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC, mixed: MIXED_BLACK } satisfies Record<Genre, Kit>;
+const KITS = { hiphop: RAP, rnb: RNB, jazz: JAZZ, rock: ROCK, classical: CLASSICAL, electronic: ELECTRONIC, metal: METAL, mixed: MIXED_BLACK } satisfies Record<Genre, Kit>;
 export type SleeveGenre = 'mixed';
 
 /** The kit a genre is drawn with, or null for the original look. */

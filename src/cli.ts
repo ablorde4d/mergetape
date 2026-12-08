@@ -112,7 +112,7 @@ Usage: npx github:ablorde4d/mergetape [options]
   --tracker-name <name>   Your name as the tracker shows it as assignee, if not --name or an --email;
                           repeatable
   --genre <name>          Pick the artwork and the artists you can match: hiphop (default), rnb, jazz,
-                          classical, rock, electronic, or mixed for the plain liner-notes look
+                          classical, rock, electronic, metal, or mixed for artists from every genre
   --show-spend            Add what your agents' tokens would cost at API list prices (off by default)
   --no-video              Don't make the MP4 (made by default when ffmpeg is installed; MERGETAPE_FFMPEG
                           picks a specific ffmpeg)
