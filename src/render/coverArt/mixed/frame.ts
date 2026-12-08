@@ -171,7 +171,7 @@ export function mixStripe(
   area: { x: number; y: number; width: number },
   kit: MixedKit,
   progress: number,
-  o: { headerLeft?: string; headerRight?: string; barH?: number; addOther?: boolean; legend?: boolean; markKind?: boolean } = {},
+  o: { headerLeft?: string; headerRight?: string; barH?: number; addOther?: boolean; legend?: boolean; legendSize?: number; markKind?: boolean } = {},
 ): { nodes: Node[]; bottom: number } {
   const { inks } = kit;
   const barH = o.barH ?? 48;
@@ -206,9 +206,10 @@ export function mixStripe(
     drawing({ x: area.x, y, width: area.width, height: barH }, `<rect x="1.5" y="1.5" width="${area.width - 3}" height="${barH - 3}" fill="none" stroke="${inks.ink}" stroke-width="3"/>`),
   );
   const knobW = 30;
-  const knobH = barH + 24;
+  // On a tall stripe the knob stays knob-sized, halfway down.
+  const knobH = Math.min(barH + 24, 190);
   const knob = drawing(
-    { x: area.x + area.width / 2 - knobW / 2, y: y - 12, width: knobW, height: knobH },
+    { x: area.x + area.width / 2 - knobW / 2, y: y + (barH - knobH) / 2, width: knobW, height: knobH },
     `<rect x="2" y="2" width="${knobW - 4}" height="${knobH - 4}" rx="4" fill="${inks.sleeve}" stroke="${inks.ink}" stroke-width="4"/><rect x="${knobW / 2 - 2}" y="12" width="4" height="${knobH - 24}" rx="1" fill="${inks.stamp}"/>`,
   );
   nodes.push(withLoop(knob, 'xfade'));
@@ -217,18 +218,19 @@ export function mixStripe(
   if (o.legend !== false) {
     let lx = 0;
     let row = 0;
-    const rowH = 34;
+    const size = o.legendSize ?? MIN_TEXT;
+    const [rowH, chip, gap] = [Math.round(size * 1.42), Math.round(size * 0.75), Math.round(size * 1.08)];
     for (const p of list) {
       const word = `${p.label.toUpperCase()} ${roundShare(p.pct).replace('under ', '<')}`;
-      const itemW = 24 + textWidth(word, 'courier', MIN_TEXT) + 26;
-      if (lx + itemW - 26 > area.width && lx > 0) {
+      const itemW = gap + textWidth(word, 'courier', size) + gap;
+      if (lx + itemW - gap > area.width && lx > 0) {
         lx = 0;
         row++;
       }
       const iy = y + row * rowH;
       nodes.push(
-        drawing({ x: area.x + lx, y: iy + 2, width: 18, height: 18 }, `<rect width="18" height="18" fill="${p.color}" stroke="${inks.ink}" stroke-width="1.5"/>`),
-        ...set(word, 'courier', MIN_TEXT, area.x + lx + 24, iy, inks.ink).nodes,
+        drawing({ x: area.x + lx, y: iy + 2, width: chip, height: chip }, `<rect width="${chip}" height="${chip}" fill="${p.color}" stroke="${inks.ink}" stroke-width="1.5"/>`),
+        ...set(word, 'courier', size, area.x + lx + gap, iy, inks.ink).nodes,
       );
       lx += itemW;
     }

@@ -7,7 +7,7 @@ import { comeOn, eachOf, mark, pack, partOf, r1, scaled } from '../marks.js';
 import { moving } from '../loops.js';
 import { barcode, box, drawing, MIN_TEXT, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
-import { cap, MONTH, roundShare, singleCaption } from '../words.js';
+import { cap, MONTH, singleCaption } from '../words.js';
 import {
   handLine, label, LINE, mixColors, mixStripe, MONTH_NAMES, notepad, PAD, panel, pressing, roundStamp, rubberStamp, set, sheetList, sleeveChrome, stampedBig, WIDTH,
   type Area, type MixedInput, type MixedScenes, type Scene,
@@ -313,28 +313,12 @@ function commitMix(card: Card, input: MixedInput): Scene {
     key: 'a band right across is all your changes',
     art: (area) => {
       const parts = d.rows.map((r, i) => ({ label: r.prefix, pct: r.pct, color: palette[i % palette.length]!, isKind: true }));
-      const barH = story ? 74 : 52;
-      const stripe = mixStripe(parts, { x: area.x, y: area.y + (story ? 18 : 6), width: area.width }, input.kit, input.progress, {
-        headerLeft: 'COMMIT KINDS', headerRight: '100% MIX', barH, addOther: true, legend: true, markKind: true,
+      const at = { x: area.x, y: area.y + (story ? 18 : 6), width: area.width };
+      const stripe = (barH: number) => mixStripe(parts, at, input.kit, input.progress, {
+        headerLeft: 'COMMIT KINDS', headerRight: '100% MIX', barH, addOther: true, legend: true, legendSize: story ? 38 : 26, markKind: true,
       });
-      // On story, add a clean typed pressing-sheet breakdown below the stripe if room permits.
-      const rows = d.rows.slice(0, 5);
-      const listTop = stripe.bottom + 36;
-      const room = area.y + area.height - listTop;
-      const rowH = Math.min(60, Math.floor(room / Math.max(1, rows.length)));
-      if (!story || rowH < 44) return stripe.nodes;
-      const listNodes = rows.flatMap((r, i) => {
-        const y = listTop + i * rowH;
-        const pct = roundShare(r.pct).replace('under ', '<');
-        const mid = (t: string, role: 'courier' | 'wide', sz: number) => y + (rowH - 4 - inkHeight(t, role, sz)) / 2;
-        return [
-          drawing({ x: area.x, y: y + (rowH - 22) / 2, width: 22, height: 22 }, `<rect width="22" height="22" fill="${palette[i % palette.length]}" stroke="${inks.ink}" stroke-width="1.5"/>`),
-          ...set(r.prefix.toUpperCase(), 'courier', 30, area.x + 36, mid(r.prefix.toUpperCase(), 'courier', 30), inks.ink).nodes,
-          ...set(pct, 'wide', 30, area.x + area.width, mid(pct, 'wide', 30), i === 0 ? inks.stampInk : inks.ink, 'right').nodes,
-          box(area.x, y + rowH - 3, area.width, 2, { backgroundColor: inks.rule }),
-        ];
-      });
-      return [...stripe.nodes, ...listNodes];
+      // The stripe is the picture: it takes all the room its legend leaves.
+      return stripe(Math.max(52, Math.floor(area.y + area.height - stripe(0).bottom))).nodes;
     },
   });
 }
@@ -377,7 +361,7 @@ function sleeveTabs(card: Card, input: MixedInput): Scene {
   });
 }
 
-/** 9. Projects: plain record sleeves with vinyl discs peeking out, packed in a crate. */
+/** 9. Projects: plain record sleeves with the record sliding out of its side. */
 function recordCrates(card: Card, input: MixedInput): Scene {
   const d = dataOf(card, 'projects');
   const { inks } = input.kit;
@@ -395,25 +379,24 @@ function recordCrates(card: Card, input: MixedInput): Scene {
     list: { height: shown.length * line, draw: (area) => sheetList(shown, area, input.kit, line) },
     art: (area) => {
       const count = Math.ceil(d.total / each);
-      const spot = pack(count, area, 1.15, 220);
-      const w = spot.size * 0.8;
-      const h = w * 0.82;
-      const discR = w * 0.36;
+      const spot = pack(count, area, 0.78, 300);
+      const side = spot.size * 0.62;
+      const disc = spot.size * 0.28;
+      const stroke = Math.max(1.5, side * 0.03);
       return comeOn(
         area,
         Array.from({ length: count }, (_, i) => {
           const { x, y } = spot.at(i);
-          const left = x - w / 2;
-          const sleeveTop = y - h * 0.32;
+          const [left, top, edge] = [x - (side + disc) / 2, y - side / 2, x + (side - disc) / 2];
           const accent = i < shown.length ? inks.stamp : inks.ink;
-          const stroke = Math.max(1.5, w * 0.035);
+          const ring = (r: number, w: number, ink: string) => `<circle cx="${r1(edge)}" cy="${r1(y)}" r="${r1(r)}" fill="none" stroke="${ink}" stroke-width="${r1(w)}"/>`;
           const sleeve = `<g ${mark('project')}>` +
-            `<circle cx="${r1(x)}" cy="${r1(sleeveTop + discR * 0.2)}" r="${r1(discR)}" fill="${inks.vinyl}" stroke="${inks.ink}" stroke-width="${r1(stroke * 0.8)}"/>` +
-            `<circle cx="${r1(x)}" cy="${r1(sleeveTop + discR * 0.2)}" r="${r1(discR * 0.34)}" fill="${accent}"/>` +
-            `<rect x="${r1(left)}" y="${r1(sleeveTop)}" width="${r1(w)}" height="${r1(h)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="${r1(stroke)}"/>` +
-            `<rect x="${r1(left + w * 0.14)}" y="${r1(sleeveTop + h * 0.22)}" width="${r1(w * 0.72)}" height="${r1(Math.max(2, h * 0.1))}" fill="${accent}"/>` +
+            `<circle cx="${r1(edge)}" cy="${r1(y)}" r="${r1(disc)}" fill="${inks.vinyl}"/>${ring(disc - stroke / 2, stroke, inks.ink)}` +
+            `${[0.82, 0.68, 0.54].map((k) => ring(disc * k, stroke * 0.5, inks.muted)).join('')}<circle cx="${r1(edge)}" cy="${r1(y)}" r="${r1(disc * 0.38)}" fill="${accent}"/>` +
+            `<rect x="${r1(left + stroke / 2)}" y="${r1(top + stroke / 2)}" width="${r1(side - stroke)}" height="${r1(side - stroke)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="${r1(stroke)}"/>` +
+            `<rect x="${r1(left + side * 0.14)}" y="${r1(top + side * 0.14)}" width="${r1(side * 0.44)}" height="${r1(side * 0.12)}" fill="${accent}"/>` +
             `</g>`;
-          return partOf(i === count - 1 ? d.total / each - i : 1, { x: left - stroke, y: sleeveTop - discR, width: w + stroke * 2, height: h + discR + stroke }, sleeve);
+          return partOf(i === count - 1 ? d.total / each - i : 1, { x: left, y: top, width: side + disc, height: side }, sleeve);
         }),
         { mix: true, layers: 4 },
       );
