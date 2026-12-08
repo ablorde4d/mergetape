@@ -114,7 +114,7 @@ Named public models from every maker count at `minimal`: Claude, OpenAI (GPT, o-
 For an agent the table doesn't know, pass a rule:
 
 ```
-npx github:ablorde4d/mergetape --agent 'Llama=^local-llama' --agent 'HouseBot=@agents\.example\.com$'
+npx github:ablorde4d/mergetape#v0.1.0 --agent 'Llama=^local-llama' --agent 'HouseBot=@agents\.example\.com$'
 ```
 
 **Please send samples.** If your agent's commits look different from the table, open an issue or PR with a real `Co-authored-by` line or author (name and email), so the rule can be added or marked verified.
