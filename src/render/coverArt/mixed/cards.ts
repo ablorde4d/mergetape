@@ -3,14 +3,20 @@ import type { Node } from '../../nodes.js';
 import * as facts from '../facts.js';
 import { dataOf, n } from '../frame.js';
 import type { MixedKit } from '../kit.js';
-import { comeOn, mark, partOf, r1, scaled } from '../marks.js';
-import { box, drawing, MIN_TEXT, paragraph, withAnim } from '../parts.js';
-import { textWidth } from '../type.js';
-import { MONTH, singleCaption } from '../words.js';
+import { comeOn, eachOf, mark, pack, partOf, r1, scaled } from '../marks.js';
+import { barcode, box, drawing, MIN_TEXT, paragraph, withAnim, withLoop } from '../parts.js';
+import { cutType, fitType, inkHeight, textWidth } from '../type.js';
+import { cap, MONTH, roundShare, singleCaption } from '../words.js';
 import {
-  handLine, MONTH_NAMES, notepad, PAD, panel, pressing, roundStamp, set, sleeveChrome, stampedBig, WIDTH,
+  handLine, label, LINE, mixColors, mixStripe, MONTH_NAMES, notepad, PAD, panel, pressing, roundStamp, rubberStamp, set, sheetList, sleeveChrome, stampedBig, WIDTH,
   type Area, type MixedInput, type MixedScenes, type Scene,
 } from './frame.js';
+
+const hatch = (id: string, ink: string, step = 14, w = 5, turn = 45) =>
+  `<pattern id="${id}" width="${step}" height="${step}" patternUnits="userSpaceOnUse" patternTransform="rotate(${turn})"><rect width="${w}" height="${step}" fill="${ink}"/></pattern>`;
+
+const hourTicks = (area: Area, y: number, ink: string): Node[] =>
+  ([[0, '12A'], [6, '6A'], [12, '12P'], [18, '6P']] as const).flatMap(([h, t]) => set(t, 'courier', MIN_TEXT, area.x + (area.width / 24) * h, y, ink).nodes);
 
 /** 1. The Single (designed: W1 / K1): stamped total commits, monthly bars, peak note and real badge. */
 function theSingle(card: Card, { format, kit, progress }: MixedInput): Scene {
@@ -32,7 +38,7 @@ function theSingle(card: Card, { format, kit, progress }: MixedInput): Scene {
 
   const said = singleCaption(d);
   const capSize = story ? 52 : 34;
-  const cap = (y: number) => paragraph(said, 'voice', capSize, PAD, y, WIDTH, story ? 2 : 2, { color: inks.ink, leading: 1.15 });
+  const cap = (y: number) => paragraph(said, 'voice', capSize, PAD, y, WIDTH, 2, { color: inks.ink, leading: 1.15 });
   let bottom = chrome.footTop - (story ? 28 : 14) - cap(0).bottom;
   const capNodes = cap(bottom).nodes;
 
@@ -92,6 +98,73 @@ function theSingle(card: Card, { format, kit, progress }: MixedInput): Scene {
     ground: inks.sleeve,
     nodes: [...chrome.nodes, ...title.nodes, ...big.nodes, ...unit.nodes, ...(badge?.nodes ?? []), ...artNodes, ...keyNodes, ...capNodes],
   };
+}
+
+/** 2. The Credits: typed label strips on a pressing sheet, each as long as its share of commits. */
+function linerCredits(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'credits');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  return panel(card, input, {
+    title: 'Liner credits',
+    big: null,
+    ...facts.credits(card, d),
+    key: 'a tape strip right across would be every commit',
+    art: (area) => {
+      const list = d.shares.slice(0, 7);
+      const slot = Math.min(200, area.height / Math.max(1, list.length));
+      const top = area.y + (area.height - slot * list.length) / 2;
+      const size = Math.max(MIN_TEXT, Math.min(story ? 38 : 28, Math.floor(slot * 0.34)));
+      return list.flatMap((r, i) => {
+        const y = top + i * slot;
+        const share = set(r.label, 'wide', Math.max(MIN_TEXT, Math.round(size * 0.85)), area.x + area.width, y, i === 0 ? inks.stampInk : inks.ink, 'right');
+        const nameW = area.width - share.width - 26;
+        const nameSize = Math.max(MIN_TEXT, fitType(r.name, 'courier', nameW, size));
+        const nameText = cutType(r.name, 'courier', nameSize, nameW);
+        const barH = Math.max(12, Math.min(28, slot * 0.25));
+        const barY = y + Math.max(inkHeight(nameText, 'courier', nameSize), share.bottom - y) + Math.max(8, slot * 0.12);
+        const w = scaled(r.share, 1, area.width, input.progress);
+        return [
+          ...set(nameText, 'courier', nameSize, area.x, y, inks.ink).nodes,
+          ...share.nodes,
+          box(area.x, barY + barH / 2 - 1, area.width, 3, { backgroundColor: inks.rule }),
+          ...(w > 0 ? [withLoop(withAnim(drawing({ x: area.x, y: barY, width: area.width, height: barH }, `<rect ${mark('share', w)} x="0" y="0" width="${r1(w)}" height="${r1(barH)}" fill="${i === 0 ? inks.stamp : inks.ink}"/>`), 'fill'), 'shimmer', -i / list.length)] : []),
+        ];
+      });
+    },
+  });
+}
+
+/** 3. Biggest Day: daily pressing-log columns for your busiest week. */
+function biggestDay(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'biggest-day');
+  const { inks } = input.kit;
+  const f = facts.bigDay(d);
+  return panel(card, input, {
+    title: 'Biggest day',
+    big: { value: n(d.commits), count: true },
+    label: f.label,
+    said: `${f.when} Your busiest pressing day.`,
+    note: card.footer,
+    key: 'a bar a day, as tall as its commits',
+    art: (area) => {
+      const labelH = d.week.length ? 40 : 0;
+      const chartH = Math.max(50, area.height - labelH);
+      const slot = area.width / f.week.length;
+      const barW = Math.min(slot * 0.72, 160);
+      const bars = f.week.map((x, i) => {
+        const h = scaled(x.commits, f.peak, chartH, input.progress);
+        if (!h) return '';
+        const bx = slot * (i + 0.5) - barW / 2;
+        return `<g ${mark('day', h)}><rect x="${r1(bx)}" y="${r1(chartH - h)}" width="${r1(barW)}" height="${r1(h)}" fill="${x.peak ? inks.stamp : inks.ink}"/></g>`;
+      });
+      return [
+        ...comeOn({ ...area, height: chartH }, bars, { layers: 4 }),
+        box(area.x, area.y + chartH, area.width, 3, { backgroundColor: inks.ink }),
+        ...(labelH ? f.week.flatMap((x, i) => set(x.day.toUpperCase(), 'courier', MIN_TEXT, area.x + slot * (i + 0.5), area.y + chartH + 12, x.peak ? inks.stampInk : inks.ink, 'center').nodes) : []),
+      ];
+    },
+  });
 }
 
 /** 4. When You Peak (designed: W2 / K2): 24-hour bars, hand-circled peak hour, stamped time. */
@@ -156,6 +229,478 @@ function whenYouPeak(card: Card, input: MixedInput): Scene {
   });
 }
 
+/** 5. Night Owl: 24-hour tape waveform centered on a track, midnight to 5 AM stamped in red. */
+function afterHours(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'night-owl');
+  const { inks } = input.kit;
+  const peak = Math.max(0, ...d.hourly);
+  return panel(card, input, {
+    title: 'After hours',
+    big: { value: n(d.commits), count: true },
+    ...facts.lateNight(d),
+    key: peak ? 'a bar an hour; red is midnight to 5 AM' : null,
+    art: (area) => {
+      if (!peak) {
+        const d0 = Math.min(area.width, area.height);
+        return pressing(d0, area.x + (area.width - d0) / 2, area.y + (area.height - d0) / 2, input.kit, 'NIGHT CUT', 'late');
+      }
+      const h0 = area.height - 42;
+      const slot = area.width / 24;
+      const w = slot * 0.72;
+      return [
+        drawing({ ...area, height: h0 }, `<rect x="0" y="${r1(h0 / 2 - 1.5)}" width="${area.width}" height="3" fill="${inks.rule}"/>`),
+        ...comeOn(
+          { ...area, height: h0 },
+          d.hourly.map((v, i) => {
+            const h = scaled(v, peak, h0, input.progress);
+            return h ? `<rect ${mark(i < 5 ? 'late' : 'hour', h)} x="${r1(slot * i + (slot - w) / 2)}" y="${r1((h0 - h) / 2)}" width="${r1(w)}" height="${r1(h)}" rx="2" fill="${i < 5 ? inks.stamp : inks.ink}"/>` : '';
+          }),
+          { layers: 4 },
+        ),
+        ...hourTicks(area, area.y + area.height - 24, inks.ink),
+      ];
+    },
+  });
+}
+
+/** 6. Longest Streak: pressing-plant punch card, one stamped mark per day. */
+function punchCard(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'streak');
+  const { inks } = input.kit;
+  return panel(card, input, {
+    title: 'Longest streak',
+    big: { value: n(d.days), count: true },
+    ...facts.streak(d),
+    key: 'a punch a day',
+    art: (area) => {
+      const inset = 16;
+      const inner: Area = { x: area.x + inset, y: area.y + inset, width: area.width - inset * 2, height: area.height - inset * 2 };
+      const spot = pack(d.days, inner, 1, 150);
+      const s = spot.size * 0.76;
+      const r = Math.min(10, s * 0.16);
+      const frame = drawing(area, `<rect x="1.5" y="1.5" width="${r1(area.width - 3)}" height="${r1(area.height - 3)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="3"/>`);
+      return [
+        frame,
+        ...comeOn(
+          inner,
+          Array.from({ length: d.days }, (_, i) => {
+            const { x, y } = spot.at(i);
+            return `<rect ${mark('streak')} x="${r1(x - s / 2)}" y="${r1(y - s / 2)}" width="${r1(s)}" height="${r1(s)}" rx="${r1(r)}" fill="${(i + 1) % 7 === 0 ? inks.stamp : inks.ink}"/>`;
+          }),
+          { layers: 4 },
+        ),
+      ];
+    },
+  });
+}
+
+/** 7. Commit Kinds: the signature mix stripe with real commit-kind shares, "other" part, legend and sliding crossfader. */
+function commitMix(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'genre');
+  const { inks } = input.kit;
+  const f = facts.kinds(d);
+  const story = input.format === 'story';
+  const palette = mixColors(inks);
+  return panel(card, input, {
+    title: 'Commit mix',
+    big: { value: d.top.toUpperCase(), max: story ? 220 : 120 },
+    label: 'is what you pressed most',
+    said: f.said,
+    note: f.note,
+    key: 'a band right across is all your changes',
+    art: (area) => {
+      const parts = d.rows.map((r, i) => ({ label: r.prefix, pct: r.pct, color: palette[i % palette.length]!, isKind: true }));
+      const barH = story ? 74 : 52;
+      const stripe = mixStripe(parts, { x: area.x, y: area.y + (story ? 18 : 6), width: area.width }, input.kit, input.progress, {
+        headerLeft: 'COMMIT KINDS', headerRight: '100% MIX', barH, addOther: true, legend: true, markKind: true,
+      });
+      // On story, add a clean typed pressing-sheet breakdown below the stripe if room permits.
+      const rows = d.rows.slice(0, 5);
+      const listTop = stripe.bottom + 36;
+      const room = area.y + area.height - listTop;
+      const rowH = Math.min(60, Math.floor(room / Math.max(1, rows.length)));
+      if (!story || rowH < 44) return stripe.nodes;
+      const listNodes = rows.flatMap((r, i) => {
+        const y = listTop + i * rowH;
+        const pct = roundShare(r.pct).replace('under ', '<');
+        const mid = (t: string, role: 'courier' | 'wide', sz: number) => y + (rowH - 4 - inkHeight(t, role, sz)) / 2;
+        return [
+          drawing({ x: area.x, y: y + (rowH - 22) / 2, width: 22, height: 22 }, `<rect width="22" height="22" fill="${palette[i % palette.length]}" stroke="${inks.ink}" stroke-width="1.5"/>`),
+          ...set(r.prefix.toUpperCase(), 'courier', 30, area.x + 36, mid(r.prefix.toUpperCase(), 'courier', 30), inks.ink).nodes,
+          ...set(pct, 'wide', 30, area.x + area.width, mid(pct, 'wide', 30), i === 0 ? inks.stampInk : inks.ink, 'right').nodes,
+          box(area.x, y + rowH - 3, area.width, 2, { backgroundColor: inks.rule }),
+        ];
+      });
+      return [...stripe.nodes, ...listNodes];
+    },
+  });
+}
+
+/** 8. Top Folders: archival crate divider tabs, most-touched folder on top. */
+function sleeveTabs(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'areas');
+  const { inks } = input.kit;
+  return panel(card, input, {
+    title: 'Crate dividers',
+    big: null,
+    said: 'The folder you touched most sits right at the front.',
+    note: card.footer,
+    art: (area) => {
+      const list = d.rows.slice(0, Math.max(1, Math.min(7, Math.floor(area.height / 76))));
+      const gap = 14;
+      const unit = Math.min(132, (area.height - gap * (list.length - 1)) / (list.length + 0.5));
+      let y = area.y + (area.height - (unit * (list.length + 0.5) + gap * (list.length - 1))) / 2;
+      return list.flatMap((r, i) => {
+        const h = Math.round(unit * (i === 0 ? 1.5 : 1));
+        const indent = Math.min(i * 18, 90);
+        const x = area.x + indent;
+        const w = area.width - indent;
+        const tabW = Math.min(110, w * 0.2);
+        const cardSvg = drawing(
+          { x, y, width: w, height: h },
+          `<path d="M0 12H${r1(tabW)}L${r1(tabW + 14)} 0H${r1(w)}V${r1(h)}H0Z" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="2.5"/><rect x="0" y="12" width="12" height="${r1(h - 12)}" fill="${i === 0 ? inks.stamp : inks.ink}"/>`,
+        );
+        const size = Math.max(MIN_TEXT, Math.min(Math.floor(h * 0.44), fitType(r.name, i === 0 ? 'wide' : 'courier', w - 54, i === 0 ? 54 : 34)));
+        const role = i === 0 ? 'wide' : 'courier';
+        const name = cutType(r.name, role, size, w - 54);
+        const out = [
+          withLoop(withAnim(cardSvg, 'fade'), 'glow', -i / list.length),
+          ...set(name, role, size, x + 28, y + 6 + (h - 6 - inkHeight(name, role, size)) / 2, i === 0 ? inks.stampInk : inks.ink).nodes,
+        ];
+        y += h + gap;
+        return out;
+      });
+    },
+  });
+}
+
+/** 9. Projects: plain record sleeves with vinyl discs peeking out, packed in a crate. */
+function recordCrates(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'projects');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  const shown = d.rows.slice(0, story ? 5 : 3);
+  const line = story ? 62 : 48;
+  const each = eachOf(d.total, 80);
+  return panel(card, input, {
+    title: 'Record crates',
+    big: story ? { value: n(d.total), count: true, max: 160 } : null,
+    ...(story ? { label: d.total === 1 ? 'record' : 'records' } : {}),
+    said: story ? 'Where your year went.' : `${n(d.total)} ${d.total === 1 ? 'record' : 'records'}. Where your year went.`,
+    note: card.footer,
+    key: each === 1 ? 'a sleeve a project' : `a sleeve for every ${each} projects`,
+    list: { height: shown.length * line, draw: (area) => sheetList(shown, area, input.kit, line) },
+    art: (area) => {
+      const count = Math.ceil(d.total / each);
+      const spot = pack(count, area, 1.15, 220);
+      const w = spot.size * 0.8;
+      const h = w * 0.82;
+      const discR = w * 0.36;
+      return comeOn(
+        area,
+        Array.from({ length: count }, (_, i) => {
+          const { x, y } = spot.at(i);
+          const left = x - w / 2;
+          const sleeveTop = y - h * 0.32;
+          const accent = i < shown.length ? inks.stamp : inks.ink;
+          const stroke = Math.max(1.5, w * 0.035);
+          const sleeve = `<g ${mark('project')}>` +
+            `<circle cx="${r1(x)}" cy="${r1(sleeveTop + discR * 0.2)}" r="${r1(discR)}" fill="${inks.vinyl}" stroke="${inks.ink}" stroke-width="${r1(stroke * 0.8)}"/>` +
+            `<circle cx="${r1(x)}" cy="${r1(sleeveTop + discR * 0.2)}" r="${r1(discR * 0.34)}" fill="${accent}"/>` +
+            `<rect x="${r1(left)}" y="${r1(sleeveTop)}" width="${r1(w)}" height="${r1(h)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="${r1(stroke)}"/>` +
+            `<rect x="${r1(left + w * 0.14)}" y="${r1(sleeveTop + h * 0.22)}" width="${r1(w * 0.72)}" height="${r1(Math.max(2, h * 0.1))}" fill="${accent}"/>` +
+            `</g>`;
+          return partOf(i === count - 1 ? d.total / each - i : 1, { x: left - stroke, y: sleeveTop - discR, width: w + stroke * 2, height: h + discR + stroke }, sleeve);
+        }),
+        { mix: true, layers: 4 },
+      );
+    },
+  });
+}
+
+/** 10. Lines Written vs Cut: twin master-tape strips on one shared scale. */
+function tapeEdit(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'lines');
+  const { inks } = input.kit;
+  const f = facts.lines(d);
+  return panel(card, input, {
+    title: 'Master tape edit',
+    big: { value: n(d.written), count: true },
+    label: f.label,
+    said: f.said,
+    note: card.footer,
+    key: 'both strips are on one scale',
+    art: (area) => {
+      const peak = Math.max(1, d.written, d.deleted);
+      const gap = 44;
+      const w = (area.width - gap) / 2;
+      const base = area.height - 48;
+      const pair = [['written', d.written, inks.stamp], ['cut', d.deleted, 'url(#cut)']] as const;
+      return [
+        ...comeOn(
+          area,
+          pair.map(([, v, fill], i) => {
+            const h = scaled(v, peak, base, input.progress);
+            return h ? `<rect ${mark('line', h)} x="${r1(i * (w + gap))}" y="${r1(base - h)}" width="${r1(w)}" height="${r1(h)}" fill="${fill}" stroke="${inks.ink}" stroke-width="2.5"/>` : '';
+          }),
+          { defs: hatch('cut', inks.ink, 18, 9) },
+        ),
+        box(area.x, area.y + base, area.width, 4, { backgroundColor: inks.ink }),
+        ...pair.flatMap(([word, v], i) => label(`${n(v)} ${word}`, w, input.format === 'story' ? 32 : 26, area.x + i * (w + gap), area.y + area.height - 16, inks.ink)),
+      ];
+    },
+  });
+}
+
+/** 11. First & Last Commit: two typed tape-box index cards (run-in and run-out). */
+function runInRunOut(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'opening-closing');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  return panel(card, input, {
+    title: 'First & last cut',
+    big: null,
+    said: 'Your first and last commits of the year.',
+    note: card.footer,
+    art: (area) => {
+      const gap = story ? 30 : 16;
+      const h = (area.height - gap) / 2;
+      const rows = story ? 2 : 1;
+      return ([['FIRST CUT', d.opening, inks.stamp], ['LAST CUT', d.closing, inks.ink]] as const).flatMap(([word, m, stripe], i) => {
+        const y = area.y + i * (h + gap);
+        const date = m.date.toUpperCase();
+        const under = m.subject ? rows * 32 + 18 : 0;
+        const size = Math.max(MIN_TEXT, Math.min(fitType(date, 'mega', area.width - 72, story ? 150 : 92), Math.floor((h - 92 - under) / 0.85)));
+        const cardSvg = drawing(
+          { x: area.x, y, width: area.width, height: h },
+          `<rect x="1.5" y="1.5" width="${r1(area.width - 3)}" height="${r1(h - 3)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="3"/><rect x="3" y="3" width="${r1(area.width - 6)}" height="12" fill="${stripe}"/>`,
+        );
+        return [
+          withLoop(withAnim(cardSvg, 'fade'), 'glow', -i / 2),
+          ...set(`${word} · ${m.time}`, 'courier', MIN_TEXT, area.x + 28, y + 26, i === 0 ? inks.stampInk : inks.ink).nodes,
+          ...set(date, 'mega', size, area.x + 28, y + h - under - 28 - inkHeight(date, 'mega', size), inks.ink).nodes,
+          ...(m.subject ? paragraph(m.subject, 'courier', MIN_TEXT, area.x + 28, y + h - under - 4, area.width - 56, rows, { color: inks.ink, leading: 1.25 }).nodes : []),
+        ];
+      });
+    },
+  });
+}
+
+/** 12. Reverts: twin tape spools rewinding back to the last good master. */
+function recuts(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'remixes');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  return panel(card, input, {
+    title: 'Re-cuts',
+    big: { value: n(d.count), count: true },
+    label: d.count === 1 ? 'change undone' : 'changes undone',
+    said: 'Back to the last good master.',
+    note: `reverts: ${card.footer}`,
+    stamp: { top: 'RE-CUT', sub: 'BACK TO MASTER', turn: -8 },
+    art: (area) => {
+      const reelD = Math.min(area.height * 0.82, area.width * 0.42, story ? 360 : 210);
+      const cy = area.y + area.height / 2;
+      const leftX = area.x + area.width * 0.27;
+      const rightX = area.x + area.width * 0.73;
+      const tapeLine = drawing(
+        area,
+        `<path d="M${r1(leftX - area.x)} ${r1(cy - area.y - reelD * 0.44)}H${r1(rightX - area.x)}M${r1(leftX - area.x)} ${r1(cy - area.y + reelD * 0.44)}H${r1(rightX - area.x)}" stroke="${inks.ink}" stroke-width="5" stroke-dasharray="14 8"/>` +
+          `<path d="M${r1(area.width / 2 - 28)} ${r1(cy - area.y)}L${r1(area.width / 2 + 8)} ${r1(cy - area.y - 24)}V${r1(cy - area.y + 24)}Z" fill="${inks.stamp}"/>` +
+          `<path d="M${r1(area.width / 2 + 6)} ${r1(cy - area.y)}L${r1(area.width / 2 + 42)} ${r1(cy - area.y - 24)}V${r1(cy - area.y + 24)}Z" fill="${inks.stamp}"/>`,
+      );
+      const spool = (cx: number, accent: string) => {
+        const holes = [0, 120, 240].map((a) => `<path d="M100 100L${r1(100 + 68 * Math.cos(((a - 24) * Math.PI) / 180))} ${r1(100 + 68 * Math.sin(((a - 24) * Math.PI) / 180))}A68 68 0 0 1 ${r1(100 + 68 * Math.cos(((a + 24) * Math.PI) / 180))} ${r1(100 + 68 * Math.sin(((a + 24) * Math.PI) / 180))}Z" fill="${inks.sleeve}"/>`).join('');
+        return withLoop(
+          drawing(
+            { x: cx - reelD / 2, y: cy - reelD / 2, width: reelD, height: reelD },
+            `<g transform="scale(${r1(reelD / 200)})"><circle cx="100" cy="100" r="96" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="6"/>${holes}<circle cx="100" cy="100" r="24" fill="${accent}" stroke="${inks.ink}" stroke-width="5"/><circle cx="100" cy="100" r="8" fill="${inks.sleeve}"/></g>`,
+          ),
+          'rewind',
+        );
+      };
+      return [tapeLine, spool(leftX, inks.stamp), spool(rightX, inks.ink)];
+    },
+  });
+}
+
+/** 13. Pull Requests Closed Without Merging: rejected blank labels slashed in red. */
+function testRejects(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'b-sides');
+  const { inks } = input.kit;
+  const f = facts.closed(d);
+  const each = eachOf(d.count, 120);
+  return panel(card, input, {
+    title: 'Test rejects',
+    big: { value: n(d.count), count: true },
+    label: f.label,
+    said: 'Pressed, checked, and left in the crate.',
+    note: f.note,
+    key: each === 1 ? 'a label a pull request' : `a label for every ${each} pull requests`,
+    art: (area) => {
+      const count = Math.ceil(d.count / each);
+      const spot = pack(count, area, 1, 180);
+      const r = spot.size * 0.42;
+      const line = Math.max(2, r * 0.09);
+      return comeOn(
+        area,
+        Array.from({ length: count }, (_, i) => {
+          const { x, y } = spot.at(i);
+          const slash = i % 4 === 0 ? inks.stamp : inks.ink;
+          return partOf(
+            i === count - 1 ? d.count / each - i : 1,
+            { x: x - r, y: y - r, width: r * 2, height: r * 2 },
+            `<g ${mark('closed')}><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r - line / 2)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="${r1(line)}"/><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r * 0.16)}" fill="${inks.sleeve}" stroke="${inks.ink}" stroke-width="${r1(line * 0.7)}"/><line x1="${r1(x - r * 0.68)}" y1="${r1(y + r * 0.68)}" x2="${r1(x + r * 0.68)}" y2="${r1(y - r * 0.68)}" stroke="${slash}" stroke-width="${r1(line * 1.15)}"/></g>`,
+          );
+        }),
+        { mix: true, layers: 4 },
+      );
+    },
+  });
+}
+
+/** 14. Tickets Shipped: pressing-plant packing slip with barcode and SHIPPED stamp. */
+function packingSlip(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'tickets');
+  const { inks } = input.kit;
+  const story = input.format === 'story';
+  const f = facts.tickets(d);
+  const list = story ? d.projects.slice(0, 4) : [];
+  return panel(card, input, {
+    title: 'Packing slips',
+    big: { value: n(d.completed), count: true, max: story ? 220 : 140 },
+    label: f.label,
+    said: f.said,
+    note: card.footer,
+    ...(list.length ? { list: { height: list.length * LINE, draw: (area) => sheetList(list.map((p) => ({ name: p.name, share: n(p.tickets) })), area, input.kit) } } : {}),
+    art: (area) => {
+      const h = Math.min(story ? 360 : 250, area.height);
+      const y = area.y + (area.height - h) / 2;
+      const slipSvg = drawing(
+        { x: area.x, y, width: area.width, height: h },
+        `<rect x="1.5" y="1.5" width="${r1(area.width - 3)}" height="${r1(h - 3)}" fill="${inks.paper}" stroke="${inks.ink}" stroke-width="3"/><line x1="24" y1="${r1(h * 0.34)}" x2="${r1(area.width - 24)}" y2="${r1(h * 0.34)}" stroke="${inks.rule}" stroke-width="2" stroke-dasharray="8 6"/>`,
+      );
+      const stamp = rubberStamp('SHIPPED', `${card.place!.year} RUN`, area.x + area.width - 260, y + 18, input.kit, { turn: -7, topSize: 36, maxW: 236, progress: input.progress });
+      return [
+        withAnim(slipSvg, 'fade'),
+        ...set(`PACKING SLIP · #${card.hash.toUpperCase()}`, 'courier', MIN_TEXT, area.x + 28, y + 28, inks.ink).nodes,
+        ...set(`${n(d.completed)} ${d.completed === 1 ? 'ITEM' : 'ITEMS'} CLEARED`, 'wide', story ? 36 : 26, area.x + 28, y + h * 0.42, inks.ink).nodes,
+        withLoop(barcode(card.hash, area.x + 28, y + h * 0.66, area.width - 56, h * 0.22, inks.ink), 'shimmer'),
+        ...stamp.nodes,
+      ];
+    },
+  });
+}
+
+const DAYS = 28;
+/** 15. Ticket Cycle Time: 28-day pressing-plant turnaround calendar, stamped proportionally for each day. */
+function turnaround(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'cycle');
+  const { inks } = input.kit;
+  return panel(card, input, {
+    title: 'Pressing turnaround',
+    big: { value: card.big.toLowerCase(), max: 200 },
+    label: 'from ticket to done',
+    said: `${cap(card.caption)}.`,
+    note: card.footer,
+    key: d.days <= DAYS ? `a square a day: stamped for the days it takes, out of ${DAYS}` : `the first ${DAYS} days`,
+    art: (area) => {
+      const gap = 12;
+      const [cols, rows] = [7, 4];
+      const w = (area.width - gap * (cols - 1)) / cols;
+      const h = Math.min((area.height - gap * (rows - 1)) / rows, w * 1.15);
+      const top = (area.height - h * rows - gap * (rows - 1)) / 2;
+      const at = (i: number) => [(i % cols) * (w + gap), top + Math.floor(i / cols) * (h + gap)] as const;
+      const used = Array.from({ length: DAYS }, (_, i) => Math.max(0, Math.min(1, d.days - i)));
+      return [
+        drawing(area, used.map((_, i) => `<rect x="${r1(at(i)[0] + 1)}" y="${r1(at(i)[1] + 1)}" width="${r1(w - 2)}" height="${r1(h - 2)}" fill="${inks.paper}" stroke="${inks.rule}" stroke-width="2.5"/>`).join('')),
+        ...comeOn(
+          area,
+          used.map((s, i) => (s > 0 ? `<rect ${mark('workday', s)} x="${r1(at(i)[0])}" y="${r1(at(i)[1])}" width="${r1(w * s)}" height="${r1(h)}" fill="${inks.stamp}"/>` : '')).filter(Boolean),
+          { layers: 4 },
+        ),
+      ];
+    },
+  });
+}
+
+/** 16. Bugs vs Features: two acetates sized by area (bugs scratched, features clean grooves). */
+function fixesVsCuts(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'bug-feature');
+  const { inks } = input.kit;
+  return panel(card, input, {
+    title: 'Fixes vs new cuts',
+    big: { value: `${n(d.bugs)}:${n(d.features)}`, max: 210 },
+    label: 'bugs fixed : features shipped',
+    said: d.bugs === 0 ? 'No bugs. All fresh cuts.' : d.features === 0 ? 'All bugs. Fresh cuts can wait.' : `${cap(d.bugShare!)} bugs. The rest was new cuts.`,
+    note: card.footer,
+    key: 'each disc is as big as its count',
+    art: (area) => {
+      const peak = Math.max(d.bugs, d.features);
+      const [a, b] = [d.bugs, d.features].map((v) => Math.sqrt(v / peak)) as [number, number];
+      const gap = a && b ? 36 : 0;
+      const scale = Math.min((area.height - 46) / 2, (area.width - gap) / 2 / (a + b));
+      const base = (area.height - 46) / 2 + scale * Math.max(a, b);
+      let x = (area.width - (a + b) * scale * 2 - gap) / 2;
+      const out: string[] = [];
+      const words: Node[] = [];
+      for (const [word, k] of [['BUGS', a], ['FEATURES', b]] as const) {
+        if (!k) continue;
+        const r = k * scale;
+        const [cx, cy] = [x + r, base - r];
+        const rings = [0.76, 0.56, 0.36].map((q) => `<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r * q)}" fill="none" stroke="${inks.sleeve}" stroke-width="${r1(Math.max(1, r * 0.025))}" stroke-opacity="0.45"/>`).join('');
+        out.push(
+          word === 'BUGS'
+            ? `<g ${mark('bugs', r)}><circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}" fill="${inks.ink}"/>${r > 18 ? rings + `<path d="M${r1(cx - r * 0.52)} ${r1(cy - r * 0.52)}L${r1(cx + r * 0.52)} ${r1(cy + r * 0.52)}M${r1(cx + r * 0.52)} ${r1(cy - r * 0.52)}L${r1(cx - r * 0.52)} ${r1(cy + r * 0.52)}" stroke="${inks.stamp}" stroke-width="${r1(Math.max(2, r * 0.08))}"/>` : ''}<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r * 0.14)}" fill="${inks.sleeve}"/></g>`
+            : `<g ${mark('features', r)}><circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r)}" fill="${inks.stamp}"/>${r > 18 ? rings : ''}<circle cx="${r1(cx)}" cy="${r1(cy)}" r="${r1(r * 0.14)}" fill="${inks.sleeve}"/></g>`,
+        );
+        const half = textWidth(word, 'courier', 26) / 2;
+        words.push(...set(word, 'courier', 26, area.x + Math.min(area.width - half, Math.max(half, cx)), area.y + base + 18, inks.ink, 'center').nodes);
+        x += r * 2 + gap;
+      }
+      return [...comeOn(area, out), ...words];
+    },
+  });
+}
+
+/** 17. Reviews Given: pressing-plant QC inspection stamps. */
+function testListen(card: Card, input: MixedInput): Scene {
+  const d = dataOf(card, 'reviews');
+  const { inks } = input.kit;
+  const f = facts.reviews(d, 100);
+  return panel(card, input, {
+    title: 'Test listen',
+    big: { value: n(d.given), count: true },
+    label: f.label,
+    said: d.given === 0 ? f.by! : [`You listened back to ${d.given === 1 ? "someone else's cut" : "other people's cuts"}.`, f.by].filter(Boolean).join(' '),
+    note: card.footer,
+    key: d.given === 0 ? null : f.each === 1 ? 'a check a pull request' : `a check for every ${f.each} pull requests`,
+    art: (area) => {
+      if (!d.given) {
+        const stamp = rubberStamp('QC CHECK', 'TEST PRESSING', area.x + (area.width - 340) / 2, area.y + (area.height - 130) / 2, input.kit, { turn: -6, topSize: 44, maxW: 340, progress: input.progress });
+        return [drawing(area, `<rect x="1.5" y="1.5" width="${r1(area.width - 3)}" height="${r1(area.height - 3)}" fill="${inks.paper}" stroke="${inks.rule}" stroke-width="3"/>`), ...stamp.nodes];
+      }
+      const count = Math.ceil(d.given / f.each);
+      const spot = pack(count, area, 1, 220);
+      const r = spot.size * 0.42;
+      const line = Math.max(2, r * 0.12);
+      return comeOn(
+        area,
+        Array.from({ length: count }, (_, i) => {
+          const { x, y } = spot.at(i);
+          const ink = (i * 7 + (i >> 3)) % 6 === 0 ? inks.stamp : inks.ink;
+          return partOf(
+            i === count - 1 ? d.given / f.each - i : 1,
+            { x: x - r, y: y - r, width: r * 2, height: r * 2 },
+            `<g ${mark('review')} fill="none" stroke="${ink}" stroke-width="${r1(line)}" stroke-linecap="round" stroke-linejoin="round"><circle cx="${r1(x)}" cy="${r1(y)}" r="${r1(r - line / 2)}"/><path d="M${r1(x - r * 0.36)} ${r1(y + r * 0.04)}L${r1(x - r * 0.08)} ${r1(y + r * 0.32)}L${r1(x + r * 0.4)} ${r1(y - r * 0.28)}"/></g>`,
+          );
+        }),
+        { mix: true, layers: 4 },
+      );
+    },
+  });
+}
+
 /** Tally marks grouped in fives (4 verticals + 1 diagonal slash), each stroke tagged for proportion/count tests. */
 function tallyMarks(litTotal: number, dimTotal: number, each: number, area: Area, kit: MixedKit): string[] {
   const { inks } = kit;
@@ -163,18 +708,15 @@ function tallyMarks(litTotal: number, dimTotal: number, each: number, area: Area
   const dimN = Math.ceil(dimTotal / each);
   const litGroups = Math.ceil(litN / 5);
   const dimGroups = Math.ceil(dimN / 5);
-  // Fit 5-stroke gates cleanly across the notepad width (at least 4 per row when there are multiple groups).
   const ratio = 1.28;
-  const maxPerRow = Math.max(1, Math.min(totalGroups(litGroups, dimGroups), 4));
   const layout = (c: number) => {
     const litRows = Math.ceil(litGroups / c);
     const dimRows = dimGroups ? Math.ceil(dimGroups / c) : 0;
     const totalRows = litRows + dimRows;
     return { litRows, totalRows, gw: Math.min(area.width / c, (area.height / Math.max(1, totalRows)) * ratio, 188) };
   };
-  let cols = maxPerRow;
+  let cols = Math.max(1, Math.min(Math.max(1, litGroups + dimGroups), 4));
   for (let c = 1; c <= Math.max(litGroups, dimGroups, 1); c++) if (layout(c).gw > layout(cols).gw) cols = c;
-  // Prefer filling the notepad across rather than stacking a narrow column when it stays generous.
   if (cols < 4 && layout(Math.min(4, Math.max(litGroups, dimGroups))).gw >= 120) cols = Math.min(4, Math.max(litGroups, dimGroups));
   const { litRows, totalRows, gw } = layout(cols);
   const gh = gw / ratio;
@@ -208,7 +750,6 @@ function tallyMarks(litTotal: number, dimTotal: number, each: number, area: Area
   for (let g = 0; g < dimGroups; g++) drawGroup(litRows + Math.floor(g / cols), g % cols, Math.min(5, dimN - g * 5), g * 5, dimTotal, inks.muted, 'dim');
   return out;
 }
-const totalGroups = (a: number, b: number) => Math.max(1, a + b);
 
 /** 18. Most Agents at Once (designed: W3 / K3): ruled session notepad with hand-drawn tally marks. */
 function mostAgents(card: Card, { format, kit, progress }: MixedInput): Scene {
@@ -268,6 +809,21 @@ function mostAgents(card: Card, { format, kit, progress }: MixedInput): Scene {
 
 export const MIXED_CARDS: MixedScenes = {
   hero: theSingle,
+  credits: linerCredits,
+  'biggest-day': biggestDay,
   'golden-hour': whenYouPeak,
+  'night-owl': afterHours,
+  streak: punchCard,
+  genre: commitMix,
+  areas: sleeveTabs,
+  projects: recordCrates,
+  lines: tapeEdit,
+  'opening-closing': runInRunOut,
+  remixes: recuts,
+  'b-sides': testRejects,
+  tickets: packingSlip,
+  cycle: turnaround,
+  'bug-feature': fixesVsCuts,
+  reviews: testListen,
   orchestra: mostAgents,
 };
