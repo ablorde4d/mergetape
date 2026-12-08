@@ -51,6 +51,7 @@ export type ElectronicKit = {
 export type MetalKit = {
   genre: 'metal';
   fonts: FontRole[];
+  tempo: Tempo;
   /** A xeroxed demo-tape flyer: black, bone and blood. `red` is for marks on black; `blood` and `gore` read as type on bone. */
   inks: { black: string; bone: string; red: string; blood: string; gore: string; steel: string; ash: string };
 };
@@ -97,7 +98,7 @@ const ELECTRONIC: ElectronicKit = {
 };
 
 const METAL: MetalKit = {
-  genre: 'metal', fonts: ['blackletter', 'mega', 'typed', 'mono'],
+  genre: 'metal', tempo: { bpm: 160, beats: 4 }, fonts: ['blackletter', 'mega', 'typed', 'mono'],
   inks: { black: '#0b0a0a', bone: '#ece6d6', red: '#ff3333', blood: '#9e0f16', gore: '#7a0b11', steel: '#a6abb3', ash: '#3b3836' },
 };
 

@@ -124,7 +124,7 @@ export const ARTISTS: Record<Exclude<Genre, 'mixed'>, Record<string, string>> = 
   },
   metal: {
     surprise: 'Avenged Sevenfold', ambient: 'Earth', chameleon: 'Ulver', perfectionist: 'Metallica', punk: 'Napalm Death',
-    looper: 'Russian Circles', songwriter: 'Carcass', weekend: 'Darkthrone', duo: 'Godflesh', conductor: 'Septicflesh',
+    looper: 'Russian Circles', songwriter: 'Carcass', weekend: 'Bruce Dickinson', duo: 'Godflesh', conductor: 'Septicflesh',
     prolific: 'Bathory', rework: 'Dimmu Borgir', night: 'Type O Negative', steady: 'Cannibal Corpse',
     factory: 'Meshuggah', freestyle: 'Black Sabbath', arranger: 'Necrophagist', loyal: 'Iron Maiden',
     earlybird: 'Mastodon', marathon: 'Motörhead', encore: 'Slayer',

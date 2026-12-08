@@ -945,6 +945,7 @@ MIT. Bundled fonts: Yellowtail, Permanent Marker and Special Elite, under the Ap
 Alfa Slab One, renamed Mergetape Slab ([`assets/OFL-AlfaSlabOne.txt`](assets/OFL-AlfaSlabOne.txt)), Cinzel ([`assets/OFL-Cinzel.txt`](assets/OFL-Cinzel.txt)),
 Cormorant Garamond ([`assets/OFL-CormorantGaramond.txt`](assets/OFL-CormorantGaramond.txt)), a cut-down Playfair Display,
 renamed Mergetape Figures ([`assets/OFL-PlayfairDisplay.txt`](assets/OFL-PlayfairDisplay.txt)), Unbounded
-([`assets/OFL-Unbounded.txt`](assets/OFL-Unbounded.txt)), Space Grotesk ([`assets/OFL-SpaceGrotesk.txt`](assets/OFL-SpaceGrotesk.txt))
+([`assets/OFL-Unbounded.txt`](assets/OFL-Unbounded.txt)), Space Grotesk ([`assets/OFL-SpaceGrotesk.txt`](assets/OFL-SpaceGrotesk.txt)), a cut-down
+Pirata One, renamed Mergetape Blackletter ([`assets/OFL-PirataOne.txt`](assets/OFL-PirataOne.txt))
 and Inter, used for symbols the others
 lack ([`assets/OFL.txt`](assets/OFL.txt)).

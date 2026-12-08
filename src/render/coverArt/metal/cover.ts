@@ -2,8 +2,9 @@ import type { Card, CardData, Side } from '../../../cards.js';
 import * as facts from '../facts.js';
 import { COMMAND, dataOf, n, type DataOf } from '../frame.js';
 import type { MetalKit } from '../kit.js';
+import { moving } from '../loops.js';
 import { comeOn, mark, r1, scaled } from '../marks.js';
-import { box, drawing, MIN_TEXT, offsetText, paragraph, withAnim } from '../parts.js';
+import { box, drawing, MIN_TEXT, offsetText, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, STACK_GAP, stackName } from '../type.js';
 import { label, logo, MONTH_NAMES, on, page, poster, readout, set, type MetalInput, type Scene } from './frame.js';
 
@@ -88,7 +89,7 @@ export function mostLike(card: Card, { format, kit, progress }: MetalInput): Sce
   const room = y - sheet.top;
   const stack = stackName(card.big, 'blackletter', width - 14, room * (story ? 0.8 : 0.92), story ? 300 : 190);
   let at = sheet.top + (room - stack.height) / 2;
-  const names = stack.lines.flatMap((l) => { const t = offsetText(l, stack.size, x - 4, at, { color: inks.bone, under: inks.black, progress, role: 'blackletter' }); at += inkHeight(l, 'blackletter', stack.size) + STACK_GAP * stack.size; return t.nodes; });
+  const names = stack.lines.flatMap((l) => { const t = offsetText(l, stack.size, x - 4, at, { color: inks.bone, under: inks.black, progress, role: 'blackletter' }); at += inkHeight(l, 'blackletter', stack.size) + STACK_GAP * stack.size; return [moving(t, 'shake')]; });
   return { ground: inks.blood, nodes: [...sheet.nodes, ...names, ...(tag?.nodes ?? []), ...caption, ...runners] };
 }
 
@@ -121,7 +122,7 @@ export function readoutCard(card: Card, { format, kit }: MetalInput): Scene {
         const size = Math.max(MIN_TEXT, fitType(t.big, 'mega', tw - pad * 2, story ? 110 : 70));
         const big = cutType(t.big, 'mega', size, tw - pad * 2);
         const sewn = drawing({ x: 0, y: 0, width: tw, height: h }, `<rect x="7" y="7" width="${r1(tw - 14)}" height="${r1(h - 14)}" fill="none" stroke="${stitch}" stroke-width="3" stroke-dasharray="10 7"/>`);
-        return withAnim(box(x + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), tw, h, { backgroundColor: back, border: `3px solid ${inks.ash}` }, [sewn, ...set(big, 'mega', size, pad, h - pad - inkHeight(big, 'mega', size), ink).nodes, ...set(words, 'typed', small, pad, pad, ink).nodes]), 'fade');
+        return withLoop(withAnim(box(x + (i % 2) * (w + gap), top + Math.floor(i / 2) * (h + gap), tw, h, { backgroundColor: back, border: `3px solid ${inks.ash}` }, [sewn, ...set(big, 'mega', size, pad, h - pad - inkHeight(big, 'mega', size), ink).nodes, ...set(words, 'typed', small, pad, pad, ink).nodes]), 'fade'), 'jitter', (i * 3) / 8);
       }),
     ],
   };

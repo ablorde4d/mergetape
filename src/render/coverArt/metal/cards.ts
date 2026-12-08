@@ -2,8 +2,9 @@ import type { Card } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import * as facts from '../facts.js';
 import { dataOf, n } from '../frame.js';
+import { moving } from '../loops.js';
 import { comeOn, eachOf, mark, pack, partOf, r1, scaled } from '../marks.js';
-import { barcode, box, drawing, MIN_TEXT, paragraph, withAnim } from '../parts.js';
+import { barcode, box, drawing, MIN_TEXT, paragraph, withAnim, withLoop } from '../parts.js';
 import { cutType, fitType, inkHeight, textWidth } from '../type.js';
 import { cap, singleCaption } from '../words.js';
 import { meters, moire } from './cover.js';
@@ -47,7 +48,7 @@ function patchBay(card: Card, input: MetalInput): Scene {
         const plug = Math.min(h / 2, w / 2);
         return [
           ...label(r.name, area.width - share.width - 30, size, area.x, y + size * 0.36, tone.ink), ...share.nodes, box(area.x, y + slot * 0.56 + h / 2 - 1, area.width, 3, { backgroundColor: tone.dim }),
-          withAnim(drawing({ x: area.x, y: y + slot * 0.56, width: area.width, height: h }, `<path ${mark('share', w)} d="M0 ${r1(h * 0.3)}H${r1(Math.max(0, w - plug * 2))}L${r1(w)} ${r1(h / 2)}L${r1(Math.max(0, w - plug * 2))} ${r1(h * 0.7)}H0Z" fill="${i % 2 ? tone.ink : tone.hot}"/><rect x="${r1(Math.min(w, plug * 1.4))}" y="0" width="${r1(Math.max(3, plug * 0.4))}" height="${r1(h)}" fill="${i % 2 ? tone.ink : tone.hot}"/>`), 'fill'),
+          withLoop(withAnim(drawing({ x: area.x, y: y + slot * 0.56, width: area.width, height: h }, `<path ${mark('share', w)} d="M0 ${r1(h * 0.3)}H${r1(Math.max(0, w - plug * 2))}L${r1(w)} ${r1(h / 2)}L${r1(Math.max(0, w - plug * 2))} ${r1(h * 0.7)}H0Z" fill="${i % 2 ? tone.ink : tone.hot}"/>${w > plug * 2 + 4 ? `<rect x="${r1(plug * 1.4)}" y="0" width="${r1(Math.max(3, plug * 0.4))}" height="${r1(h)}" fill="${i % 2 ? tone.ink : tone.hot}"/>` : ''}`), 'fill'), 'shimmer', -i / list.length),
         ];
       });
     },
@@ -167,7 +168,7 @@ function waveforms(card: Card, input: MetalInput): Scene {
         const ink = i ? tone.ink : tone.hot;
         return [
           box(area.x, area.y + y + h / 2 - 1, area.width, 3, { backgroundColor: tone.dim }),
-          ...(w ? [withAnim(drawing({ x: area.x - 8, y: area.y + y - 8, width: area.width + 16, height: h + 16 }, `<g ${mark('kind', w)} transform="translate(8 8)">${w > 34 ? wave(i, w, h, 0, ink, 12) : `<rect x="0" y="0" width="${r1(w)}" height="${r1(h)}" fill="${ink}"/>`}</g>`), 'fade')] : []),
+          ...(w ? [withLoop(withAnim(drawing({ x: area.x - 8, y: area.y + y - 8, width: area.width + 16, height: h + 16 }, `<g ${mark('kind', w)} transform="translate(8 8)">${w > 34 ? wave(i, w, h, 0, ink, 12) : `<rect x="0" y="0" width="${r1(w)}" height="${r1(h)}" fill="${ink}"/>`}</g>`), 'fade'), 'shimmer', -i / d.rows.length)] : []),
           ...label(f.labels[i]!, area.width, line, area.x, area.y + y + h + 14 + line / 2, tone.ink),
         ];
       });
@@ -191,7 +192,7 @@ function homeAddress(card: Card, input: MetalInput): Scene {
         const w = area.width - (i ? 70 : 0);
         const size = Math.max(MIN_TEXT, Math.min(h * 0.46, fitType(r.name, i ? 'typed' : 'mega', w - 60, i ? 56 : 110)));
         const name = cutType(r.name, i ? 'typed' : 'mega', size, w - 60);
-        const out = [withAnim(box(x, y, w, h, { backgroundColor: i ? inks.black : inks.blood }), 'fade'), ...(i ? [box(area.x + 24, y - 12, 6, h / 2 + 15, { backgroundColor: inks.black }), box(area.x + 24, y + h / 2 - 3, 46, 6, { backgroundColor: inks.black })] : []), ...set(name, i ? 'typed' : 'mega', size, x + 30, y + (h - inkHeight(name, i ? 'typed' : 'mega', size)) / 2, i ? inks.red : inks.bone).nodes];
+        const out = [withAnim(box(x, y, w, h, { backgroundColor: i ? inks.black : inks.blood }), 'fade'), ...(i ? [box(area.x + 24, y - 12, 6, h / 2 + 15, { backgroundColor: inks.black }), box(area.x + 24, y + h / 2 - 3, 46, 6, { backgroundColor: inks.black })] : []), moving(set(name, i ? 'typed' : 'mega', size, x + 30, y + (h - inkHeight(name, i ? 'typed' : 'mega', size)) / 2, i ? inks.red : inks.bone), 'shake')];
         y += h + 12;
         return out;
       });
@@ -263,7 +264,7 @@ function powerOnOff(card: Card, input: MetalInput): Scene {
         const size = Math.min(fitType(date, 'mega', area.width - 80, 200), Math.floor((h - 110 - under) / 0.8));
         return [
           withAnim(box(area.x, y, area.width, h, { backgroundColor: back }), 'fade'), ...set(`${word} / ${m.time}`, 'mono', 30, area.x + 36, y + 34, ink).nodes, ...set(date, 'mega', size, area.x + 34, y + h - under - 40 - inkHeight(date, 'mega', size), ink).nodes,
-          drawing({ x: area.x + area.width - icon - 24, y: y + 22, width: icon, height: icon }, `<path d="M${r1(icon * 0.3)} ${r1(icon * 0.26)}A${r1(icon * 0.36)} ${r1(icon * 0.36)} 0 1 0 ${r1(icon * 0.7)} ${r1(icon * 0.26)}" fill="none" stroke="${i ? '#8b909c' : inks.blood}" stroke-width="${r1(icon * 0.11)}"/><path d="M${r1(icon / 2)} ${r1(icon * 0.08)}V${r1(icon * 0.46)}" stroke="${i ? '#8b909c' : inks.blood}" stroke-width="${r1(icon * 0.11)}"/>`),
+          withLoop(drawing({ x: area.x + area.width - icon - 24, y: y + 22, width: icon, height: icon }, `<path d="M${r1(icon * 0.3)} ${r1(icon * 0.26)}A${r1(icon * 0.36)} ${r1(icon * 0.36)} 0 1 0 ${r1(icon * 0.7)} ${r1(icon * 0.26)}" fill="none" stroke="${i ? '#8b909c' : inks.blood}" stroke-width="${r1(icon * 0.11)}"/><path d="M${r1(icon / 2)} ${r1(icon * 0.08)}V${r1(icon * 0.46)}" stroke="${i ? '#8b909c' : inks.blood}" stroke-width="${r1(icon * 0.11)}"/>`), 'blink', i / 2),
           ...(m.subject ? paragraph(m.subject, 'mono', MIN_TEXT, area.x + 36, y + h - under - 4, area.width - 72, rows, { color: ink, leading: 1.3 }).nodes : []),
         ];
       });
@@ -286,6 +287,13 @@ function rewind(card: Card, input: MetalInput): Scene {
   });
 }
 
+/** A headstone with its epitaph worn to lines, standing on its mound. */
+function grave(x: number, y: number, w: number, h: number, stone: string, back: string): string {
+  const [l, s, r] = [x + w * 0.14, w * 0.72, w * 0.36];
+  const line = (k: number, wide: number) => `<rect x="${r1(x + w / 2 - (s * wide) / 2)}" y="${r1(y + h * k)}" width="${r1(s * wide)}" height="${r1(h * 0.06)}" fill="${back}"/>`;
+  return `<path d="M${r1(l)} ${r1(y + h)}V${r1(y + r)}A${r1(r)} ${r1(r)} 0 0 1 ${r1(l + s)} ${r1(y + r)}V${r1(y + h)}Z" fill="${stone}"/>${line(0.34, 0.5)}${line(0.48, 0.64)}${line(0.62, 0.4)}<rect x="${r1(x)}" y="${r1(y + h * 0.88)}" width="${r1(w)}" height="${r1(h * 0.12)}" rx="${r1(h * 0.05)}" fill="${stone}"/>`;
+}
+
 /** 12. Pull requests closed without merging: a grave each. */
 function dropped(card: Card, input: MetalInput): Scene {
   const d = dataOf(card, 'b-sides');
@@ -296,12 +304,11 @@ function dropped(card: Card, input: MetalInput): Scene {
     ground: 'black', title: 'Buried Alive', big: { value: n(d.count), count: true }, label: f.label, said: 'Not every riff makes the album.', note: f.note, key: each === 1 ? 'a grave a pull request' : `a grave for every ${each} pull requests`,
     art: (area) => {
       const count = Math.ceil(d.count / each);
-      const spot = pack(count, area, 0.8, 230);
-      const [w, h] = [spot.size * 0.84, spot.size * 0.6];
+      const spot = pack(count, area, 1.1, 230);
+      const [w, h] = [spot.size * 0.8, spot.size * 0.94];
       return comeOn(area, Array.from({ length: count }, (_, i) => {
         const [x, y] = [spot.at(i).x - w / 2, spot.at(i).y - h / 2];
-        const line = Math.max(2, w * 0.05);
-        return partOf(i === count - 1 ? d.count / each - i : 1, { x, y, width: w, height: h }, `<g ${mark('closed')}><rect x="${r1(x + line / 2)}" y="${r1(y + line / 2)}" width="${r1(w - line)}" height="${r1(h - line)}" fill="none" stroke="${i % 5 === 3 ? inks.red : inks.bone}" stroke-width="${r1(line)}"/><path d="M${r1(x + line)} ${r1(y + h - line)}L${r1(x + w - line)} ${r1(y + line)}" stroke="${i % 5 === 3 ? inks.red : inks.bone}" stroke-width="${r1(line)}"/></g>`);
+        return partOf(i === count - 1 ? d.count / each - i : 1, { x, y, width: w, height: h }, `<g ${mark('closed')}>${grave(x, y, w, h, i % 5 === 3 ? inks.red : inks.bone, inks.black)}</g>`);
       }), { mix: true, layers: 4 });
     },
   });
@@ -322,7 +329,7 @@ function accessPass(card: Card, input: MetalInput): Scene {
       const size = fitType('ALL ZONES', 'mega', w - 80, h * 0.26);
       return [
         withAnim(box(area.x, y, w, h, { backgroundColor: inks.black, borderRadius: 26 }), 'fade'), box(area.x + w / 2 - 70, y + h * 0.07, 140, Math.max(12, h * 0.05), { backgroundColor: inks.steel, borderRadius: 20 }),
-        ...set('ALL ZONES', 'mega', size, area.x + 40, y + h * 0.22, inks.red).nodes, ...set(`SEASON ${card.place!.year}`, 'mono', 28, area.x + 42, y + h * 0.22 + inkHeight('ALL ZONES', 'mega', size) + h * 0.07, inks.bone).nodes, barcode(card.hash, area.x + 40, y + h * 0.7, w - 80, h * 0.2, inks.bone),
+        moving(set('ALL ZONES', 'mega', size, area.x + 40, y + h * 0.22, inks.red), 'glow'), ...set(`SEASON ${card.place!.year}`, 'mono', 28, area.x + 42, y + h * 0.22 + inkHeight('ALL ZONES', 'mega', size) + h * 0.07, inks.bone).nodes, withLoop(barcode(card.hash, area.x + 40, y + h * 0.7, w - 80, h * 0.2, inks.bone), 'shimmer'),
       ];
     },
   });
@@ -384,7 +391,7 @@ function pings(card: Card, input: MetalInput): Scene {
   const { inks } = input.kit;
   const f = facts.reviews(d, 100);
   return panel(card, input, {
-    ground: 'black', title: 'The Tribunal', big: { value: n(d.given), count: true }, label: f.label, said: d.given === 0 ? f.by! : [`You sat in judgement on ${d.given === 1 ? "someone else's work" : "other people's work"}.`, f.by].filter(Boolean).join(' '), note: card.footer,
+    ground: 'black', title: 'The Tribunal', big: { value: n(d.given), count: true }, label: f.label, said: d.given === 0 ? f.by! : [`You sat in judgment on ${d.given === 1 ? "someone else's work" : "other people's work"}.`, f.by].filter(Boolean).join(' '), note: card.footer,
     key: d.given === 0 ? null : f.each === 1 ? 'an eye a pull request' : `an eye for every ${f.each} pull requests`,
     art: (area) => {
       if (!d.given) return [drawing(area, grid(area, '#2e2b29', 10, 8) + crosses({ x: 14, y: 14, width: area.width - 28, height: area.height - 28 }, inks.bone))];
@@ -526,7 +533,7 @@ function commandLine(card: Card, input: MetalInput): Scene {
       const h = Math.min(area.height - 40, 520);
       const y = (area.height - h) / 2;
       const x = Math.max(20, (area.width - h * 1.4) / 2);
-      return [drawing(area, grid(area, tone.dim, 10, 8)), ...comeOn(area, [`<path d="M${r1(x)} ${r1(y + h * 0.08)}L${r1(x + h * 0.5)} ${r1(y + h / 2)}L${r1(x)} ${r1(y + h * 0.92)}" fill="none" stroke="${inks.red}" stroke-width="${r1(h * 0.15)}"/>`, `<rect x="${r1(x + h * 0.72)}" y="${r1(y + h * 0.8)}" width="${r1(Math.min(h * 0.68, area.width - x - h * 0.72))}" height="${r1(h * 0.15)}" fill="${inks.bone}"/>`])];
+      return [drawing(area, grid(area, tone.dim, 10, 8)), ...comeOn(area, [`<path d="M${r1(x)} ${r1(y + h * 0.08)}L${r1(x + h * 0.5)} ${r1(y + h / 2)}L${r1(x)} ${r1(y + h * 0.92)}" fill="none" stroke="${inks.red}" stroke-width="${r1(h * 0.15)}"/>`]), ...comeOn(area, [`<rect x="${r1(x + h * 0.72)}" y="${r1(y + h * 0.8)}" width="${r1(Math.min(h * 0.68, area.width - x - h * 0.72))}" height="${r1(h * 0.15)}" fill="${inks.bone}"/>`], { loop: 'blink' })];
     },
   });
 }
@@ -556,7 +563,7 @@ function theRig(card: Card, input: MetalInput): Scene {
             const main = s.role === p.role;
             const x = area.x + cell * k;
             const h = scaled(s.pct, 100, room, input.progress);
-            return [...(h ? [withAnim(drawing({ x, y: base - room, width: cell - 14, height: room }, `<rect ${mark('role', h)} x="0" y="${r1(room - h)}" width="${r1(cell - 14)}" height="${r1(h)}" fill="${main ? tone.hot : tone.ink}"/>`), 'fade')] : []), ...set(facts.rolePct(s, p.role), 'mono', MIN_TEXT, x, base - scaled(s.pct, 100, room) - 30, tone.ink).nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, x, labels, main ? tone.hot : tone.ink).nodes];
+            return [...(h ? [withLoop(withAnim(drawing({ x, y: base - room, width: cell - 14, height: room }, `<rect ${mark('role', h)} x="0" y="${r1(room - h)}" width="${r1(cell - 14)}" height="${r1(h)}" fill="${main ? tone.hot : tone.ink}"/>`), 'fade'), 'shimmer', -k / p.shares.length)] : []), ...set(facts.rolePct(s, p.role), 'mono', MIN_TEXT, x, base - scaled(s.pct, 100, room) - 30, tone.ink).nodes, ...set(s.role.toUpperCase(), 'mono', MIN_TEXT, x, labels, main ? tone.hot : tone.ink).nodes];
           }),
         ];
       });
@@ -580,7 +587,7 @@ function powerBill(card: Card, input: MetalInput): Scene {
         const y = top + i * (row + gap);
         const last = r.label === 'total';
         const size = Math.min(row * 0.34, fitType(r.value, 'mega', area.width * 0.48, 60));
-        return [withAnim(box(area.x, y, area.width, row, { backgroundColor: last ? inks.blood : inks.black }), 'fade'), ...label(r.label, area.width * 0.4, Math.min(44, row * 0.34), area.x + 30, y + row / 2, inks.bone), ...set(r.value, 'mega', size, area.x + area.width - 30, y + (row - inkHeight(r.value, 'mega', size)) / 2, last ? inks.bone : inks.red, 'right').nodes];
+        return [withAnim(box(area.x, y, area.width, row, { backgroundColor: last ? inks.blood : inks.black }), 'fade'), ...label(r.label, area.width * 0.4, Math.min(44, row * 0.34), area.x + 30, y + row / 2, inks.bone), moving(set(r.value, 'mega', size, area.x + area.width - 30, y + (row - inkHeight(r.value, 'mega', size)) / 2, last ? inks.bone : inks.red, 'right'), 'step', -i / rows.length)];
       });
     },
   });
@@ -620,7 +627,7 @@ function queue(card: Card, input: MetalInput): Scene {
       return d.tracks.flatMap((t, i) => {
         const mid = top + slot * (i + 0.5);
         const no = String(i + 1).padStart(2, '0');
-        return [box(area.x, top + slot * i, area.width, 4, { backgroundColor: tone.ink }), ...set(no, 'mega', 34, area.x, mid - inkHeight(no, 'mega', 34) / 2, tone.hot).nodes, ...label(t, area.width - 120, Math.min(52, slot * 0.46), area.x + 110, mid, tone.ink)].map((x) => withAnim(x, 'fade'));
+        return [box(area.x, top + slot * i, area.width, 4, { backgroundColor: tone.ink }), moving(set(no, 'mega', 34, area.x, mid - inkHeight(no, 'mega', 34) / 2, tone.hot), 'step', -i / d.tracks.length), ...label(t, area.width - 120, Math.min(52, slot * 0.46), area.x + 110, mid, tone.ink)].map((x) => withAnim(x, 'fade'));
       });
     },
   });

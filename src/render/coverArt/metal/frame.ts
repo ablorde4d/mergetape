@@ -2,8 +2,9 @@ import type { Card, CardId } from '../../../cards.js';
 import type { Node } from '../../nodes.js';
 import { ARTBOARD, COMMAND, MONTH_NAMES, SIDE_NAME, type Area, type Format, type Scene } from '../frame.js';
 import type { MetalKit } from '../kit.js';
+import { moving } from '../loops.js';
 import { r1 } from '../marks.js';
-import { box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, type TextOptions } from '../parts.js';
+import { box, drawing, MIN_TEXT, offsetText, paragraph, text, withAnim, withLoop, type TextOptions } from '../parts.js';
 import { cutType, fitType, inkHeight, inkSpan, wrapType, type FontRole } from '../type.js';
 
 export { MONTH_NAMES, type Area, type Format, type Scene };
@@ -50,7 +51,7 @@ export function logo(value: string, width: number, max: number, x: number, y: nu
   const line = set(value, 'blackletter', size, x + width / 2, y, ink, 'center');
   const ink0 = inkSpan(value, 'blackletter', size);
   const under = y + ink0.bottom + 10;
-  return { nodes: [...line.nodes.map((q) => withAnim(q, 'flicker')), withAnim(drawing({ x, y: under, width, height: thorn }, thorns(width, thorn, spike)), 'fade')], bottom: under + thorn };
+  return { nodes: [...line.nodes.map((q) => withAnim(q, 'flicker')), withLoop(withAnim(drawing({ x, y: under, width, height: thorn }, thorns(width, thorn, spike)), 'fade'), 'glow')], bottom: under + thorn };
 }
 
 type Panel = {
@@ -139,7 +140,7 @@ export function readout(list: Entry[], area: Area, tone: Tone, line = LINE): Nod
     const share = r.share ? set(r.share, 'typed', 38, area.x + area.width, mid(r.share, 'typed', 38), tone.loud, 'right') : null;
     const name = cutType(r.name, 'typed', 34, r.about ? 350 : area.width - (share?.width ?? 0) - 30);
     const about = r.about ? cutType(r.about, 'mono', MIN_TEXT, area.width - 370 - (share?.width ?? 0) - 20) : null;
-    return [...set(name, 'typed', 34, area.x, mid(name, 'typed', 34), tone.ink).nodes, ...(about ? set(about, 'mono', MIN_TEXT, area.x + 370, mid(about, 'mono', MIN_TEXT), tone.ink).nodes : []), ...(share?.nodes ?? []), box(area.x, y + line - 4, area.width, 3, { backgroundColor: tone.dim })];
+    return [...set(name, 'typed', 34, area.x, mid(name, 'typed', 34), tone.ink).nodes, ...(about ? set(about, 'mono', MIN_TEXT, area.x + 370, mid(about, 'mono', MIN_TEXT), tone.ink).nodes : []), ...(share ? [moving(share, 'step', -i / list.length)] : []), box(area.x, y + line - 4, area.width, 3, { backgroundColor: tone.dim })];
   });
 }
 
