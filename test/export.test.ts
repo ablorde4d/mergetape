@@ -281,3 +281,36 @@ describe('mergetape export, end to end', () => {
     expect(rows.map((r) => r.id)).toEqual(['cx-1']);
   });
 });
+
+describe('--auto-prompt', () => {
+  const row = (id: string, first: string): AgentsviewDbRow => ({
+    id, agent: 'claude', started_at: '2026-05-01T10:00:00Z', ended_at: '2026-05-01T10:30:00Z', total_output_tokens: 1, project: 'app',
+    parent_session_id: null, is_automated: 0, user_message_count: 1, first_message: first, git_branch: null, top_level: 1,
+  });
+  const rows = [row('compactor', 'You are a conversation compactor for a workgraph coordinator.'), row('mine', 'fix the login page')];
+
+  async function exported(args: string[]) {
+    const home = mkdtempSync(join(tmpdir(), 'mt-auto-home-'));
+    const file = join(mkdtempSync(join(tmpdir(), 'mt-auto-out-')), 'out.jsonl');
+    const c = capture();
+    const code = await main(['export', '--year', '2026', '--out', file, ...args], { HOME: home }, c.io, { agentsviewDb: async () => rows, commitMessages: async () => new Map() });
+    return { code, c, lines: code === 0 ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { id: string; topLevel: boolean; launchedBy?: string }) : [] };
+  }
+
+  it('marks sessions whose first prompt matches as automatic, case-insensitively, and leaves the rest yours', async () => {
+    const { code, lines } = await exported(['--auto-prompt', '^you are a conversation compactor']);
+    expect(code).toBe(0);
+    expect(Object.fromEntries(lines.map((l) => [l.id, [l.topLevel, l.launchedBy]]))).toEqual({ compactor: [false, 'auto'], mine: [true, 'you'] });
+  });
+
+  it('without it, both are yours', async () => {
+    const { lines } = await exported([]);
+    expect(lines.every((l) => l.topLevel && l.launchedBy === 'you')).toBe(true);
+  });
+
+  it('reports a bad pattern as a usage error', async () => {
+    const { code, c } = await exported(['--auto-prompt', '(']);
+    expect(code).toBe(2);
+    expect(c.err).toMatch(/--auto-prompt "\(": invalid pattern/);
+  });
+});

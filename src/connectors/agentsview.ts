@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { agentDisplayName } from '../agents.js';
 import type { AgentSessionEvent } from '../events.js';
-import { launchField, launchOf } from '../launch.js';
+import { isScriptedOneShot, launchField, launchOf } from '../launch.js';
 import { num, obj, plural, str } from './jsonl.js';
 import { readAgentsviewDb, type AgentsviewDbReader } from './agentsviewDb.js';
 import type { Connector } from './types.js';
@@ -110,7 +110,7 @@ export function agentsviewConnector(
           firstMessage: r.first_message,
           gitBranch: r.git_branch,
           ...launchField(launchOf(
-            archiveSignal(!!r.parent_session_id, r.relationship_type === 'subagent', r.is_automated === 1, r.codex_launch),
+            archiveSignal(!!r.parent_session_id, r.relationship_type === 'subagent', r.is_automated === 1 || isScriptedOneShot(r.entrypoint, r.user_message_count), r.codex_launch),
             r.top_level === 1,
             // A Codex first message agentsview didn't let us recount may be app-written, not typed.
             r.prompt_source === 'stored' ? null : r.first_message,
@@ -152,7 +152,7 @@ export function agentsviewConnector(
         // The database path's rule (sessionsSql): subagent and automated sessions aren't sessions you
         // started; they count only toward the "including subagents" figures.
         const prompts = num(row.user_message_count);
-        const automated = row.is_automated === true || num(row.is_automated) === 1;
+        const automated = row.is_automated === true || num(row.is_automated) === 1 || isScriptedOneShot(row.entrypoint, prompts);
         const topLevel = !str(row.parent_session_id) && !automated && row.relationship_type !== 'subagent';
         const signal = archiveSignal(!!str(row.parent_session_id), row.relationship_type === 'subagent', automated);
         // Rows without these fields leave them unknown (absent), so band roles and the magnum opus

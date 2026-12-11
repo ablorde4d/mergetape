@@ -21,6 +21,7 @@ type Row = {
   first_message?: string | null;
   git_branch?: string | null;
   relationship_type?: string | null;
+  entrypoint?: string | null;
 };
 
 function homeWithDb(rows: Row[], columns: readonly string[] = REQUIRED_COLUMNS): string {
@@ -164,5 +165,24 @@ describe('readModelUses', () => {
   it('is null without an archive, or when the messages table lacks a model column', async () => {
     expect(await readModelUses('/nonexistent-home', 2026)).toBeNull();
     expect(await readModelUses(homeWithMessages([], 'timestamp TEXT'), 2026)).toBeNull();
+  });
+});
+
+describe('readAgentsviewDb: one-prompt scripted runs', () => {
+  it('a one-prompt session agentsview records as started programmatically (sdk-cli) is not top-level and is automatic; archives without the column still read', async () => {
+    const cols = [...REQUIRED_COLUMNS, 'entrypoint'];
+    const home = homeWithDb(
+      [
+        { id: 'script', started_at: '2026-03-01T10:00:00Z', user_message_count: 1, entrypoint: 'sdk-cli' },
+        { id: 'sdk-chat', started_at: '2026-03-01T10:00:00Z', user_message_count: 5, entrypoint: 'sdk-cli' },
+        { id: 'terminal', started_at: '2026-03-01T10:00:00Z', user_message_count: 1, entrypoint: 'cli' },
+      ],
+      cols,
+    );
+    expect((await readAgentsviewDb(home, 2026))!.map((r) => [r.id, r.top_level]).sort()).toEqual([['script', 0], ['sdk-chat', 1], ['terminal', 1]]);
+    const out = (await agentsviewConnector(async () => null).collect(ctx(home))) as { sessionId: string; launch?: string }[];
+    expect(Object.fromEntries(out.map((s) => [s.sessionId, s.launch]))).toEqual({ script: 'auto', 'sdk-chat': 'you', terminal: 'you' });
+    const old = homeWithDb([{ id: 'one', started_at: '2026-03-01T10:00:00Z', user_message_count: 1 }]);
+    expect((await readAgentsviewDb(old, 2026))!.map((r) => [r.id, r.top_level])).toEqual([['one', 1]]);
   });
 });

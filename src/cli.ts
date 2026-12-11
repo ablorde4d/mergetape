@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { agentOf, isBot, parseAgentFlag, type AgentRule } from './agents.js';
 import { attribute } from './attribute.js';
+import { markAutoPrompts } from './launch.js';
 import { buildCards, CARD_IDS, DEFAULT_CARDS, selectedCards, type Card, type CardId, type CardSelection } from './cards.js';
 import { caveatLines, type Caveat } from './caveats.js';
 import { agentsviewConnector, type AgentsviewRunner } from './connectors/agentsview.js';
@@ -107,6 +108,8 @@ Usage: npx github:ablorde4d/mergetape [options]
                           file from another machine, or your own list (cloud sessions, other accounts)
                           with one {"agent","id","startedAt","endedAt"} per line; repeatable
   --agent <Name=regex>    Recognise another agent or model by co-author name or email; repeatable
+  --auto-prompt <regex>   Count a session whose first prompt matches as automatic (a script's, not yours):
+                          left out of your own sessions, prompts and concurrency; repeatable
   --tickets <file>        Add ticket cards from a Linear or Jira CSV export, or a JSON-lines tickets file;
                           repeatable. Read locally; no tracker tokens
   --tracker-name <name>   Your name as the tracker shows it as assignee, if not --name or an --email;
@@ -128,6 +131,7 @@ Usage: npx github:ablorde4d/mergetape export [options]
   --out <file>            File to write (default: ./mergetape-sessions-<year>.jsonl)
   --no-agentsview         Don't read agentsview at all; read local agent logs directly
   --codex-logs <dir>      Also read Codex logs copied from another machine; repeatable
+  --auto-prompt <regex>   Mark a session whose first prompt matches as automatic; repeatable
   -h, --help              Show this help
 
 Then, on the other machine: mergetape --sessions-file <file>
@@ -177,6 +181,8 @@ type Options = {
   agents: boolean;
   agentsview: boolean;
   extraAgents: AgentRule[];
+  /** --auto-prompt: first prompts that mark a session as an automation's. */
+  autoPrompts: RegExp[];
   codexLogs: string[];
   sessionsFiles: string[];
   tickets: string[];
@@ -211,6 +217,7 @@ function parseOptions(argv: string[], cwd: string): Options {
         'no-agents': { type: 'boolean' },
         'no-agentsview': { type: 'boolean' },
         agent: { type: 'string', multiple: true },
+        'auto-prompt': { type: 'string', multiple: true },
         'codex-logs': { type: 'string', multiple: true },
         'sessions-file': { type: 'string', multiple: true },
         tickets: { type: 'string', multiple: true },
@@ -257,6 +264,7 @@ function parseOptions(argv: string[], cwd: string): Options {
   } catch (err) {
     throw new UsageError((err as Error).message);
   }
+  const autoPrompts = parseAutoPrompts(v['auto-prompt']);
 
   return {
     year,
@@ -277,6 +285,7 @@ function parseOptions(argv: string[], cwd: string): Options {
     agents: !v['no-agents'],
     agentsview: !v['no-agentsview'],
     extraAgents,
+    autoPrompts,
     codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)),
     sessionsFiles: (v['sessions-file'] ?? []).map((f) => resolve(cwd, f)),
     tickets: (v.tickets ?? []).map((f) => resolve(cwd, f)),
@@ -322,7 +331,7 @@ async function optional<T>(connector: Connector, ctx: ConnectorContext): Promise
  * readers' copies of sessions it holds are dropped, session by session (see notInArchive): a session it
  * doesn't hold, such as one from before it was installed, is still counted.
  */
-async function readSessions(opts: Pick<Options, 'agents' | 'agentsview' | 'codexLogs' | 'sessionsFiles'>, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
+async function readSessions(opts: Pick<Options, 'agents' | 'agentsview' | 'codexLogs' | 'sessionsFiles' | 'autoPrompts'>, ctx: ConnectorContext, deps: Deps): Promise<Gathered<AgentSessionEvent>> {
   if (!opts.agents) return gathered(['agent logs: off']);
   const parts: Gathered<AgentSessionEvent>[] = [];
   if (opts.agentsview) parts.push(await optional<AgentSessionEvent>(agentsviewConnector(deps.agentsview, deps.agentsviewDb), ctx));
@@ -342,11 +351,27 @@ async function readSessions(opts: Pick<Options, 'agents' | 'agentsview' | 'codex
   parts.push(await optional<AgentSessionEvent>(geminiConnector, ctx));
   if (opts.codexLogs.length) parts.push(await optional<AgentSessionEvent>(makeCodexConnector(undefined, opts.codexLogs), ctx));
   if (opts.sessionsFiles.length) parts.push(await optional<AgentSessionEvent>(makeSessionsFileConnector(opts.sessionsFiles), ctx));
+  // Before dedupe, so a copy marked automatic keeps the merged session off your own count.
+  const marked = parts.map((p) => markAutoPrompts(p.events, opts.autoPrompts));
+  const auto = marked.reduce((n, events, i) => n + events.filter((e, j) => e !== parts[i]!.events[j]).length, 0);
+  const log = parts.flatMap((p) => p.log);
+  if (opts.autoPrompts.length) log.push(`auto-prompt: ${fmt(auto)} session copies marked automatic`);
   return {
-    events: dedupeSessions(parts.flatMap((p) => p.events)),
+    events: dedupeSessions(marked.flat()),
     caveats: parts.flatMap((p) => p.caveats),
-    log: parts.flatMap((p) => p.log),
+    log,
   };
+}
+
+/** --auto-prompt patterns, case-insensitive like --agent's. */
+function parseAutoPrompts(sources: string[] | undefined): RegExp[] {
+  return (sources ?? []).map((src) => {
+    try {
+      return new RegExp(src, 'i');
+    } catch (err) {
+      throw new UsageError(`--auto-prompt "${src}": invalid pattern (${(err as Error).message})`);
+    }
+  });
 }
 
 /**
@@ -530,6 +555,7 @@ async function runExport(argv: string[], env: Record<string, string | undefined>
   const cwd = deps.cwd ?? process.cwd();
   let year: number;
   let out: string;
+  let autoPrompts: RegExp[];
   let v;
   try {
     v = parseArgs({
@@ -541,10 +567,12 @@ async function runExport(argv: string[], env: Record<string, string | undefined>
         out: { type: 'string' },
         'no-agentsview': { type: 'boolean' },
         'codex-logs': { type: 'string', multiple: true },
+        'auto-prompt': { type: 'string', multiple: true },
         help: { type: 'boolean', short: 'h' },
       },
     }).values;
     year = parseYear(v.year);
+    autoPrompts = parseAutoPrompts(v['auto-prompt']);
     out = resolve(cwd, v.out ?? `mergetape-sessions-${year}.jsonl`);
   } catch (err) {
     io.stderr.write(`${(err as Error).message}\nRun mergetape export --help to see the options.\n`);
@@ -563,7 +591,7 @@ async function runExport(argv: string[], env: Record<string, string | undefined>
     io.stderr.write(`Reading ${year} agent sessions on this machine…\n`);
     const agentsview = !v['no-agentsview'];
     const got = await readSessions(
-      { agents: true, agentsview, codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)), sessionsFiles: [] },
+      { agents: true, agentsview, codexLogs: (v['codex-logs'] ?? []).map((d) => resolve(cwd, d)), sessionsFiles: [], autoPrompts },
       ctx,
       deps,
     );
