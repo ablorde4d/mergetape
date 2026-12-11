@@ -37,6 +37,7 @@ npx github:ablorde4d/mergetape#v0.1.0 [options]
 | `--sessions-file <file>` | Also count the sessions in a JSON-lines file: a `mergetape export` file from another machine, or your own list; repeatable | |
 | `--codex-logs <dir>` | Also read Codex logs copied from another machine; repeatable | |
 | `--agent <Name=regex>` | Recognise another agent or model by co-author name or email; repeatable | |
+| `--auto-prompt <regex>` | Count a session whose first prompt matches (case-insensitive, leading spaces ignored) as automatic: a script's, not yours, so it is left out of your own sessions, prompts and concurrency and counts on the factory card as automatic; repeatable | |
 | `--tickets <file>` | Add the ticket cards from a Linear or Jira CSV export or a JSON-lines tickets file ([Tickets](#tickets---tickets)); repeatable | |
 | `--tracker-name <name>` | Your name as your tracker shows it in the assignee column, when it isn't your `--name` or an `--email`; repeatable | |
 
@@ -90,6 +91,7 @@ Three things to know before you send the file anywhere. Each session's project f
 | `--out <file>` | File to write | `./mergetape-sessions-<year>.jsonl` |
 | `--no-agentsview` | Don't read agentsview at all. The agents' own logs are read either way | |
 | `--codex-logs <dir>` | Also read Codex logs copied from yet another machine; repeatable | |
+| `--auto-prompt <regex>` | Mark a session whose first prompt matches as automatic in the file; repeatable | |
 
 Copying `~/.codex/sessions` over and passing it with `--codex-logs` still works too, but those logs hold your prompts in full.
 
@@ -163,7 +165,7 @@ Each session is one of four kinds, taken only from what its source records; noth
 
 - **by you**: a top-level session whose source has the first prompt you typed, and no sign below. Antigravity's conversation title and preview stand in for its first prompt.
 - **spawned by your agents**: Claude Code sidechains (subagents); agentsview sessions with a parent session or marked as a subagent; Codex sessions handed off by another (`<codex_delegation>`), with a parent thread, or that the Codex app marks as a subagent (its reviewer included).
-- **automatic (schedules and hooks)**: agentsview sessions marked automated (such as code reviews a git hook starts after each commit); Codex sessions whose first prompt starts `Automation:`, `codex exec` runs with no parent, and sessions with only app-written messages (an automation's heartbeats).
+- **automatic (schedules and hooks)**: agentsview sessions marked automated (such as code reviews a git hook starts after each commit); one-prompt Claude Code sessions started programmatically (`claude -p` or the Agent SDK, which Claude Code and agentsview record as the `sdk-cli` entrypoint), from either source; sessions whose first prompt matches an `--auto-prompt` pattern; Codex sessions whose first prompt starts `Automation:`, `codex exec` runs with no parent, and sessions with only app-written messages (an automation's heartbeats).
 - **unknown**: the source doesn't say. That covers sessions found from commit links; Gemini CLI and Antigravity subagents (those readers mark a session as a subagent but record nothing about who launched it); top-level sessions with no typed first prompt; Codex sessions whose messages agentsview didn't let mergetape recount; and sessions-file lines without `launchedBy`.
 
 Codex sessions in agentsview's archive are recounted from its stored messages with the same handoff, `Automation:` and app-written-message rules as Codex's own logs. The parent thread, the Codex app's subagent mark and `codex exec` are only in Codex's own logs; for archived sessions, agentsview's own parent, subagent and automated marks stand in for them.

@@ -25,6 +25,8 @@ export type AgentsviewDbRow = {
   prompt_source?: 'messages' | 'stored';
   /** agentsview's own relationship label ('subagent', …), when the archive has that column. */
   relationship_type?: string | null;
+  /** How the session was started ('cli', 'sdk-cli', 'claude-desktop', …), when the archive has that column. */
+  entrypoint?: string | null;
   /** Codex sessions recounted from messages: who started it by the Codex reader's rule (codexLaunchSignal), if it says. */
   codex_launch?: 'agent' | 'auto';
 };
@@ -54,16 +56,18 @@ export const REQUIRED_COLUMNS = [
 
 /**
  * Top-level sessions are your own: no parent, not automated, and not one agentsview marks as a subagent
- * (`relationship_type`, read when the archive has that column). One-prompt sessions are yours too, as in
+ * (`relationship_type`, read when the archive has that column), and not a one-prompt run started programmatically
+ * (`entrypoint` 'sdk-cli', when the archive has that column: see isScriptedOneShot). Other one-prompt sessions are yours too, as in
  * every other reader. The others (subagents and automated sessions) come back too, marked, for the
  * "including subagents" figures. Deleted sessions never do.
  */
-export const sessionsSql = (relationship: boolean) => `
+export const sessionsSql = (relationship: boolean, entrypoint = false) => `
   SELECT id, agent, started_at, ended_at, total_output_tokens, project,
-    parent_session_id, is_automated, user_message_count, first_message, git_branch,${relationship ? ' relationship_type,' : ''}
+    parent_session_id, is_automated, user_message_count, first_message, git_branch,${relationship ? ' relationship_type,' : ''}${entrypoint ? ' entrypoint,' : ''}
     CASE WHEN parent_session_id IS NULL
           AND COALESCE(is_automated, 0) = 0${relationship ? `
-          AND COALESCE(relationship_type, '') <> 'subagent'` : ''} THEN 1 ELSE 0 END AS top_level
+          AND COALESCE(relationship_type, '') <> 'subagent'` : ''}${entrypoint ? `
+          AND NOT (COALESCE(entrypoint, '') = 'sdk-cli' AND COALESCE(user_message_count, 0) <= 1)` : ''} THEN 1 ELSE 0 END AS top_level
   FROM sessions
   WHERE started_at >= ? AND started_at < ?
     AND deleted_at IS NULL`;
@@ -186,7 +190,7 @@ export const readAgentsviewDb: AgentsviewDbReader = async (home, year) => {
       (db.prepare('PRAGMA table_info(sessions)').all() as { name: string }[]).map((c) => c.name),
     );
     if (!REQUIRED_COLUMNS.every((c) => cols.has(c))) return null;
-    const rows = db.prepare(sessionsSql(cols.has('relationship_type'))).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
+    const rows = db.prepare(sessionsSql(cols.has('relationship_type'), cols.has('entrypoint'))).all(`${year}-01-01`, `${year + 1}-01-01`) as AgentsviewDbRow[];
     recountCodex(db, rows, year);
     return rows;
   } catch {

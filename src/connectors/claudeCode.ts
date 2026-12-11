@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path';
 import type { AgentSessionEvent } from '../events.js';
-import { launchField, launchOf } from '../launch.js';
+import { isScriptedOneShot, launchField, launchOf } from '../launch.js';
 import { addShas, commitShasIn } from '../sessionCredit.js';
 import { changedSince, listFiles, num, obj, plural, readJsonl, str } from './jsonl.js';
 import type { Connector } from './types.js';
@@ -59,6 +59,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
     const shas = new Map<string, Set<string>>();
     const sidechains = new Set<string>();
     const firsts = new Map<string, string>();
+    const entrypoints = new Map<string, string>();
     const nextYear = String(ctx.year + 1);
     let skipped = 0;
     let unreadable = 0;
@@ -76,6 +77,8 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
           const first = firsts.get(id);
           if (!first || ts < first) firsts.set(id, ts);
           if (row.type === 'user') {
+            const entry = str(row.entrypoint);
+            if (entry && !entrypoints.has(id)) entrypoints.set(id, entry);
             const commit = obj(obj(obj(row.toolUseResult)?.gitOperation)?.commit);
             const found = [...commitShasIn(toolResultText(row)), ...(str(commit?.sha) ? [str(commit?.sha)!] : [])];
             if (found.length) addShas(shas.get(id) ?? shas.set(id, new Set()).get(id)!, found);
@@ -141,6 +144,7 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
       if (oldest === null || a.start < oldest) oldest = a.start;
       if (a.start.slice(0, 4) !== year) continue;
       const model = [...a.models].sort((x, y) => y[1].uses - x[1].uses)[0]?.[0] ?? null;
+      const scripted = !sidechains.has(id) && isScriptedOneShot(entrypoints.get(id), prompts.get(id)?.count ?? 0);
       out.push({
         kind: 'agent_session',
         source: 'claude-code',
@@ -155,8 +159,8 @@ export const makeClaudeCodeConnector = (read: typeof readJsonl = readJsonl): Con
         prompts: prompts.get(id)?.count ?? 0,
         firstMessage: prompts.get(id)?.first ?? null,
         gitBranch: prompts.get(id)?.branch ?? null,
-        ...(sidechains.has(id) ? { topLevel: false } : {}),
-        ...launchField(launchOf(sidechains.has(id) ? 'agent' : undefined, !sidechains.has(id), prompts.get(id)?.first)),
+        ...(sidechains.has(id) || scripted ? { topLevel: false } : {}),
+        ...launchField(launchOf(sidechains.has(id) ? 'agent' : scripted ? 'auto' : undefined, !sidechains.has(id) && !scripted, prompts.get(id)?.first)),
         ...(shas.get(id)?.size ? { commitShas: [...shas.get(id)!] } : {}),
       });
     }

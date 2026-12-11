@@ -15,6 +15,7 @@ import { visualNode } from '../src/render/visuals.js';
 import { filterStats } from '../src/share.js';
 import { computeStats } from '../src/stats.js';
 import { archive, DELEGATION, HEARTBEAT } from './helpers/agentsviewArchive.js';
+import { markAutoPrompts } from '../src/launch.js';
 
 const ctx = (home: string): ConnectorContext => ({
   year: 2026, repos: [], identity: { names: [], emails: [], githubLogins: [] }, home, env: {}, caveat: () => {},
@@ -235,5 +236,55 @@ describe('the factory: card', () => {
       expect(card).toBeDefined();
       expect(JSON.stringify(card)).not.toContain(CANARY);
     }
+  });
+});
+
+describe('who started a session: one-prompt scripted runs (`claude -p`, the Agent SDK)', () => {
+  it('Claude Code logs: a one-prompt session started programmatically is automatic; with more prompts, or from the terminal, it is yours', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'mt-launch-sdk-'));
+    const dir = join(home, '.claude', 'projects', 'app');
+    mkdirSync(dir, { recursive: true });
+    const user = (sessionId: string, entrypoint: string, timestamp: string) => ({ type: 'user', sessionId, entrypoint, timestamp, message: { content: 'summarise this file' } });
+    const reply = (sessionId: string) => ({ type: 'assistant', sessionId, timestamp: '2026-05-01T10:05:00Z', message: { id: `m-${sessionId}`, model: 'claude-x', usage: { output_tokens: 5 } } });
+    writeFileSync(join(dir, 'script.jsonl'), lines([user('script', 'sdk-cli', '2026-05-01T10:00:00Z'), reply('script')]));
+    writeFileSync(join(dir, 'sdk-chat.jsonl'), lines([user('sdk-chat', 'sdk-cli', '2026-05-01T10:00:00Z'), user('sdk-chat', 'sdk-cli', '2026-05-01T10:01:00Z'), reply('sdk-chat')]));
+    writeFileSync(join(dir, 'terminal.jsonl'), lines([user('terminal', 'cli', '2026-05-01T10:00:00Z'), reply('terminal')]));
+    const out = (await makeClaudeCodeConnector().collect(ctx(home))) as AgentSessionEvent[];
+    expect(byId(out)).toEqual({ script: 'auto', 'sdk-chat': 'you', terminal: 'you' });
+    expect(Object.fromEntries(out.map((s) => [s.sessionId, s.topLevel !== false]))).toEqual({ script: false, 'sdk-chat': true, terminal: true });
+  });
+
+  it('agentsview export path: the same rule from its entrypoint field', async () => {
+    const base = { agent: 'claude', started_at: '2026-03-01T10:00:00Z', first_message: 'summarise this file', git_branch: null };
+    const rows = [
+      { ...base, id: 'script', entrypoint: 'sdk-cli', user_message_count: 1 },
+      { ...base, id: 'sdk-chat', entrypoint: 'sdk-cli', user_message_count: 4 },
+      { ...base, id: 'terminal', entrypoint: 'cli', user_message_count: 1 },
+    ];
+    const out = (await agentsviewConnector(async () => lines(rows), async () => null).collect(ctx('/nonexistent'))) as AgentSessionEvent[];
+    expect(byId(out)).toEqual({ script: 'auto', 'sdk-chat': 'you', terminal: 'you' });
+    expect(out.filter((s) => s.topLevel).map((s) => s.sessionId).sort()).toEqual(['sdk-chat', 'terminal']);
+  });
+});
+
+describe('who started a session: --auto-prompt', () => {
+  const s = (sessionId: string, firstMessage: string | null, extra: Partial<AgentSessionEvent> = {}): AgentSessionEvent => ({
+    kind: 'agent_session', source: 'agentsview', agent: 'Claude', sessionId, startedAt: '2026-03-01T10:00:00Z', endedAt: null,
+    outputTokens: null, model: null, project: null, topLevel: true, prompts: 1, firstMessage, launch: 'you', ...extra,
+  });
+
+  it('marks a session whose first prompt matches as automatic and not top-level; leaves the rest alone', () => {
+    const out = markAutoPrompts(
+      [s('compactor', '  You are a conversation compactor for a workgraph coordinator.'), s('mine', 'fix the login page'), s('none', null), s('sub', 'You are a conversation compactor', { topLevel: false, launch: 'agent' })],
+      [/^You are a conversation compactor/],
+    );
+    expect(out.map((e) => [e.sessionId, e.topLevel, e.launch])).toEqual([
+      ['compactor', false, 'auto'], ['mine', true, 'you'], ['none', true, 'you'], ['sub', false, 'agent'],
+    ]);
+  });
+
+  it('changes nothing without patterns', () => {
+    const events = [s('a', 'You are a conversation compactor')];
+    expect(markAutoPrompts(events, [])).toEqual(events);
   });
 });
